@@ -1,0 +1,12 @@
+[Unit]
+Description=HLMO TV audio server
+After=sound.target bluetooth.service
+Wants=bluetooth.service
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/pulseaudio --system --daemonize=no --disallow-exit --exit-idle-time=-1 --log-target=journal
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

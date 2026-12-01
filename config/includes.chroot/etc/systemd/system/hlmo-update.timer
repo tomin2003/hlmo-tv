@@ -1,0 +1,16 @@
+[Unit]
+Description=Schedule Debian unattended package updates
+DefaultDependencies=no
+Requires=hlmo-storage.service
+After=hlmo-storage.service time-set.target time-sync.target
+Before=shutdown.target
+Conflicts=shutdown.target
+ConditionPathExists=/run/hlmo-package-updates-enabled
+
+[Timer]
+OnCalendar=*-*-* 04:00:00
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=multi-user.target

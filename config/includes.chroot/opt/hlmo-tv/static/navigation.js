@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+function spatial(current,candidates,key){
+    const horizontal=key==='ArrowLeft'||key==='ArrowRight';
+    const sign=(key==='ArrowLeft'||key==='ArrowUp')?-1:1;
+    function rect(b){
+        const r=b.getBoundingClientRect();
+        return horizontal?[r.left,r.right,r.top,r.bottom]:[r.top,r.bottom,r.left,r.right];
+    }
+    const [a,b,c,d]=rect(current);
+    let best=null,bestScore=Infinity;
+    for(const candidate of candidates){
+        if(candidate===current)continue;
+        const [x,y,u,v]=rect(candidate);
+        const primary=sign*((x+y)-(a+b))/2;
+        if(primary<2)continue;
+        const gap=Math.max(0,sign>0?x-b:a-y);
+        const perpendicular=Math.abs((u+v-c-d)/2);
+        const overlap=Math.min(d,v)-Math.max(c,u);
+        const score=gap+primary*.15+perpendicular*(overlap>0?.35:1.8)+(overlap>0?0:60);
+        if(score<bestScore){best=candidate;bestScore=score}
+    }
+    return best;
+}
+function navigate(key) {
+    const current=document.activeElement;
+    let list=controls();
+    if(!list.includes(current)){focus(list[0]);return}
+    const keyboard=prompt.querySelector('.keys');
+    if(keyboard&&keyboard.contains(current)){
+        const keys=controls(keyboard), i=keys.indexOf(current), col=i%10;
+        const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-10,ArrowDown:10}[key];
+        if(key==='ArrowLeft'||key==='ArrowRight'){
+            if((key==='ArrowLeft'&&col>0)||(key==='ArrowRight'&&col<9&&i+1<keys.length))focus(keys[i+step]);
+            return;
+        }
+        if(key==='ArrowUp'){
+            focus(i>=10?keys[i-10]:prompt.querySelector('input'));return;
+        }
+        if(i+10<keys.length){focus(keys[i+10]);return;}
+        if(Math.floor(i/10)<Math.floor((keys.length-1)/10)){focus(keys[keys.length-1]);return;}
+        focus(spatial(current,controls(prompt.querySelector('.dialog-actions')),key));return;
+    }
+    if(keyboard&&current===prompt.querySelector('input')&&key==='ArrowDown'){
+        focus(controls(keyboard)[0]);return;
+    }
+    if(prompt.hidden&&!$('#settings').hidden){
+        const inCat=$('#categories').contains(current),inDetails=details.contains(current);
+        if(inCat&&key==='ArrowRight'){
+            const name=current.dataset.category;
+            if(name&&name!==category){load(name,true);return}
+            focus(controls(details)[0]);return;
+        }
+        if(inDetails&&key==='ArrowLeft'){
+            const left=spatial(current,controls(details),key);
+            if(left){focus(left);return}
+            focus($('[data-category="'+category+'"]'));return;
+        }
+        if(inCat&&key==='ArrowDown')list=controls($('#categories'));
+        if(inCat&&key==='ArrowUp'){
+            const target=spatial(current,controls($('#categories')),key);
+            if(target){focus(target);return}
+            list=controls($('header'));
+        }
+        if(inDetails&&['network','storage','updates'].includes(category)&&['ArrowUp','ArrowDown'].includes(key)){
+            const rows=controls(details),i=rows.indexOf(current);
+            const next=i+(key==='ArrowUp'?-1:1);
+            if(next>=0&&next<rows.length){focus(rows[next]);if(next===0)details.scrollTop=0;return}
+        }
+        if(inDetails&&key==='ArrowUp'&&current===controls(details)[0]&&details.scrollTop>0){details.scrollTop=0;return}
+        if(inDetails&&['ArrowDown','ArrowUp','ArrowRight'].includes(key)){
+            const target=spatial(current,controls(details),key);
+            if(target){focus(target);return}
+            if(key==='ArrowUp')list=controls($('header'));else return;
+        }
+    }
+    const target=spatial(current,list,key);if(target)focus(target);
+}
+$$('[data-app]').forEach(b=>b.onclick=()=>{message('Opening '+b.dataset.app+'…',true);api('/api/launch',{app:b.dataset.app}).catch(e=>showFailure(e.message))});
+$('#settings-button').onclick=()=>{$('#home').hidden=true;$('#settings').hidden=false;load('network');focus($('[data-category="network"]'))};
+$$('[data-category]').forEach(b=>b.onclick=()=>load(b.dataset.category,true));
+$('#back').onclick=home;
+$('#audio-button').onclick=audioDialog;
+$('#power-button').onclick=powerMenu;
+document.addEventListener('keydown',e=>{
+    if(['Escape','BrowserBack','GoBack'].includes(e.key)){
+        e.preventDefault();
+        if(!prompt.hidden){
+            if(promptKind==='zone'&&promptCancel){const back=promptCancel;back()}
+            else closePrompt(true);
+        }else if(!$('#settings').hidden&&details.contains(document.activeElement))focus($('[data-category="'+category+'"]'));
+        else if(!$('#settings').hidden)home();
+        return;
+    }
+    if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
+        e.preventDefault();navigate(e.key);return;
+    }
+    if(e.key==='Tab'&&!prompt.hidden){
+        e.preventDefault();const list=controls();const i=list.indexOf(document.activeElement);
+        if(list.length)focus(list[(i+(e.shiftKey?-1:1)+list.length)%list.length]);
+        return;
+    }
+    if(promptKind==='input'||promptKind==='pair-pin'){
+        const input=prompt.querySelector('input');
+        if(input&&document.activeElement!==input){
+            if(e.key==='Backspace'){e.preventDefault();input.value=input.value.slice(0,-1)}
+            else if(e.key.length===1&&e.key!==' '&&!e.ctrlKey&&!e.altKey&&!e.metaKey){e.preventDefault();input.value+=e.key}
+        }
+    }
+});
+async function indicators(){
+    try{
+        const d=await api(endpoint('indicators'));
+        $('#wifi-icon').hidden=!d.wifi;$('#ethernet-icon').hidden=!d.ethernet;$('#bt-icon').hidden=!d.bluetooth;$('#clock').textContent=d.clock;
+    }catch(e){}
+}
+let volumePolling=false,nativeVolume=false,lastVolumePoll=0,volumeRevision=0;
+async function updateVolume(){
+    if(volumePolling)return;
+    lastVolumePoll=performance.now();
+    volumePolling=true;
+    const revision=volumeRevision;
+    try{const state=await api(endpoint('volume'));if(revision===volumeRevision){updateAudioButton(state);window.dispatchEvent(new CustomEvent('hlmo-launcher-volume',{detail:JSON.stringify(state)}))}}catch(e){}
+    finally{volumePolling=false}
+}
+indicators();updateVolume();setInterval(indicators,5000);
+window.addEventListener('hlmo-volume-state',e=>{
+    try{updateAudioButton(JSON.parse(e.detail));window.dispatchEvent(new CustomEvent('hlmo-launcher-volume',{detail:e.detail}));nativeVolume=true;volumeRevision++;lastVolumePoll=performance.now()}catch(error){}
+});
+// Native events are immediate; the cached endpoint covers ordinary browsers
+// and any WebKit configuration where the isolated event cannot be delivered.
+setInterval(()=>{if(!nativeVolume||performance.now()-lastVolumePoll>=3000)updateVolume()},150);
+focus($('[data-app="YouTube"]'));
+const initial=new URLSearchParams(location.search);
+if(initial.get('settings')==='display'){openSettings('display');watchDisplay()}
+else if(initial.get('settings')==='audio')openSettings('audio');
+else if(initial.has('recovery'))recoveryMenu();
+else if(initial.has('power'))powerMenu();

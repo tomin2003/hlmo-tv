@@ -1,0 +1,26 @@
+#!/bin/sh
+set -e
+getent passwd hlmo-browser >/dev/null || useradd --system --user-group --home-dir /var/lib/hlmo-tv/data --no-create-home --shell /usr/sbin/nologin hlmo-browser
+for group in video render input audio pulse-access seat; do if getent group "$group" >/dev/null; then usermod -aG "$group" hlmo-browser; fi; done
+systemctl set-default multi-user.target
+systemctl enable hlmo-tv.service
+systemctl enable hlmo-storage.service hlmo-update.timer
+systemctl disable apt-daily.timer apt-daily-upgrade.timer
+chmod 0555 /etc/bluetooth
+systemctl enable NetworkManager.service
+systemctl disable ssh.service
+systemctl disable ssh.socket 2>/dev/null || true
+systemctl enable hlmo-ssh-keygen.service
+systemctl enable bluetooth.service
+usermod -aG pulse-access root
+if getent group bluetooth >/dev/null; then usermod -aG bluetooth pulse; fi
+if ! grep -q '^load-module module-bluetooth-discover' /etc/pulse/system.pa; then
+    echo 'load-module module-bluetooth-discover' >> /etc/pulse/system.pa
+fi
+systemctl enable hlmo-audio.service
+systemctl enable systemd-timesyncd.service
+systemctl mask getty@tty1.service
+systemctl enable getty@tty2.service
+plymouth-set-default-theme hlmo-tv
+update-initramfs -u -k all
+rm -f /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub

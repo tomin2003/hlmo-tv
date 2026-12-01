@@ -1,0 +1,53 @@
+# Verification record
+
+## v0.17 package updates and volume feedback
+
+The user reported that Bluetooth and NVIDIA booting work with v0.16. v0.17 keeps those configurations unchanged. Validate manual APT update/upgrade, the configured minute, package-count refresh, lock contention and interruption on a disposable installed system and persistent live overlay. Test the volume indicator on the launcher and in both apps at different resolutions, with mute, fixed output, repeated remote input and video fullscreen. Native WebKit compilation and cold boot still require a Trixie build.
+
+Local checks: 24 Python unit/integration tests passed, including mocked manual and automatic APT operations, exact-minute scheduling, live pin setup and volume state publication. The keyboard and volume JavaScript DOM fixtures passed, and JavaScript and shell syntax checks passed. The systemd calendar expression and APT configuration parsed successfully. The available Chromium wrapper lacks its executable, and Flask and WPE extension development headers are absent from this environment; the full browser suite, build-time Flask smoke test, native extension build and actual package transactions remain target checks.
+
+## v0.16 input and update iteration
+
+The user confirmed that v0.15 boots and renders on their RTX 4060 desktop and that the external keyboard works. v0.16 adds a bounded repeat state machine, release reconciliation, Home remapping regression coverage, BlueZ defaults, targeted USB power settings, matched OSK controls and installed-system update scheduling. Real BLE, WPE rendering, update transactions and the rebuilt ISO require a fresh hardware/integration run. See remote-diagnostics.md for exact checks.
+
+This candidate was produced from the supplied v0.14 archive. The source configuration and tests are included. No ISO build, VM boot or physical device test was completed in the development environment.
+
+| Area | Verified here | Still requires verification |
+|---|---|---|
+| Configuration and persistence | Legacy JSON migration on save, atomic serialization, permissions, malformed JSON failure, classification fixtures, candidate disk safeguards | Real initramfs overlay paths, read-only/full media, capacity, initialization and all resets on disposable media |
+| Input | Duplicate-down/repeat handling, disconnect release, short and long Back, transition coalescing, capture conflict/save/cancel tests | USB and Bluetooth hotplug, Xiaomi HID reports, actual SYN events, rapid input, browser hangs and recovery |
+| Launcher and keyboard | Python and JavaScript syntax, scripts referenced by the launcher, shared keyboard editor actions in a DOM fixture | Complete Playwright suite, WPE extension compilation/loading, real focus, password masking, Jellyfin and YouTube framework behavior |
+| Updates | Service guard files and live policy selection, APT policy syntax | Installed security update transaction with a contending package lock, interrupted update, reboot reporting, live timers after cold boot |
+| GPU and installer | Trixie firmware package and extension headers checked against Debian package lists, source hooks and image verifier provided | ISO contents, installer boot, matching kernel and initramfs, Intel/AMD/NVIDIA initialization, accelerated video and recovery console |
+| Security and release | Private Jellyfin default removed. No authorized keys, host keys, cookies or profiles packaged. Source license and asset notice provided | Live Flask smoke test inside build, actual browser UID/group access on DRM and Weston, distribution review of third-party artwork |
+
+The browser automation suite was attempted. The available Chromium launcher pointed to a missing executable. The smaller Node keyboard fixture ran without a browser. The environment also lacked Debian live-build, the WPE development runtime, QEMU and a target GPU. The archive's build hook compiles the extension, checks the installed Cog cookie formats, then runs the Flask smoke checks. The build wrapper runs tools/verify-image after ISO creation. Those target checks have not run here.
+
+## Manual test matrix
+
+Record ISO SHA-256, firmware mode, kernel version, GPU driver, result and relevant log excerpt for each row. Begin with disposable disks. Repeat both live and installed boots wherever the device is available.
+
+| Target | Checks |
+|---|---|
+| VirtualBox BIOS and UEFI | Start live without a persistence disk, run the text installer against an empty virtual disk, disconnect the ISO and boot directly to HLMO TV. Confirm independent machine IDs and SSH fingerprints on two installs. |
+| Persistent live | Initialize an empty labelled second disk. Cancel a reset first. Save Wi-Fi, Bluetooth pairing, mapping, resolution, audio/volume, timezone/NTP, SSH policy and Jellyfin login. Power off, cold boot, verify effective settings and media access. Repeat after Cog restart. Remove the disk and confirm visible stateless mode. |
+| ThinkPad including X270, Acer Aspire ES1-572 | Test normal acceleration and the existing splash, look for a TTY flash, check laptop speakers and HDMI on boot, hotplug and suspend/resume. |
+| AMD, Ryzen desktop with RTX 4060 | Test normal KMS first. Record PCI ID, kernel trace, selected DRM card and renderer, early GSP loading and first playback. Exercise graphics recovery separately. |
+| USB keyboard, USB remote, Bluetooth remote | Map every action, provoke conflicts, cancel, save and reset. Hold directional keys, disconnect while pressed, reconnect after event number changes. Hold Back while the external app ignores Escape. |
+| HDMI display/audio, Bluetooth headset | Select a mode and let the display rollback timer expire. Listen for output chime. Connect/disconnect headset during playback, check HDMI fallback and fixed volume. Restart BlueZ during pairing and retry. |
+| In-app keyboard | Enter search and password text, insert/delete in the middle, shift and symbols, dismiss with Back and reopen manually. Check cursor, focus and framework updates. Test actual Jellyfin and YouTube versions. |
+| Updates | Inspect hlmo-update.timer, hlmo-update.service and hlmo-manual-update.service. Change the daily time, trigger a manual package update, check locks and remaining package count. Confirm stateless sessions refuse transactions and persistent live boot packages remain pinned. Boot the updated installation or overlay. |
+| Volume | Press volume and mute on the launcher and in Jellyfin/YouTube; check instantaneous header values and right-side overlay fade, fixed output and Bluetooth playback. |
+| Factory reset | On a disposable target record identity and state. Cancel once, then confirm. Reboot and verify the advertised data was removed. Confirm unrelated files remain. |
+| Release | Verify image contents with tools/verify-image, review package copyright and asset provenance, preserve logs with secret values removed. |
+
+## Known limitations
+
+- Graphics recovery is a text console. A hardware-specific panic may still need a kernel or driver change once a failing trace is available.
+- Successful cold boots and sound/video playback have not been established for this build. The new browser account especially needs validation on direct DRM and Weston.
+- The external keyboard targets ordinary DOM inputs and textareas. Canvas-based entry, proprietary widgets, closed application shadow trees and site restrictions can require app-specific integration. Enter handling and IME behavior need live-site testing.
+- Unmanaged keyboards and remotes retain their native short Back handling while a long hold is observed. A managed remote can defer the short press until release.
+- The appliance reset preserves Linux accounts and administrator-owned settings. Reinstallation is the complete operating-system reset. Only supported empty partitions can be initialized through Settings.
+- The package updater does not download or replace HLMO TV images. Native video fullscreen and WebKit process visibility of the runtime feedback file require physical testing.
+- The system manager is privileged. Local OS accounts are trusted. TPM-backed secrets, encrypted live persistence, vendor DRM streaming and HDMI-CEC are outside this implementation.
+- No new rights or provenance have been established for the supplied branded artwork. Review NOTICE.md before publishing.

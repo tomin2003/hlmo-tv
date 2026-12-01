@@ -1,0 +1,11 @@
+[Unit]
+Description=Prepare HLMO TV persistent state
+After=local-fs.target
+Before=hlmo-ssh-keygen.service NetworkManager.service bluetooth.service hlmo-tv.service hlmo-audio.service ssh.service
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 /opt/hlmo-tv/storage.py
+RemainAfterExit=yes
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Private D-Bus session for HLMO TV browser
+After=hlmo-storage.service
+Requires=hlmo-storage.service
+[Service]
+Type=exec
+User=hlmo-browser
+Group=hlmo-browser
+RuntimeDirectory=hlmo-browser
+RuntimeDirectoryMode=0700
+ExecStart=/usr/bin/dbus-daemon --session --nofork --nopidfile --address=unix:path=/run/hlmo-browser/bus
+Restart=on-failure

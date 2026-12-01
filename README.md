@@ -1,0 +1,71 @@
+# HLMO TV
+
+HLMO TV is a Linux-based alternative to Android TV on x86-64 PCs. It is built on Debian 13 (Trixie) and provides a remote-controlled television interface for Jellyfin and YouTube TV, without an Android runtime, bundled heavyweight apps or HLMO TV telemetry. The web services themselves retain their own privacy policies.
+
+## Features
+
+- D-pad navigation with USB and Bluetooth remote mapping.
+- Jellyfin and YouTube TV through Cog and WPEWebKit.
+- On-screen keyboard, volume feedback and audio output selection.
+- Wi-Fi, Bluetooth, display and system settings from the launcher.
+- Live USB boot, optional persistence and installation to disk.
+- Debian package updates with configurable scheduling.
+
+## Build
+
+The current version is **0.17**. Build on a Debian 13 amd64 system, or Debian 13 under WSL2 using its Linux filesystem. Run the commands from the repository root in a fresh checkout.
+
+```bash
+sudo apt update
+sudo apt install live-build debootstrap xorriso squashfs-tools initramfs-tools-core file
+sudo ./tools/build
+```
+
+The expected output is `live-image-amd64.hybrid.iso` alongside `build.log`. The script runs `lb config`, `lb build` and an ISO verifier. For a repeat build, start with a clean checkout or run `sudo lb clean --purge` from the repository root first. Debian mirrors supply the packages and installer components, so package versions may change between builds.
+
+The generated ISO is not part of this source repository.
+
+## First boot
+
+Select the normal live entry. Open Settings → Storage to see the actual operating mode. Use Network & Internet to connect, then Applications to set the Jellyfin server. A bare hostname uses HTTP port 8096. A full HTTPS URL preserves the specified port and reverse-proxy path. YouTube retains the existing TV user agent.
+
+Arrow keys navigate, Enter selects and Esc goes back. F12 goes Home. A managed remote can map Back, hold it to restart the launcher, and map F8 for the application keyboard. Sound automatically prefers connected Bluetooth headphones and offers HDMI and speaker outputs. Display changes retain the confirmation timer. SSH is off initially. Configure its key or password login under System.
+
+## Source layout
+
+| Path | Contents |
+| --- | --- |
+| `config/` | Debian live-build configuration, boot and installer settings, package lists and build hooks |
+| `config/includes.chroot/opt/hlmo-tv/` | Python system manager, native WPE extensions and web launcher |
+| `config/includes.chroot/etc/` | System services and appliance configuration |
+| `config/includes.chroot/usr/share/plymouth/` | Boot splash theme |
+| `tools/` | ISO build and verification scripts |
+| `tests/` | Regression tests |
+| `docs/` | Installation, architecture and development documentation |
+
+## Tests
+
+Run the dependency-light regression tests with Python 3 and Node.js:
+
+```bash
+./tools/test
+```
+
+See [architecture and development](docs/architecture.md) for the optional Chromium UI test. A source test pass does not replace building and booting the ISO on target hardware.
+
+## Documentation
+
+- [Installation](docs/installation.md) covers BIOS, UEFI, recovery and writable installations.
+- [Storage](docs/storage.md) covers persistent live setup, browser storage, migrations and reset scope.
+- [Updates](docs/updates.md) describes daily unattended Debian package updates, manual APT upgrades and live boot protection.
+- [Remote diagnostics](docs/remote-diagnostics.md) describes BLE tuning, remote learning and how to isolate input delays.
+- [Architecture and development](docs/architecture.md) maps the source, trust boundaries and UI editing workflow.
+- [Validation and limitations](docs/validation.md) records completed checks and the hardware checklist.
+- [Changelog](CHANGELOG.md) distinguishes source findings from hardware hypotheses.
+- [Licensing and assets](NOTICE.md) covers the project license and third-party material.
+
+## License
+
+HLMO TV project code is licensed under GPL-3.0-or-later. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for third-party components, trademarks and asset provenance. Review the asset notice before public redistribution.
+
+HLMO TV is an independent project and is not affiliated with Google, YouTube or Jellyfin.

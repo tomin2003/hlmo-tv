@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+function storageMenu(s){
+    const size=n=>(n/1073741824).toFixed(1)+' GiB';
+    heading('Storage & persistence');
+    row(details,'Scan storage','Look for available persistence volumes','↻',()=>load('storage',true),'storage-scan');
+    row(details,s.mode,s.device,s.persistent?'Persistent':'Temporary');
+    row(details,'Space available',size(s.used)+' used of '+size(s.total),size(s.available));
+    row(details,'Browser sessions and system configuration','Changes survive shutdown',s.persistent?'Yes':'No');
+    if(s.initialized)empty('Storage initialized. Restart with the drive connected to activate persistence.');
+    if(s.warning)empty(s.warning);
+    if(s.reset_pending)empty('A reset is scheduled for the next boot.');
+    for(const p of s.candidates)row(details,'Enable persistence',p.device+' · '+p.uuid,'›',()=>confirmDialog('Initialize '+p.device+'?','Use this empty ext4 partition for settings and accounts. Reboot after initialization.',()=>action('storage','initialize',{identity:p.uuid,confirmed:true}),'Initialize'));
+    if(s.mode==='Stateless live'&&!s.candidates.length)empty('Connect a separate disk with an empty ext4 partition labelled persistence to enable storage.');
+    if(s.persistent&&s.identity&&!s.reset_pending){
+        for(const [kind,title,description] of [['browser','Reset application data','All browser logins and site data'],['settings','Reset preferences','Launcher, display, input and audio preferences'],['factory','Factory reset appliance data','Browser data, preferences, network profiles, Bluetooth pairings and appliance SSH keys']]){
+            row(details,title,'Applies at next boot','›',()=>confirmDialog(title+'?',description+' on '+s.device+' will be removed. Other files and Linux accounts are retained.',()=>action('storage','reset',{kind,identity:s.identity,confirmed:true}),'Schedule reset'));
+        }
+    }
+}

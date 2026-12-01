@@ -1,0 +1,31 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+iso=$(realpath "${1:?pass the hybrid ISO path}")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+xorriso -osirrox on -indev "$iso" -extract /live "$work/live" >/dev/null 2>&1
+shopt -s nullglob
+kernels=("$work"/live/vmlinuz*)
+ramdisks=("$work"/live/initrd*)
+test "${#kernels[@]}" = 1 && test "${#ramdisks[@]}" = 1 || { echo 'Expected exactly one live kernel and initramfs'; exit 1; }
+image="$work/live/filesystem.squashfs"
+unsquashfs -l "$image" > "$work/squash-files"
+kernel=$(file -b "${kernels[0]}" | sed -n 's/.* version \([^ ]*\) .*/\1/p')
+test -n "$kernel"
+grep -Fx "squashfs-root/usr/lib/modules/$kernel/modules.dep" "$work/squash-files" >/dev/null
+for entry in vmlinuz initrd.img; do
+  if grep -Fx "squashfs-root/boot/$entry-$kernel" "$work/squash-files" >/dev/null; then
+    unsquashfs -cat "$image" "boot/$entry-$kernel" > "$work/comparison"
+    if test "$entry" = vmlinuz; then cmp "${kernels[0]}" "$work/comparison"; else cmp "${ramdisks[0]}" "$work/comparison"; fi
+  fi
+done
+lsinitramfs "${ramdisks[0]}" >"$work/initrd-files"
+grep -F "/modules/$kernel/" "$work/initrd-files" >/dev/null
+grep -E '/nouveau\.ko(\.|$)' "$work/initrd-files" >/dev/null
+grep -E '/nvidia/ad102/gsp/gsp-.+\.bin' "$work/initrd-files" >/dev/null
+grep -Fx "squashfs-root/opt/hlmo-tv/extensions/keyboard.so" "$work/squash-files" >/dev/null
+grep -Fx "squashfs-root/opt/hlmo-tv/extensions/volume.bundle" "$work/squash-files" >/dev/null
+xorriso -indev "$iso" -find / -type f -exec echo >"$work/files" 2>/dev/null
+grep -E '/install[^/]*/(gtk/)?initrd\.gz' "$work/files" >/dev/null
+echo "Verified live kernel $kernel, module tree, early NVIDIA firmware, keyboard extension and installer initrd."

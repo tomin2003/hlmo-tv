@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+case "${1:-}" in prereqs) exit 0;; esac
+. /usr/share/initramfs-tools/hook-functions
+manual_add_modules nouveau
+# Nouveau requests some GSP blobs dynamically.
+test -d /usr/lib/firmware/nvidia/ad107
+mkdir -p "$DESTDIR/usr/lib/firmware/nvidia"
+cp -a /usr/lib/firmware/nvidia/. "$DESTDIR/usr/lib/firmware/nvidia/"

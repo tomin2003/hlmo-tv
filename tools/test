@@ -1,0 +1,19 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+python3 -m unittest discover -s tests -v
+node tests/keyboard.cjs
+node tests/volume.cjs
+
+for path in config/includes.chroot/opt/hlmo-tv/static/*.js tests/*.cjs; do
+    node --check "$path"
+done
+
+bash -n tools/build
+bash -n tools/verify-image
+bash -n tools/test
+for path in config/hooks/live/*.hook.chroot; do
+    bash -n "$path"
+done

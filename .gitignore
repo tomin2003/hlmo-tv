@@ -1,0 +1,34 @@
+# Debian live-build working directories
+/.build/
+/.stage/
+/.disk/
+/binary/
+/cache/
+/chroot/
+/source/
+/tmp/
+/local/
+/build/
+/build.log
+/live-image-*
+/*.iso
+/*.img
+/*.iso.sha256
+/*.packages
+/*.contents
+/*.zsync
+
+# Development artifacts and local configuration
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+node_modules/
+playwright-report/
+test-results/
+.env
+.env.local
+*.pem
+*.key
+*.swp
+.DS_Store

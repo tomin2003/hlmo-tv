@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>HLMO TV</title>
+  <link rel="stylesheet" href="/static/keyboard.css">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header>
+    <span class="brand">HLMO TV</span>
+    <div id="indicators">
+      <img id="ethernet-icon" src="/static/icons/ethernet.svg" alt="Ethernet" hidden>
+      <img id="wifi-icon" src="/static/icons/wifi.svg" alt="Wi-Fi" hidden>
+      <img id="bt-icon" src="/static/icons/bluetooth.svg" alt="Bluetooth" hidden>
+      <button id="audio-button" class="quick" aria-label="Volume controls"><img src="/static/icons/volume.svg" alt=""><span id="volume-label">Volume</span></button>
+      <button id="power-button" class="quick" aria-label="Power menu"><img src="/static/icons/power.svg" alt=""></button>
+      <time id="clock"></time>
+    </div>
+  </header>
+  <main>
+    <div id="home">
+      <h1>Home</h1>
+      <section id="apps">
+        <button data-app="YouTube"><img src="/static/icons/youtube.svg" alt=""><span>YouTube</span></button>
+        <button data-app="Jellyfin"><img src="/static/icons/jellyfin.svg" alt=""><span>Jellyfin</span></button>
+        <button id="settings-button"><img src="/static/icons/settings.svg" alt=""><span>Settings</span></button>
+      </section>
+    </div>
+    <div id="settings" hidden>
+      <h1>Settings</h1>
+      <div class="settings-layout">
+        <nav id="categories" aria-label="Settings categories">
+          <button data-category="network">Network &amp; Internet</button>
+          <button data-category="bluetooth">Bluetooth</button>
+          <button data-category="display">Display</button>
+          <button data-category="audio">Sound</button>
+          <button data-category="remote">Remote &amp; input</button>
+          <button data-category="apps">Applications</button>
+          <button data-category="time">Date &amp; time</button>
+
+          <button data-category="storage">Storage</button>
+          <button data-category="updates">Updates</button>
+          <button data-category="system">System</button>
+          <button id="back">‹ Home</button>
+        </nav>
+        <section id="details" aria-label="Settings details"></section>
+      </div>
+    </div>
+    <p id="status" role="status" aria-live="polite"></p>
+  </main>
+  <footer>↑ ↓ ← → &nbsp; Navigate &nbsp; · &nbsp; Enter &nbsp; Select &nbsp; · &nbsp; Esc &nbsp; Back &nbsp; · &nbsp; F12 &nbsp; Home</footer>
+  <div id="scrim" hidden></div>
+  <section id="prompt" role="dialog" aria-modal="true" hidden></section>
+  <script src="/static/storage.js"></script>
+  <script src="/static/schedule-picker.js"></script>
+  <script src="/static/updates.js"></script>
+  <script src="/static/keyboard-layout.js"></script>
+  <script src="/static/framework.js"></script>
+  <script src="/static/dialogs.js"></script>
+  <script src="/static/launcher.js"></script>
+  <script src="/static/applications.js"></script>
+  <script src="/static/display.js"></script>
+  <script src="/static/remote.js"></script>
+  <script src="/static/network.js"></script>
+  <script src="/static/bluetooth.js"></script>
+  <script src="/static/time.js"></script>
+  <script src="/static/system.js"></script>
+  <script src="/static/audio.js"></script>
+  <script src="/static/power.js"></script>
+  <script src="/static/settings.js"></script>
+  <script src="/static/volume-feedback.js"></script>
+  <script src="/static/navigation.js"></script>
+  <script src="/static/sounds.js"></script>
+</body>
+</html>

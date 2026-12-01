@@ -1,0 +1,25 @@
+[Unit]
+Description=HLMO TV application manager
+After=network.target systemd-user-sessions.service
+Requires=hlmo-storage.service
+After=hlmo-storage.service
+Wants=network.target
+Conflicts=getty@tty1.service
+
+[Service]
+UMask=0077
+Type=simple
+TemporaryFileSystem=/opt/hlmo-tv/extensions/feedback:rw,mode=0755
+WorkingDirectory=/opt/hlmo-tv
+ExecStartPre=/usr/bin/chvt 1
+ExecStart=/usr/bin/python3 /opt/hlmo-tv/app.py
+StandardInput=tty
+TTYPath=/dev/tty1
+StandardOutput=journal
+StandardError=journal
+Restart=on-failure
+RestartSec=3
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

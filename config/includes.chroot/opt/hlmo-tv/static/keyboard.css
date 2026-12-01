@@ -1,0 +1,5 @@
+#prompt .keys{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:.23em;padding:.13em}
+#prompt .keys button{padding:.25em 0;min-height:1.9em;text-align:center;border-radius:.35em}
+.dialog-actions{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.35em;padding:.13em}
+.dialog-actions button{padding:.4em .25em;font-size:.85em;min-height:2.3em;border-radius:.65em;min-width:0}
+.keys+.dialog-actions button{font-weight:600;white-space:nowrap}

@@ -1,0 +1,26 @@
+width = Window.GetWidth();
+height = Window.GetHeight();
+Window.SetBackgroundTopColor(0.04,0.06,0.09);
+Window.SetBackgroundBottomColor(0.04,0.06,0.09);
+bg.image = Image("background.png").Scale(width,height);
+bg.sprite = Sprite(bg.image);
+bg.sprite.SetPosition(0,0,-100);
+logo.image = Image("logo.png");
+logo.width = width * 0.36;
+logo.height = logo.width * 120 / 640;
+logo.image = logo.image.Scale(logo.width,logo.height);
+logo.sprite = Sprite(logo.image);
+logo.sprite.SetPosition((width-logo.width)/2,(height-logo.height)/2,10);
+track.image = Image("track.png");
+track.sprite = Sprite(track.image);
+track.x = (width-180)/2;
+track.y = height/2+logo.height/2+30;
+track.sprite.SetPosition(track.x,track.y,11);
+indicator.sprite = Sprite(Image("indicator.png"));
+phase = 0;
+fun refresh_callback () {
+    phase = phase + 0.045;
+    offset = (Math.Sin(phase)+1)*62.5;
+    indicator.sprite.SetPosition(track.x+offset,track.y,12);
+}
+Plymouth.SetRefreshFunction(refresh_callback);

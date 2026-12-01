@@ -1,0 +1,40 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#include <wpe/webkit-web-process-extension.h>
+#include <gmodule.h>
+#include "volume_bridge.h"
+
+static void window_created(WebKitScriptWorld *world, WebKitWebPage *page,
+                           WebKitFrame *frame, gpointer source)
+{
+    JSCContext *ctx = webkit_frame_get_js_context_for_script_world(frame, world);
+    JSCValue *result = jsc_context_evaluate(ctx, source, -1);
+    g_object_unref(result);
+    g_object_unref(ctx);
+}
+
+static void volume_window_created(WebKitScriptWorld *world, WebKitWebPage *page,
+                                  WebKitFrame *frame, gpointer source)
+{
+    if (!webkit_frame_is_main_frame(frame))
+        return;
+    JSCContext *ctx = webkit_frame_get_js_context_for_script_world(frame, world);
+    hlmo_volume_bridge(ctx);
+    JSCValue *result = jsc_context_evaluate(ctx, source, -1);
+    g_object_unref(result);
+    g_object_unref(ctx);
+}
+
+G_MODULE_EXPORT void webkit_web_process_extension_initialize(WebKitWebProcessExtension *extension)
+{
+    gchar *source = NULL;
+    if (g_file_get_contents("/opt/hlmo-tv/extensions/keyboard.bundle", &source, NULL, NULL))
+        g_signal_connect(webkit_script_world_get_default(), "window-object-cleared",
+                         G_CALLBACK(window_created), source);
+    gchar *volume = NULL;
+    if (g_file_get_contents("/opt/hlmo-tv/extensions/volume.bundle", &volume, NULL, NULL)) {
+        /* Keep the native read callback and timer out of external page scripts. */
+        WebKitScriptWorld *world = webkit_script_world_new_with_name("hlmo-volume");
+        g_signal_connect(world, "window-object-cleared",
+                         G_CALLBACK(volume_window_created), volume);
+    }
+}

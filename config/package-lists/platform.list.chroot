@@ -1,0 +1,12 @@
+firmware-misc-nonfree
+firmware-nvidia-graphics
+evtest
+libinput-tools
+firmware-amd-graphics
+unattended-upgrades
+pciutils
+libwpewebkit-2.0-dev
+gcc
+pkgconf
+libc6-dev
+python3-apt

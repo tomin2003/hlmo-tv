@@ -1,0 +1,13 @@
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+*.c text eol=lf
+*.h text eol=lf
+*.js text eol=lf
+*.cjs text eol=lf
+*.hook.chroot text eol=lf
+*.hook.binary text eol=lf
+tools/* text eol=lf
+config/includes.chroot/etc/initramfs-tools/hooks/* text eol=lf
+*.png binary
+*.wav binary
