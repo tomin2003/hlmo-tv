@@ -1,5 +1,9 @@
 # Verification record
 
+## v0.18 playback and installation
+
+The source tests exercise Jellyfin playback and live-stream requests, YouTube codec queries, the no-GPU fallback, partial probe results, browser credentials and nested cache migration. All eleven synthetic samples produced a frame in Debian Trixie GStreamer using software decoders as a pipeline control. The WPE web-process extension compiled and linked against the Trixie libraries. APT fetched signed indexes for all three configured suites and resolved the complete image package list from an empty package state. The [playback checks](playback.md) cover physical Intel, AMD and NVIDIA playback in the three boot modes.
+
 ## v0.17 package updates and volume feedback
 
 The user reported that Bluetooth and NVIDIA booting work with v0.16. v0.17 keeps those configurations unchanged. Validate manual APT update/upgrade, the configured minute, package-count refresh, lock contention and interruption on a disposable installed system and persistent live overlay. Test the volume indicator on the launcher and in both apps at different resolutions, with mute, fixed output, repeated remote input and video fullscreen. Native WebKit compilation and cold boot still require a Trixie build.
@@ -36,7 +40,7 @@ Record ISO SHA-256, firmware mode, kernel version, GPU driver, result and releva
 | USB keyboard, USB remote, Bluetooth remote | Map every action, provoke conflicts, cancel, save and reset. Hold directional keys, disconnect while pressed, reconnect after event number changes. Hold Back while the external app ignores Escape. |
 | HDMI display/audio, Bluetooth headset | Select a mode and let the display rollback timer expire. Listen for output chime. Connect/disconnect headset during playback, check HDMI fallback and fixed volume. Restart BlueZ during pairing and retry. |
 | In-app keyboard | Enter search and password text, insert/delete in the middle, shift and symbols, dismiss with Back and reopen manually. Check cursor, focus and framework updates. Test actual Jellyfin and YouTube versions. |
-| Updates | Inspect hlmo-update.timer, hlmo-update.service and hlmo-manual-update.service. Change the daily time, trigger a manual package update, check locks and remaining package count. Confirm stateless sessions refuse transactions and persistent live boot packages remain pinned. Boot the updated installation or overlay. |
+| Updates | Inspect hlmo-update.timer, hlmo-update.service and hlmo-manual-update.service. Change the daily time, trigger a manual package update, check locks and remaining package count. Confirm stateless sessions lose package changes on reboot and persistent live boot packages remain pinned. Boot the updated installation or overlay. |
 | Volume | Press volume and mute on the launcher and in Jellyfin/YouTube; check instantaneous header values and right-side overlay fade, fixed output and Bluetooth playback. |
 | Factory reset | On a disposable target record identity and state. Cancel once, then confirm. Reboot and verify the advertised data was removed. Confirm unrelated files remain. |
 | Release | Verify image contents with tools/verify-image, review package copyright and asset provenance, preserve logs with secret values removed. |

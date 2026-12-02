@@ -11,7 +11,7 @@ Installation takes its initial configuration from the packaged image. Live-sessi
 
 ## Graphics recovery
 
-The live fail-safe entry passes `nomodeset nouveau.modeset=0`, masks the graphical manager for that boot and requests a tty2 console. Use Ctrl+Alt+F2 if necessary. Normal boot uses the stock Debian modesetting drivers, Mesa, EGL/GBM and the existing DRM renderer. The HDMI/explicit connector path uses the existing Weston kiosk backend. Recovery provides a console for diagnostics.
+The live fail-safe entry passes `nomodeset nouveau.modeset=0`, masks the graphical manager for that boot and requests a tty2 console. Use Ctrl+Alt+F2 if necessary. Normal boot uses the packaged modesetting drivers, EGL/GBM and the Cog DRM renderer. See [hardware playback](playback.md) for NVIDIA driver selection and codec diagnostics. The HDMI/explicit connector path uses the existing Weston kiosk backend. Recovery provides a console for diagnostics.
 
 ```bash
 uname -r

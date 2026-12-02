@@ -22,5 +22,12 @@ systemctl enable systemd-timesyncd.service
 systemctl mask getty@tty1.service
 systemctl enable getty@tty2.service
 plymouth-set-default-theme hlmo-tv
+for modules in /lib/modules/*; do
+    kernel=${modules##*/}
+    dkms autoinstall -k "$kernel"
+    modinfo -k "$kernel" nvidia-current-drm >/dev/null
+done
+# Installed machines generate their own signing keys on their next DKMS build.
+rm -f /var/lib/dkms/mok.key /var/lib/dkms/mok.pub
 update-initramfs -u -k all
 rm -f /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub

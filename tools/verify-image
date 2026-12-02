@@ -26,6 +26,21 @@ grep -E '/nouveau\.ko(\.|$)' "$work/initrd-files" >/dev/null
 grep -E '/nvidia/ad102/gsp/gsp-.+\.bin' "$work/initrd-files" >/dev/null
 grep -Fx "squashfs-root/opt/hlmo-tv/extensions/keyboard.so" "$work/squash-files" >/dev/null
 grep -Fx "squashfs-root/opt/hlmo-tv/extensions/volume.bundle" "$work/squash-files" >/dev/null
-xorriso -indev "$iso" -find / -type f -exec echo >"$work/files" 2>/dev/null
-grep -E '/install[^/]*/(gtk/)?initrd\.gz' "$work/files" >/dev/null
-echo "Verified live kernel $kernel, module tree, early NVIDIA firmware, keyboard extension and installer initrd."
+for entry in opt/hlmo-tv/extensions/media-policy.js usr/lib/hlmo-tv/graphics-access etc/initramfs-tools/scripts/init-premount/hlmo-nvidia; do
+  grep -Fx "squashfs-root/$entry" "$work/squash-files" >/dev/null
+done
+unsquashfs -cat "$image" etc/apt/sources.list.d/debian.sources > "$work/debian.sources"
+cmp "$(dirname "$0")/../config/includes.chroot/usr/share/hlmo-tv/debian.sources" "$work/debian.sources"
+if grep -Ex 'squashfs-root/(etc/apt/sources.list|etc/apt/sources.list.d/debian.list|var/lib/dkms/mok.key)' "$work/squash-files"; then
+  exit 1
+fi
+grep -E '/nvidia[-_]current[-_]drm\.ko(\.|$)' "$work/initrd-files" >/dev/null
+for sample in "$(dirname "$0")"/../config/includes.chroot/opt/hlmo-tv/media-samples/*.mkv; do
+  grep -Fx "squashfs-root/opt/hlmo-tv/media-samples/${sample##*/}" "$work/squash-files" >/dev/null
+done
+# The installer loads /preseed.cfg from its initrd; validate the post-install
+# hook that restores the same sources after d-i has finished configuring APT.
+xorriso -osirrox on -indev "$iso" -extract /install/initrd.gz "$work/installer.gz" >/dev/null 2>&1
+gzip -dc "$work/installer.gz" | cpio --quiet -i --to-stdout preseed.cfg > "$work/preseed.cfg"
+cmp "$(dirname "$0")/../config/includes.installer/preseed.cfg" "$work/preseed.cfg"
+echo "Verified live kernel $kernel, drivers, playback assets, APT sources and installer preseed."

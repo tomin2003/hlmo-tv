@@ -12,4 +12,6 @@ def credentials():
 
 def environment():
     return dict(HOME='/var/lib/hlmo-tv/data',XDG_RUNTIME_DIR='/run/hlmo-browser',
+                XDG_DATA_HOME='/var/lib/hlmo-tv/data', XDG_CACHE_HOME='/var/lib/hlmo-tv/cache',
+                XDG_CONFIG_HOME='/var/lib/hlmo-tv/config',
                 DBUS_SESSION_BUS_ADDRESS='unix:path=/run/hlmo-browser/bus')

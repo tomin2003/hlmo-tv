@@ -7,3 +7,8 @@ manual_add_modules nouveau
 test -d /usr/lib/firmware/nvidia/ad107
 mkdir -p "$DESTDIR/usr/lib/firmware/nvidia"
 cp -a /usr/lib/firmware/nvidia/. "$DESTDIR/usr/lib/firmware/nvidia/"
+# The kernel package can generate an initrd before DKMS has finished.
+# The final chroot hook rebuilds the initrd after checking the matching modules.
+for module in nvidia-current nvidia-current-modeset nvidia-current-drm; do
+    manual_add_modules "$module"
+done

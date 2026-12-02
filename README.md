@@ -13,7 +13,7 @@ HLMO TV is a Linux-based alternative to Android TV on x86-64 PCs. It is built on
 
 ## Build
 
-The current version is **0.17**. Build on a Debian 13 amd64 system, or Debian 13 under WSL2 using its Linux filesystem. Run the commands from the repository root in a fresh checkout.
+This branch contains the **0.18 source candidate**. Build on a Debian 13 amd64 system, or Debian 13 under WSL2 using its Linux filesystem. Run the commands from the repository root in a fresh checkout.
 
 ```bash
 sudo apt update
@@ -21,7 +21,7 @@ sudo apt install live-build debootstrap xorriso squashfs-tools initramfs-tools-c
 sudo ./tools/build
 ```
 
-The expected output is `live-image-amd64.hybrid.iso` alongside `build.log`. The script runs `lb config`, `lb build` and an ISO verifier. For a repeat build, start with a clean checkout or run `sudo lb clean --purge` from the repository root first. Debian mirrors supply the packages and installer components, so package versions may change between builds.
+The expected output is `live-image-amd64.hybrid.iso` alongside `build.log`. The script runs the live-build stages, installs the factory APT sources and verifies the ISO. For a repeat build, start with a clean checkout or run `sudo lb clean --purge` from the repository root first. Debian mirrors supply the packages and installer components, so package versions may change between builds.
 
 The generated ISO is not part of this source repository.
 
@@ -57,6 +57,7 @@ See [architecture and development](docs/architecture.md) for the optional Chromi
 
 - [Installation](docs/installation.md) covers BIOS, UEFI, recovery and writable installations.
 - [Storage](docs/storage.md) covers persistent live setup, browser storage, migrations and reset scope.
+- [Hardware playback](docs/playback.md) covers GPU detection, codec negotiation and checking actual playback.
 - [Updates](docs/updates.md) describes daily unattended Debian package updates, manual APT upgrades and live boot protection.
 - [Remote diagnostics](docs/remote-diagnostics.md) describes BLE tuning, remote learning and how to isolate input delays.
 - [Architecture and development](docs/architecture.md) maps the source, trust boundaries and UI editing workflow.

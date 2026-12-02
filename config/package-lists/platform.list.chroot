@@ -10,3 +10,15 @@ gcc
 pkgconf
 libc6-dev
 python3-apt
+gir1.2-gstreamer-1.0
+gstreamer1.0-vaapi
+vainfo
+linux-headers-amd64
+nvidia-kernel-dkms
+nvidia-driver-libs
+nvidia-egl-icd
+libnvidia-egl-gbm1
+libcuda1
+libnvcuvid1
+nvidia-vaapi-driver
+nvidia-modprobe

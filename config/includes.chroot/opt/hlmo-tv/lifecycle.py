@@ -14,8 +14,7 @@ class ApplianceRequestHandler(WSGIRequestHandler):
         super().log_request(code,size)
 
 def run(app,commands,recovery,display_state,apps,user_agent):
-    from diagnostics import graphics
-    graphics()
+    import diagnostics
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
@@ -47,13 +46,9 @@ def run(app,commands,recovery,display_state,apps,user_agent):
     except Exception as exc: print(f'SSH startup: {exc}',flush=True)
     env = {**os.environ,**browser_user.environment()}
     child_ids=browser_user.credentials()
-    env["GST_PLUGIN_FEATURE_RANK"] = "hlsdemux2:0,hlsdemux:300"
-    env["GST_DEBUG"] = "1"
-    state = Path("/var/lib/hlmo-tv")
-    for key, sub in [("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"), ("XDG_CONFIG_HOME", "config")]:
-        directory = state / sub
-        directory.mkdir(parents=True, exist_ok=True)
-        env[key] = str(directory)
+    media = diagnostics.configure(env, child_ids)
+    app.config['HLMO_MEDIA'] = media
+    diagnostics.publish(media, device.read()['jellyfin'])
     def terminate(child):
         if child is not None:
             try:
@@ -171,6 +166,8 @@ def run(app,commands,recovery,display_state,apps,user_agent):
                 no_network=no_network or not any(l in ('wifi:connected','ethernet:connected') for l in states.splitlines())
             except Exception: pass
             show_error(name,'No network connection' if no_network else 'Cannot connect to '+name,detail,'network' if no_network else 'apps' if name=='Jellyfin' else 'network');return
+        if name == 'Jellyfin':
+            diagnostics.publish(media, url)
         active=name
         print(f"Navigating to {name}", flush=True)
         if not cogctl("open", url):

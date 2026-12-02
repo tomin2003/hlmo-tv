@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -eu
+for user in hlmo-browser hlmotv; do
+    id "$user" >/dev/null 2>&1 || continue
+    for group in video render; do
+        case " $(id -nG "$user") " in
+            *" $group "*) ;;
+            *) usermod -aG "$group" "$user" ;;
+        esac
+    done
+done
+# Create CUDA/UVM nodes before dropping privileges for the decoder probe.
+if [ -d /sys/module/nvidia ]; then
+    nvidia-modprobe -u || true
+    for info in /proc/driver/nvidia/gpus/*/information; do
+        [ -r "$info" ] || continue
+        minor=$(sed -n 's/^Device Minor:[[:space:]]*\([0-9][0-9]*\)$/\1/p' "$info")
+        [ -z "$minor" ] || nvidia-modprobe -c "$minor" || true
+    done
+fi

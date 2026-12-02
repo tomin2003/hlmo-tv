@@ -12,6 +12,20 @@ static void window_created(WebKitScriptWorld *world, WebKitWebPage *page,
     g_object_unref(ctx);
 }
 
+static void media_window_created(WebKitScriptWorld *world, WebKitWebPage *page,
+                                WebKitFrame *frame, gpointer source)
+{
+    g_autofree gchar *json = NULL;
+    if (!g_file_get_contents("/opt/hlmo-tv/extensions/feedback/media.json", &json, NULL, NULL))
+        return;
+    g_autoptr(JSCContext) ctx = webkit_frame_get_js_context_for_script_world(frame, world);
+    g_autoptr(JSCValue) policy = jsc_value_new_from_json(ctx, json);
+    g_autoptr(JSCValue) install = jsc_context_evaluate(ctx, source, -1);
+    if (policy && jsc_value_is_function(install)) {
+        g_autoptr(JSCValue) result = jsc_value_function_call(install, JSC_TYPE_VALUE, policy, G_TYPE_NONE);
+    }
+}
+
 static void volume_window_created(WebKitScriptWorld *world, WebKitWebPage *page,
                                   WebKitFrame *frame, gpointer source)
 {
@@ -30,6 +44,10 @@ G_MODULE_EXPORT void webkit_web_process_extension_initialize(WebKitWebProcessExt
     if (g_file_get_contents("/opt/hlmo-tv/extensions/keyboard.bundle", &source, NULL, NULL))
         g_signal_connect(webkit_script_world_get_default(), "window-object-cleared",
                          G_CALLBACK(window_created), source);
+    gchar *media = NULL;
+    if (g_file_get_contents("/opt/hlmo-tv/extensions/media-policy.js", &media, NULL, NULL))
+        g_signal_connect(webkit_script_world_get_default(), "window-object-cleared",
+                         G_CALLBACK(media_window_created), media);
     gchar *volume = NULL;
     if (g_file_get_contents("/opt/hlmo-tv/extensions/volume.bundle", &volume, NULL, NULL)) {
         /* Keep the native read callback and timer out of external page scripts. */

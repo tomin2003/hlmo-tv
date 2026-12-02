@@ -8,13 +8,13 @@ PINS = Path('/etc/apt/preferences.d/99hlmo-live-boot')
 WRITABLE = ('Installed', 'Persistent live', 'Stateless live')
 PROTECTED = ('linux-*', 'initramfs-tools*', 'grub*', 'shim*',
              'live-boot*', 'live-config*', 'firmware-*', 'systemd-boot*',
-             'amd64-microcode', 'intel-microcode')
+             'amd64-microcode', 'intel-microcode', '*nvidia*', 'libcuda1', 'libnvcuvid1')
 LIVE_PINS = 'Package: ' + ' '.join(PROTECTED) + '\nPin: version *\nPin-Priority: -1\n'
 LIVE_APT = '''APT::Periodic::Enable "0";
 Unattended-Upgrade::Package-Blacklist {
  "^linux-"; "^initramfs-tools"; "^grub"; "^shim";
  "^live-(boot|config)"; "^firmware-"; "^systemd-boot";
- "^(amd64|intel)-microcode$";
+ "^(amd64|intel)-microcode$"; "nvidia"; "^lib(cuda|nvcuvid)1$";
 };
 '''
 DISABLED_APT = '''APT::Periodic::Enable "0";
