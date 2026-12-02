@@ -64,6 +64,14 @@ See [architecture and development](docs/architecture.md) for the optional Chromi
 - [Changelog](CHANGELOG.md) distinguishes source findings from hardware hypotheses.
 - [Licensing and assets](NOTICE.md) covers the project license and third-party material.
 
+## AI disclosure
+
+HLMO TV is a human-directed, AI-assisted open-source project. Significant portions of its source code, build infrastructure and documentation were generated with the assistance of OpenAI's ChatGPT.
+
+The project's direction, requirements, integration, hardware testing and release decisions are managed by its human maintainer.
+
+AI is used as a development tool, not as a runtime dependency. HLMO TV does not require access to any AI service to operate.
+
 ## License
 
 HLMO TV project code is licensed under GPL-3.0-or-later. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for third-party components, trademarks and asset provenance. Review the asset notice before public redistribution.
