@@ -1,0 +1,31 @@
+# Hardware video playback
+
+Open **Settings → System → Diagnostics** to see the DRM render nodes, kernel drivers, tested video profiles and GStreamer decoder names. A profile appears after the browser account decodes a synthetic frame on this boot. The probe checks H.264 Baseline/Main/High, HEVC Main/Main10, VP8, VP9 profiles 0/2, AV1 Main at 8/10 bits and MPEG-2 Main. Frame size, frame rate, HDR output and the decoder actually used for a particular stream still depend on the playback pipeline.
+
+Cog prefers the tested hardware elements and keeps software decoders available. Jellyfin Web receives a narrower playback profile for Direct Play and transcoding, including profile and bit-depth limits. For example, on a machine that passes HEVC Main and H.264 but fails HEVC Main10, Jellyfin can transcode a Main10 title to a supported format. The server account must have permission to transcode video. YouTube TV receives the same limits through its browser format queries. YouTube chooses among the streams it offers. A machine without a successful hardware probe keeps the browser's normal software playback behavior.
+
+The same files and service run in stateless live, persistent live and installed systems. The probe runs when the appliance service starts. Moving a USB stick between machines triggers a fresh probe on boot. The browser owns its private cache in each mode. Data on a stateless overlay lasts for the session.
+
+## Drivers
+
+The image includes Intel and Mesa VA drivers, GStreamer's VA and NVIDIA decoders, and Debian's NVIDIA DKMS and NVDEC userspace. The build compiles the NVIDIA module for the image kernel. Normal boot attempts the packaged NVIDIA driver on NVIDIA graphics devices, with Nouveau available for devices the module cannot bind. Secure Boot can reject the image-built DKMS module. Nouveau's decoding support varies by generation. Live updates pin the NVIDIA userspace to the booted module version. Installed systems can update the driver and kernel together.
+
+## Playback checks
+
+1. On each boot mode, open System diagnostics. Compare the reported GPU and profiles with the following commands.
+2. On Jellyfin play an 8-bit H.264 file and an HEVC Main10 file. Open Playback Info and the server dashboard to check Direct Play, remux or transcode and the outgoing video codec. On YouTube open Stats for nerds and check Codecs and dropped frames.
+3. For an actual decoder trace, temporarily set the following in `/etc/default/hlmo-media` and restart `hlmo-tv.service`. GStreamer traces can contain media URLs. Remove the settings and trace after testing.
+
+```sh
+GST_DEBUG=videodecoder:5
+GST_DEBUG_FILE=/var/lib/hlmo-tv/cache/gstreamer-%p.log
+```
+
+```sh
+id hlmo-browser
+ls -l /dev/dri
+sudo -u hlmo-browser vainfo --display drm --device /dev/dri/renderD128
+journalctl -b -u hlmo-tv.service -g 'Hardware playback'
+```
+
+The device path in the example is the first render node. Use the node shown on the target. An administrator can set `GST_PLUGIN_FEATURE_RANK` in the same file to override the automatic ranks. The default configuration leaves verbose logging off.

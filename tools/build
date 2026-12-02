@@ -2,6 +2,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 cd "$(dirname "$0")/.."
-lb config
-lb build 2>&1 | tee build.log
+{
+    lb config
+    lb bootstrap
+    lb chroot
+    lb installer
+    # live-build and d-i both generate package sources during their own setup.
+    chroot chroot /usr/lib/hlmo-tv/image-sources
+    lb binary
+    lb source
+} 2>&1 | tee build.log
 tools/verify-image live-image-amd64.hybrid.iso

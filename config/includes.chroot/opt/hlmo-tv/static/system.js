@@ -13,6 +13,13 @@ function systemMenu(d){
     },'interfaces');
     sshMenu(d.ssh);
     heading('Diagnostics');
+    if(d.media){
+        row(details,'Graphics devices',d.media.devices.join(' · ') || 'No DRM render node detected','');
+        const profiles=Object.entries(d.media.profiles);
+        row(details,'Hardware video decoding',
+            profiles.length ? profiles.map(([profile,decoder])=>profile+' ('+decoder+')').join(', ') : 'Browser software fallback',
+            d.media.complete ? '' : 'Probe incomplete');
+    }
     row(details,'Recent warnings',d.logs.length?d.logs.length+' recent entries':'No recent service warnings','›',()=>{
         openPrompt('logs','Recent service warnings');
         const list=el('div',undefined,prompt,'dialog-list');

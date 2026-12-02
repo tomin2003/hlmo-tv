@@ -2,6 +2,7 @@
 set -eu
 cd /opt/hlmo-tv
 mkdir -p extensions/feedback
+install -m 0644 static/media-policy.js extensions/
 cc -fPIC -shared -o extensions/keyboard.so extension.c volume_bridge.c $(pkg-config --cflags --libs wpe-web-process-extension-2.0)
 { echo '(()=>{'; python3 -c 'import json;print("const keyboardCSS="+json.dumps(open("static/keyboard.css").read())+";")'; cat static/keyboard-layout.js static/external-keyboard.js; echo '})();'; } > extensions/keyboard.bundle
 { echo '(()=>{'; cat static/volume-feedback.js; echo '})();'; } > extensions/volume.bundle

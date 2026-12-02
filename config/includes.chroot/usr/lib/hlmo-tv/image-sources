@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Run in the factory chroot or fresh d-i target after archive setup.
+set -eu
+install -D -m 0644 /usr/share/hlmo-tv/debian.sources /etc/apt/sources.list.d/debian.sources
+rm -f /etc/apt/sources.list /etc/apt/sources.list.d/debian.list

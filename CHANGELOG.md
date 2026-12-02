@@ -1,3 +1,10 @@
+# v0.18 source candidate
+
+- Probe video profiles under the Cog account, prefer working hardware decoders and show the results in System diagnostics.
+- Filter Jellyfin playback negotiation and YouTube format queries using the detected profiles. Keep native software playback available on machines without a working hardware decoder.
+- Package NVIDIA DKMS and NVDEC alongside Intel and Mesa drivers. Restore browser cache ownership and graphics access on live and installed systems.
+- Supply signed Debian Trixie, updates and security repositories in the live filesystem and fresh installation.
+
 # v0.17 source candidate
 
 - Separate scheduled unattended upgrades from manual APT refresh and upgrade; report remaining available packages directly in the Updates list.

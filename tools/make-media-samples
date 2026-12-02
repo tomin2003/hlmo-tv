@@ -1,0 +1,23 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# One synthetic black frame per profile, used to verify decoder output at boot.
+set -euo pipefail
+cd "$(dirname "$0")/../config/includes.chroot/opt/hlmo-tv/media-samples"
+sample() {
+    local name=$1 encoder=$2 format=$3
+    shift 3
+    ffmpeg -nostdin -loglevel error -y -f lavfi -i "color=black:s=320x240:r=25,format=$format" \
+        -frames:v 1 -threads 1 -c:v "$encoder" "$@" -fflags +bitexact -flags:v +bitexact \
+        -map_metadata -1 "$name.mkv"
+}
+sample h264-baseline libx264 yuv420p -profile:v baseline
+sample h264-main libx264 yuv420p -profile:v main
+sample h264-high libx264 yuv420p -profile:v high
+sample hevc-main libx265 yuv420p -x265-params pools=none:frame-threads=1:log-level=error:info=0
+sample hevc-main10 libx265 yuv420p10le -x265-params pools=none:frame-threads=1:log-level=error:info=0
+sample vp8 libvpx yuv420p
+sample vp9-0 libvpx-vp9 yuv420p
+sample vp9-2 libvpx-vp9 yuv420p10le
+sample av1-8 libaom-av1 yuv420p -cpu-used 8
+sample av1-10 libaom-av1 yuv420p10le -cpu-used 8
+sample mpeg2-main mpeg2video yuv420p

@@ -13,7 +13,7 @@ from time_settings import date
 from mixer import audio_lock,audio_status,mixer_state
 def system_status():
     logs=run('journalctl','-b','-u','hlmo-tv.service','-u','NetworkManager.service','-u','bluetooth.service','-p','warning','-n','16','-o','short-monotonic','--no-pager')
-    return dict(version=Path(__file__).with_name('VERSION').read_text().strip(),ssh=device.ssh_status(),interfaces=[{'name':p.parent.name,'mac':p.read_text().strip()} for p in sorted(Path('/sys/class/net').glob('*/address')) if p.parent.name!='lo'],kernel=run('uname','-sr'),uptime=run('uptime','-p'),persistence=storage.status()['mode'],logs=[] if logs=='-- No entries --' else logs.splitlines())
+    return dict(media=current_app.config.get('HLMO_MEDIA'),version=Path(__file__).with_name('VERSION').read_text().strip(),ssh=device.ssh_status(),interfaces=[{'name':p.parent.name,'mac':p.read_text().strip()} for p in sorted(Path('/sys/class/net').glob('*/address')) if p.parent.name!='lo'],kernel=run('uname','-sr'),uptime=run('uptime','-p'),persistence=storage.status()['mode'],logs=[] if logs=='-- No entries --' else logs.splitlines())
 
 @settings.before_request
 def authorize():

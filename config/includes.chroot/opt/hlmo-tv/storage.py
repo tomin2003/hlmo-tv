@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import stat
 import subprocess
 from pathlib import Path
 
@@ -41,20 +42,38 @@ def status():
                 used=capacity.used,available=capacity.free,
                 warning='Persistence requested but no writable disk-backed root overlay was verified.' if 'persistence' in args and not durable else '')
 
+def prepare_browser(user):
+    STATE.mkdir(mode=0o711, parents=True, exist_ok=True)
+    STATE.chmod(0o711)
+    owner = (user.pw_uid, user.pw_gid)
+    marker = STATE / '.browser-owner-v2'
+    stamp = f'{owner[0]}:{owner[1]}'
+    migrate = not marker.exists() or marker.read_text() != stamp
+    for name in ('data', 'cache', 'config'):
+        path = STATE / name
+        if path.is_symlink():
+            raise RuntimeError('Invalid browser profile directory')
+        path.mkdir(mode=0o700, exist_ok=True)
+        info = path.stat()
+        if migrate or (info.st_uid, info.st_gid) != owner:
+            # Earlier versions only checked the top directory. A root-owned
+            # registry nested in an otherwise usable cache needs repair too.
+            for _, dirs, files, parent in os.fwalk(path, follow_symlinks=False):
+                for child in dirs + files:
+                    info = os.stat(child, dir_fd=parent, follow_symlinks=False)
+                    if stat.S_ISREG(info.st_mode) and info.st_nlink > 1:
+                        continue
+                    if (info.st_uid, info.st_gid) != owner:
+                        os.chown(child, *owner, dir_fd=parent, follow_symlinks=False)
+            os.chown(path, *owner)
+        path.chmod(0o700)
+    if migrate:
+        marker.write_text(stamp)
+
+
 def prepare():
     from browser_user import account
-    user=account()
-    STATE.mkdir(mode=0o711,parents=True,exist_ok=True)
-    STATE.chmod(0o711)
-    for path in (PROFILE,STATE/'cache',STATE/'config'):
-        if path.is_symlink():raise RuntimeError('Invalid browser profile directory')
-        path.mkdir(mode=0o700,exist_ok=True)
-        if path.stat().st_uid!=user.pw_uid:
-            # One-time migration of profiles created by the original root service.
-            for base,dirs,files in os.walk(path,followlinks=False):
-                for name in dirs+files:os.chown(Path(base)/name,user.pw_uid,user.pw_gid,follow_symlinks=False)
-            os.chown(path,user.pw_uid,user.pw_gid)
-        path.chmod(0o700)
+    prepare_browser(account())
     from update_policy import install
     report=status()
     install(report['mode'])

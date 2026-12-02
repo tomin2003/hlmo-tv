@@ -11,3 +11,4 @@ tools/* text eol=lf
 config/includes.chroot/etc/initramfs-tools/hooks/* text eol=lf
 *.png binary
 *.wav binary
+*.mkv binary

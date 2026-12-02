@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+case "${1:-}" in prereqs) exit 0;; esac
+case " $(cat /proc/cmdline) " in *" nomodeset "*) exit 0;; esac
+
+for dev in /sys/bus/pci/devices/*; do
+    [ "$(cat "$dev/vendor")" = 0x10de ] || continue
+    case "$(cat "$dev/class")" in 0x03*) ;; *) continue;; esac
+    # Debian blacklists automatic Nouveau loading when NVDEC is installed.
+    # An explicit fallback also handles older hardware and unsigned DKMS.
+    modprobe nvidia-drm modeset=1 2>/dev/null || true
+    if [ ! -L "$dev/driver" ]; then
+        modprobe nouveau modeset=1 || true
+    fi
+done
