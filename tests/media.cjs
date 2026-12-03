@@ -10,7 +10,8 @@ function browser(origin, profiles, deny = () => false) {
     class XHR { open(method,url) { this.url=url; } send(body) { this.body = body; } }
     const mediaCapabilities = {async decodingInfo() { return {supported:true, smooth:true, powerEfficient:true}; }};
     const page = {location:new URL(origin+'/prefix/web/'), HTMLMediaElement:Video, MediaSource:Source,
-        document:{createElement:()=>new Video()}, navigator:{mediaCapabilities}, URL, Request, XMLHttpRequest:XHR,
+        document:{createElement:()=>new Video()}, navigator:{mediaCapabilities,
+            userAgent:'Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) SamsungBrowser/3.0 Chrome/76.0.3809.146 TV Safari/537.36'}, URL, Request, XMLHttpRequest:XHR,
         fetch:async (input, init)=>({...init,url:input instanceof Request?input.url:input})};
     page.window = page;
     vm.runInNewContext(script, page)({jellyfin:jf, profiles});
@@ -21,6 +22,9 @@ const mime = codec => 'video/mp4; codecs="'+codec+', mp4a.40.2"';
     const tested = ['h264-baseline','h264-high','hevc-main'];
     const page = browser(jf, tested);
     const video = new page.HTMLMediaElement();
+    assert(!page.navigator.userAgent.includes('Tizen'));
+    assert(page.navigator.userAgent.includes('SMART-TV'));
+    assert.equal(video.canPlayType('application/vnd.apple.mpegurl'), '');
     assert.equal(video.canPlayType(mime('avc1.640028')), 'probably');
     assert.equal(video.canPlayType(mime('avc1.6e0028')), 'probably');
     assert.equal(video.canPlayType(mime('hvc1.1.4.L123')), 'probably');
@@ -55,8 +59,8 @@ const mime = codec => 'video/mp4; codecs="'+codec+', mp4a.40.2"';
         assert.deepEqual(p.DirectPlayProfiles.map(x=>x.VideoCodec), ['hevc','h264,hevc',undefined]);
         assert.equal(p.DirectPlayProfiles[2].AudioCodec, 'aac');
         assert.deepEqual(p.TranscodingProfiles.filter(x=>x.Type==='Video').map(x=>[x.VideoCodec,x.AudioCodec,x.Container]),
-            [['h264','aac','ts']]);
-        assert.equal(p.TranscodingProfiles[1].AudioCodec, 'mp3');
+            [['h264','aac','mp4'],['h264','aac','ts']]);
+        assert.equal(p.TranscodingProfiles[2].AudioCodec, 'mp3');
         assert.equal(p.CodecProfiles.find(x=>x.Codec==='hevc').Conditions[0].Value, 'main');
         assert.deepEqual(p.CodecProfiles.filter(x=>x.Codec==='hevc').flatMap(x=>x.Conditions).filter(x=>x.Property==='VideoProfile').map(x=>x.Value),['main']);
         assert(p.CodecProfiles.some(x=>x.Codec==='hevc' && x.Conditions.some(c=>c.Property==='VideoLevel')));
@@ -88,7 +92,15 @@ const mime = codec => 'video/mp4; codecs="'+codec+', mp4a.40.2"';
     const mse = browser(jf,tested,type=>type.startsWith('application/'));
     const mseBody = JSON.parse((await mse.fetch(url,{method:'POST',body})).body);
     assert.deepEqual(mseBody.DeviceProfile.TranscodingProfiles.filter(x=>x.Type==='Video').map(x=>x.VideoCodec),['h264','h264']);
+    const tsOnly = JSON.parse(body);
+    tsOnly.DeviceProfile.TranscodingProfiles = tsOnly.DeviceProfile.TranscodingProfiles.filter(x=>x.Container==='ts');
+    const corrected = JSON.parse((await page.fetch(url,{method:'POST',body:JSON.stringify(tsOnly)})).body);
+    assert.deepEqual(corrected.DeviceProfile.TranscodingProfiles.map(x=>[x.VideoCodec,x.Container]),[['h264','mp4'],['h264','ts']]);
+    const noMse = browser(jf,tested,type=>type.includes('mp4a.40.2'));
+    assert(noMse.navigator.userAgent.includes('Tizen'));
+    assert.equal(new noMse.HTMLMediaElement().canPlayType('application/vnd.apple.mpegurl'),'probably');
     const yt = browser('https://www.youtube.com',['vp9-2','av1-8']);
+    assert(yt.navigator.userAgent.includes('Tizen'));
     assert.equal(yt.MediaSource.isTypeSupported(mime('vp09.02.40.10')), true);
     for(const codec of ['vp09.02.40.12','av01.0.08M.10','av01.1.08M.08','dvhe.05.01'])
         assert.equal(yt.MediaSource.isTypeSupported(mime(codec)),false);

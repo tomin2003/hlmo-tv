@@ -89,6 +89,32 @@
             window.MediaSource?.isTypeSupported?.(type))) profiles.delete(profile);
     }
     if (!profiles.size) return;
+    // The global TV user agent identifies as Tizen, which makes Jellyfin
+    // bypass HLS.js even on WPE. Use its browser MSE path when H.264/AAC
+    // is supported, retaining the SMART-TV layout identification.
+    let mseHls = groups.h264.some(profile => profiles.has(profile) &&
+        nativeTypes[profile].some(type => window.MediaSource?.isTypeSupported?.(
+            type.replace(/"$/, ', mp4a.40.2"'))));
+    if (mseHls) {
+        const ua = navigator.userAgent;
+        if (typeof ua === 'string' && /Tizen/i.test(ua)) {
+            try {
+                Object.defineProperty(navigator, 'userAgent', {
+                    value: ua.replace(/;\s*Tizen\s+[^;)]+/i, '').replace(/\s*SamsungBrowser\/[^\s]+/i, ''),
+                    configurable: true
+                });
+            } catch {
+                mseHls = false;
+            }
+        }
+        if (mseHls) {
+            const original = HTMLMediaElement.prototype.canPlayType;
+            HTMLMediaElement.prototype.canPlayType = function(type) {
+                if (/^application\/(?:x-mpegurl|vnd\.apple\.mpegurl)(?:\s*;|$)/i.test(type)) return '';
+                return original.call(this, type);
+            };
+        }
+    }
     function restrict(entries) {
         return entries.flatMap(entry => {
             if (entry.Type !== 'Video') return [entry];
@@ -105,6 +131,12 @@
         const restricted = restrict(entries);
         const streaming = restricted.filter(entry => entry.Type === 'Video' &&
             entry.Context !== 'Static');
+        if (mseHls && !streaming.some(entry => entry.Protocol === 'hls' &&
+                entry.VideoCodec.split(',').includes('h264'))) {
+            streaming.push({Type:'Video', Context:'Streaming', Protocol:'hls',
+                Container:'mp4', VideoCodec:'h264', AudioCodec:'aac',
+                MaxAudioChannels:'2', MinSegments:'1', BreakOnNonKeyFrames:true});
+        }
         const target = targets.find(codec => streaming.some(entry =>
             entry.VideoCodec.split(',').includes(codec)));
         if (!target) return restricted;
@@ -113,12 +145,15 @@
                 ...entry, VideoCodec:target,
                 AudioCodec:entry.AudioCodec?.split(',').includes('aac') ? 'aac' : entry.AudioCodec
             }));
-        // MPEG-TS HLS is the established H.264 playback path on WPE.
-        if (target === 'h264' && (nativePlayback('application/x-mpegURL') ||
-                nativePlayback('application/vnd.apple.mpegURL'))) {
-            const ts = preferred.filter(entry => entry.Protocol === 'hls' &&
-                entry.Container === 'ts' && entry.AudioCodec === 'aac');
-            if (ts.length) preferred = ts;
+        // Prefer fragmented MP4 on MSE, keeping TS as an alternate
+        // transport for servers requiring MPEG-TS.
+        if (target === 'h264' && mseHls) {
+            const ts = preferred.find(entry => entry.Protocol === 'hls' && entry.Container === 'ts');
+            if (ts && !preferred.some(entry => entry.Protocol === 'hls' && entry.Container === 'mp4')) {
+                preferred.unshift({...ts, Container:'mp4', AudioCodec:'aac'});
+            }
+            preferred.sort((a,b) => Number(b.Protocol === 'hls' && b.Container === 'mp4') -
+                Number(a.Protocol === 'hls' && a.Container === 'mp4'));
         }
         return preferred.concat(restricted.filter(entry => entry.Type !== 'Video' || entry.Context === 'Static'));
     }
