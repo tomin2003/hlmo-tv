@@ -1,5 +1,10 @@
 # v0.18 source candidate
 
+- Constrain Jellyfin server transcodes to one hardware-tested output codec, preferring H.264/AAC and fragmented MP4 HLS via HLS.js when MSE is available; retain compatible Direct Play and prevent unsupported video stream copying.
+
+- Provide offline live media with a disk installer and a separate compact Debian-based netinstaller. The netinstaller selects target graphics drivers, CPU microcode and network firmware during installation.
+- Avoid modifying the existing SSH account during graphics initialization and provision missing live accounts with a locked password. Surface password-update errors with password redaction.
+
 - Probe video profiles under the Cog account, prefer working hardware decoders and show the results in System diagnostics.
 - Filter Jellyfin playback negotiation and YouTube format queries using the detected profiles. Keep native software playback available on machines without a working hardware decoder.
 - Package NVIDIA DKMS and NVDEC alongside Intel and Mesa drivers. Restore browser cache ownership and graphics access on live and installed systems.

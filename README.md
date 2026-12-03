@@ -13,15 +13,33 @@ HLMO TV is a Linux-based alternative to Android TV on x86-64 PCs. It is built on
 
 ## Build
 
-This branch contains the **0.18 source candidate**. Build on a Debian 13 amd64 system, or Debian 13 under WSL2 using its Linux filesystem. Run the commands from the repository root in a fresh checkout.
+This branch contains the **0.18 source candidate**. Build on a Debian 13 amd64 system, or Debian 13 under WSL2 using its Linux filesystem. Run the commands from the repository root in a fresh checkout. Two separate images share the application and system configuration:
+
+| Image | Purpose |
+|---|---|
+| Live | Offline boot and disk installation, optional persistence, all supported drivers bundled |
+| Netinstall | Online installation, hardware-aware package selection |
+
+### Live ISO
 
 ```bash
 sudo apt update
-sudo apt install live-build debootstrap xorriso squashfs-tools initramfs-tools-core file
+sudo apt install live-build debootstrap xorriso squashfs-tools initramfs-tools-core file cpio
 sudo ./tools/build
 ```
 
 The expected output is `live-image-amd64.hybrid.iso` alongside `build.log`. The script runs the live-build stages, installs the factory APT sources and verifies the ISO. For a repeat build, start with a clean checkout or run `sudo lb clean --purge` from the repository root first. Debian mirrors supply the packages and installer components, so package versions may change between builds.
+
+### Netinstall ISO
+
+Download a Debian 13 amd64 netinst ISO and verify its signed SHA512 checksum using the Debian CD signing key as described on the [Debian download verification page](https://www.debian.org/CD/verify). Then run:
+
+```bash
+sudo apt install xorriso cpio
+./tools/build-netinst /path/to/debian-13-amd64-netinst.iso
+```
+
+The output is `hlmo-tv-netinst-amd64.iso`. The installer retains Debian's network firmware, BIOS/UEFI loaders and interactive disk confirmation. It downloads the shared package list and detects graphics hardware at installation time.
 
 The generated ISO is not part of this source repository.
 

@@ -5,6 +5,7 @@ Before=hlmo-ssh-keygen.service NetworkManager.service bluetooth.service hlmo-tv.
 [Service]
 Type=oneshot
 UMask=0077
+ExecStartPre=/usr/lib/hlmo-tv/ensure-live-account
 ExecStartPre=/usr/lib/hlmo-tv/graphics-access
 ExecStart=/usr/bin/python3 /opt/hlmo-tv/storage.py
 RemainAfterExit=yes

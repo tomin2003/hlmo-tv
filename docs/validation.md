@@ -2,6 +2,8 @@
 
 ## v0.18 playback and installation
 
+The split-image candidate passed 33 Python tests and all three JavaScript fixtures. The netinstall ISO was built from the Debian 13.8 amd64 image after verifying its signed SHA512 checksum. The result is 796,196,864 bytes. Both installer initrds contain the expected preseed, the complete ISO file checksum manifest verified, and its BIOS, UEFI and hybrid media metadata is present. The live package list and NVIDIA detection package also resolve against signed Trixie repositories. These are build and source checks. A fresh live image build, an actual installation and an SSH password change on booted media remain pending.
+
 The source tests exercise Jellyfin playback and live-stream requests, YouTube codec queries, the no-GPU fallback, partial probe results, browser credentials and nested cache migration. All eleven synthetic samples produced a frame in Debian Trixie GStreamer using software decoders as a pipeline control. The WPE web-process extension compiled and linked against the Trixie libraries. APT fetched signed indexes for all three configured suites and resolved the complete image package list from an empty package state. The [playback checks](playback.md) cover physical Intel, AMD and NVIDIA playback in the three boot modes.
 
 ## v0.17 package updates and volume feedback
@@ -33,7 +35,7 @@ Record ISO SHA-256, firmware mode, kernel version, GPU driver, result and releva
 
 | Target | Checks |
 |---|---|
-| VirtualBox BIOS and UEFI | Start live without a persistence disk, run the text installer against an empty virtual disk, disconnect the ISO and boot directly to HLMO TV. Confirm independent machine IDs and SSH fingerprints on two installs. |
+| VirtualBox BIOS and UEFI | Start the live ISO without a persistence disk, then boot the netinstall ISO against an empty virtual disk, disconnect the ISO and boot directly to HLMO TV. Confirm independent machine IDs and SSH fingerprints on two installs. |
 | Persistent live | Initialize an empty labelled second disk. Cancel a reset first. Save Wi-Fi, Bluetooth pairing, mapping, resolution, audio/volume, timezone/NTP, SSH policy and Jellyfin login. Power off, cold boot, verify effective settings and media access. Repeat after Cog restart. Remove the disk and confirm visible stateless mode. |
 | ThinkPad including X270, Acer Aspire ES1-572 | Test normal acceleration and the existing splash, look for a TTY flash, check laptop speakers and HDMI on boot, hotplug and suspend/resume. |
 | AMD, Ryzen desktop with RTX 4060 | Test normal KMS first. Record PCI ID, kernel trace, selected DRM card and renderer, early GSP loading and first playback. Exercise graphics recovery separately. |

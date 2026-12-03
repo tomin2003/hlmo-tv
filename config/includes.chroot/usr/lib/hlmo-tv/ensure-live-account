@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -eu
+case " $(cat /proc/cmdline) " in
+    *" boot=live "*) ;;
+    *) exit 0 ;;
+esac
+if ! getent passwd hlmotv >/dev/null; then
+    # A missing live-config user must not prevent configuring SSH.
+    # useradd leaves the initial password locked until explicitly set.
+    useradd --create-home --shell /bin/bash --groups sudo hlmotv
+fi

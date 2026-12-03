@@ -4,11 +4,14 @@ case "${1:-}" in prereqs) exit 0;; esac
 . /usr/share/initramfs-tools/hook-functions
 manual_add_modules nouveau
 # Nouveau requests some GSP blobs dynamically.
-test -d /usr/lib/firmware/nvidia/ad107
-mkdir -p "$DESTDIR/usr/lib/firmware/nvidia"
-cp -a /usr/lib/firmware/nvidia/. "$DESTDIR/usr/lib/firmware/nvidia/"
+if [ -d /usr/lib/firmware/nvidia ]; then
+    mkdir -p "$DESTDIR/usr/lib/firmware/nvidia"
+    cp -a /usr/lib/firmware/nvidia/. "$DESTDIR/usr/lib/firmware/nvidia/"
+fi
 # The kernel package can generate an initrd before DKMS has finished.
 # The final chroot hook rebuilds the initrd after checking the matching modules.
 for module in nvidia-current nvidia-current-modeset nvidia-current-drm; do
-    manual_add_modules "$module"
+    if modinfo -k "$version" "$module" >/dev/null 2>&1; then
+        manual_add_modules "$module"
+    fi
 done

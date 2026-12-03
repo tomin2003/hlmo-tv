@@ -1,0 +1,37 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+umask 022
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+tar -xf /tmp/hlmo-payload.tar -C "$work"
+cd "$work"
+
+# Install from signed Debian archives; the installer already configured networking.
+install -D -m 0644 root/usr/share/hlmo-tv/debian.sources /etc/apt/sources.list.d/debian.sources
+rm -f /etc/apt/sources.list /etc/apt/sources.list.d/debian.list
+apt-get update
+xargs apt-get install -y --no-install-recommends < common-packages
+hardware=$(python3 detect-hardware.py)
+if [ -n "$hardware" ]; then
+    # Package names are selected from a fixed local list.
+    apt-get install -y --no-install-recommends $hardware
+fi
+if [ -e "$work/nvidia-required" ]; then
+    apt-get install -y --no-install-recommends nvidia-detect
+    if LC_ALL=C nvidia-detect | grep -Eq '^[[:space:]]*nvidia-driver[[:space:]]*$'; then
+        xargs apt-get install -y --no-install-recommends < nvidia-packages
+    fi
+fi
+
+# Copy the same source payload and execute the same provisioning steps as live-build.
+cp -a root/. /
+export HLMO_INSTALLED_TARGET=1
+for hook in hooks/*.hook.chroot; do
+    /bin/sh "$hook"
+done
+if command -v update-grub >/dev/null; then
+    update-grub
+fi
+rm -f /tmp/hlmo-install-target /tmp/hlmo-payload.tar

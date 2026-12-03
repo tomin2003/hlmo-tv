@@ -1,7 +1,7 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -eu
-for user in hlmo-browser hlmotv; do
+for user in hlmo-browser; do
     id "$user" >/dev/null 2>&1 || continue
     for group in video render; do
         case " $(id -nG "$user") " in

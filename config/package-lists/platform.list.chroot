@@ -1,8 +1,5 @@
-firmware-misc-nonfree
-firmware-nvidia-graphics
 evtest
 libinput-tools
-firmware-amd-graphics
 unattended-upgrades
 pciutils
 libwpewebkit-2.0-dev
@@ -13,12 +10,3 @@ python3-apt
 gir1.2-gstreamer-1.0
 gstreamer1.0-vaapi
 vainfo
-linux-headers-amd64
-nvidia-kernel-dkms
-nvidia-driver-libs
-nvidia-egl-icd
-libnvidia-egl-gbm1
-libcuda1
-libnvcuvid1
-nvidia-vaapi-driver
-nvidia-modprobe
