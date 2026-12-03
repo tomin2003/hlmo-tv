@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-import threading, subprocess
+import threading, subprocess, pwd
 from pathlib import Path
 from commands import execute
 from config_store import save
@@ -31,6 +31,10 @@ def password_login(enabled,password=None):
     with ssh_lock:
         if enabled and (not isinstance(password,str) or not 8<=len(password)<=128 or any(c in password for c in ('\n','\r','\0'))):
             raise RuntimeError('Enter a password of 8 to 128 characters on one line.')
+        if enabled:
+            try: pwd.getpwnam('hlmotv')
+            except KeyError:
+                raise RuntimeError('The hlmotv account is missing. Check live user provisioning.') from None
         old=PASSWORD_POLICY.read_bytes() if PASSWORD_POLICY.exists() else None
         execute('ssh-keygen','-A')
         Path('/run/sshd').mkdir(mode=0o755,exist_ok=True)
@@ -46,7 +50,9 @@ def password_login(enabled,password=None):
             execute('/usr/sbin/sshd','-t')
             if enabled:
                 result=subprocess.run(['/usr/sbin/chpasswd'],input='hlmotv:'+password+'\n',text=True,capture_output=True,timeout=8)
-                if result.returncode: raise RuntimeError('Could not update the hlmotv account password.')
+                if result.returncode:
+                    detail = result.stderr.strip().replace(password, '[redacted]')[:500]
+                    raise RuntimeError('Could not update the hlmotv account password: ' + (detail or f'exit status {result.returncode}'))
             if ssh_status()['enabled']: execute('systemctl','reload','ssh.service')
         except Exception:
             install(old)

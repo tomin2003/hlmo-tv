@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
     lb bootstrap
     lb chroot
     lb installer
-    # live-build and d-i both generate package sources during their own setup.
+    # live-build generates package sources during its own setup.
     chroot chroot /usr/lib/hlmo-tv/image-sources
     lb binary
     lb source

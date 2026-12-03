@@ -1,0 +1,61 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+cd "$(dirname "$0")/.."
+base=$(realpath "${1:?pass a verified Debian 13 amd64 netinst ISO}")
+output=$(realpath -m "${2:-hlmo-tv-netinst-amd64.iso}")
+test "$base" != "$output"
+test ! -e "$output"
+work=$(mktemp -d)
+trap 'find "$work" -type d -exec chmod u+w {} +; rm -rf "$work"' EXIT
+
+# Preserve Debian's BIOS and EFI boot structures and its installer firmware.
+mkdir -p "$work/disc/.disk" "$work/disc/install.amd/gtk"
+xorriso -osirrox on -indev "$base" \
+    -extract /.disk/info "$work/disc/.disk/info" \
+    -extract /install.amd/initrd.gz "$work/disc/install.amd/initrd.gz" \
+    -extract /install.amd/gtk/initrd.gz "$work/disc/install.amd/gtk/initrd.gz" \
+    -extract /md5sum.txt "$work/disc/md5sum.txt" >/dev/null 2>&1
+grep -Eq 'Debian GNU/Linux 13.*amd64' "$work/disc/.disk/info"
+mkdir -p "$work/payload/hooks" "$work/disc/hlmo"
+cp -a config/includes.chroot "$work/payload/root"
+cp -a config/hooks/live/*.hook.chroot "$work/payload/hooks/"
+cp config/netinst/detect-hardware.py "$work/payload/"
+cat config/package-lists/{hlmo-tv,platform}.list.chroot | sort -u > "$work/payload/common-packages"
+grep -E '^(linux-headers-amd64|nvidia-kernel-dkms|nvidia-driver-libs|nvidia-egl-icd|libnvidia-egl-gbm1|libcuda1|libnvcuvid1|nvidia-vaapi-driver|nvidia-modprobe)$' \
+    config/package-lists/hardware.list.chroot > "$work/payload/nvidia-packages"
+tar --owner=0 --group=0 --exclude=__pycache__ -cf "$work/disc/hlmo/payload.tar" -C "$work/payload" .
+cp config/netinst/install-target "$work/disc/hlmo/"
+
+mkdir "$work/preseed"
+cp config/netinst/preseed.cfg "$work/preseed/preseed.cfg"
+# d-i supports an initrd preseed, including both graphical and text boot paths.
+for initrd in install.amd/initrd.gz install.amd/gtk/initrd.gz; do
+    test -f "$work/disc/$initrd"
+    gzip -dc "$work/disc/$initrd" > "$work/initrd"
+    (cd "$work/preseed"; echo preseed.cfg | cpio --quiet -o -A -H newc --owner=0:0 -F "$work/initrd")
+    chmod u+w "$work/disc/$initrd"
+    gzip -n -9 < "$work/initrd" > "$work/disc/$initrd"
+    gzip -dc "$work/disc/$initrd" | cpio --quiet -i --to-stdout preseed.cfg > "$work/actual-preseed"
+    cmp config/netinst/preseed.cfg "$work/actual-preseed"
+done
+
+# Update Debian's integrity manifest for the changed and added files.
+chmod u+w "$work/disc/md5sum.txt"
+(
+    cd "$work/disc"
+    sed -i -E '/[[:space:]]+\.?\/?install\.amd\/(gtk\/)?initrd\.gz$/d' md5sum.txt
+    md5sum ./install.amd/initrd.gz ./install.amd/gtk/initrd.gz ./hlmo/* >> md5sum.txt
+)
+xorriso -indev "$base" -outdev "$work/netinst.iso" \
+    -boot_image any replay \
+    -map "$work/disc/install.amd/initrd.gz" /install.amd/initrd.gz \
+    -map "$work/disc/install.amd/gtk/initrd.gz" /install.amd/gtk/initrd.gz \
+    -map "$work/disc/hlmo" /hlmo \
+    -map "$work/disc/md5sum.txt" /md5sum.txt
+test "$(stat -c %s "$work/netinst.iso")" -lt 2000000000
+xorriso -osirrox on -indev "$work/netinst.iso" -extract /hlmo "$work/check" >/dev/null 2>&1
+cmp "$work/check/payload.tar" "$work/disc/hlmo/payload.tar"
+cmp "$work/check/install-target" config/netinst/install-target
+mv "$work/netinst.iso" "$output"
+sha256sum "$output"

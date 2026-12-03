@@ -1,0 +1,695 @@
+From 1363561b1e96e6459ee69b814d2d64a5e302c8f1 Mon Sep 17 00:00:00 2001
+From: Codex <codex@openai.com>
+Date: Thu, 3 Dec 2026 01:51:20 +0100
+Subject: [PATCH] Split live and hardware-aware netinstall media and repair
+ live SSH provisioning
+
+---
+ CHANGELOG.md                                  |  3 +
+ README.md                                     | 20 +++++-
+ config/binary                                 |  2 +-
+ config/hooks/live/0900-hlmo-tv.hook.chroot    | 16 +++--
+ .../etc/initramfs-tools/hooks/hlmo-gpu        | 11 ++--
+ .../etc/systemd/system/hlmo-storage.service   |  1 +
+ config/includes.chroot/opt/hlmo-tv/ssh.py     | 10 ++-
+ .../usr/lib/hlmo-tv/ensure-live-account       | 12 ++++
+ .../usr/lib/hlmo-tv/graphics-access           |  2 +-
+ config/includes.installer/preseed.cfg         |  4 --
+ config/netinst/detect-hardware.py             | 39 ++++++++++++
+ config/netinst/install-target                 | 37 +++++++++++
+ config/netinst/preseed.cfg                    | 13 ++++
+ config/package-lists/hardware.list.chroot     | 25 ++++++++
+ config/package-lists/hlmo-tv.list.chroot      | 15 -----
+ config/package-lists/platform.list.chroot     | 12 ----
+ docs/installation.md                          |  6 +-
+ docs/validation.md                            |  4 +-
+ tests/test_netinst.py                         | 38 ++++++++++++
+ tests/test_ssh.py                             | 39 ++++++++++++
+ tools/build                                   |  2 +-
+ tools/build-netinst                           | 61 +++++++++++++++++++
+ tools/test                                    |  2 +
+ tools/verify-image                            |  7 +--
+ 24 files changed, 324 insertions(+), 57 deletions(-)
+ create mode 100755 config/includes.chroot/usr/lib/hlmo-tv/ensure-live-account
+ delete mode 100644 config/includes.installer/preseed.cfg
+ create mode 100644 config/netinst/detect-hardware.py
+ create mode 100755 config/netinst/install-target
+ create mode 100644 config/netinst/preseed.cfg
+ create mode 100644 config/package-lists/hardware.list.chroot
+ create mode 100644 tests/test_netinst.py
+ create mode 100644 tests/test_ssh.py
+ create mode 100755 tools/build-netinst
+
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 437b931..5c512e6 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -1,5 +1,8 @@
+ # v0.18 source candidate
+ 
++- Separate offline live media from a compact Debian-based netinstaller. Select target graphics drivers, CPU microcode and network firmware during installation.
++- Avoid modifying the existing SSH account during graphics initialization and provision missing live accounts with a locked password. Surface password-update errors with password redaction.
++
+ - Probe video profiles under the Cog account, prefer working hardware decoders and show the results in System diagnostics.
+ - Filter Jellyfin playback negotiation and YouTube format queries using the detected profiles. Keep native software playback available on machines without a working hardware decoder.
+ - Package NVIDIA DKMS and NVDEC alongside Intel and Mesa drivers. Restore browser cache ownership and graphics access on live and installed systems.
+diff --git a/README.md b/README.md
+index 2de9d5c..dbfcee1 100644
+--- a/README.md
++++ b/README.md
+@@ -13,7 +13,14 @@ HLMO TV is a Linux-based alternative to Android TV on x86-64 PCs. It is built on
+ 
+ ## Build
+ 
+-This branch contains the **0.18 source candidate**. Build on a Debian 13 amd64 system, or Debian 13 under WSL2 using its Linux filesystem. Run the commands from the repository root in a fresh checkout.
++This branch contains the **0.18 source candidate**. Build on a Debian 13 amd64 system, or Debian 13 under WSL2 using its Linux filesystem. Run the commands from the repository root in a fresh checkout. Two separate images share the application and system configuration:
++
++| Image | Purpose |
++|---|---|
++| Live | Offline boot, optional persistence, all supported drivers bundled |
++| Netinstall | Online installation, hardware-aware package selection |
++
++### Live ISO
+ 
+ ```bash
+ sudo apt update
+@@ -23,6 +30,17 @@ sudo ./tools/build
+ 
+ The expected output is `live-image-amd64.hybrid.iso` alongside `build.log`. The script runs the live-build stages, installs the factory APT sources and verifies the ISO. For a repeat build, start with a clean checkout or run `sudo lb clean --purge` from the repository root first. Debian mirrors supply the packages and installer components, so package versions may change between builds.
+ 
++### Netinstall ISO
++
++Download a Debian 13 amd64 netinst ISO and verify its signed SHA512 checksum using the Debian CD signing key as described on the [Debian download verification page](https://www.debian.org/CD/verify). Then run:
++
++```bash
++sudo apt install xorriso cpio
++./tools/build-netinst /path/to/debian-13-amd64-netinst.iso
++```
++
++The output is `hlmo-tv-netinst-amd64.iso`. The installer retains Debian's network firmware, BIOS/UEFI loaders and interactive disk confirmation. It downloads the shared package list and detects graphics hardware at installation time.
++
+ The generated ISO is not part of this source repository.
+ 
+ ## First boot
+diff --git a/config/binary b/config/binary
+index af35000..20e5371 100644
+--- a/config/binary
++++ b/config/binary
+@@ -50,7 +50,7 @@ LB_ZSYNC="false"
+ LB_BUILD_WITH_CHROOT="true"
+ 
+ # Set debian-installer
+-LB_DEBIAN_INSTALLER="live"
++LB_DEBIAN_INSTALLER="none"
+ 
+ # Set debian-installer suite
+ LB_DEBIAN_INSTALLER_DISTRIBUTION="trixie"
+diff --git a/config/hooks/live/0900-hlmo-tv.hook.chroot b/config/hooks/live/0900-hlmo-tv.hook.chroot
+index fcbe99f..9e334dd 100755
+--- a/config/hooks/live/0900-hlmo-tv.hook.chroot
++++ b/config/hooks/live/0900-hlmo-tv.hook.chroot
+@@ -22,12 +22,16 @@ systemctl enable systemd-timesyncd.service
+ systemctl mask getty@tty1.service
+ systemctl enable getty@tty2.service
+ plymouth-set-default-theme hlmo-tv
+-for modules in /lib/modules/*; do
+-    kernel=${modules##*/}
+-    dkms autoinstall -k "$kernel"
+-    modinfo -k "$kernel" nvidia-current-drm >/dev/null
+-done
++if dpkg-query -W -f='${db:Status-Status}' nvidia-kernel-dkms 2>/dev/null | grep -qx installed; then
++    for modules in /lib/modules/*; do
++        kernel=${modules##*/}
++        dkms autoinstall -k "$kernel"
++        modinfo -k "$kernel" nvidia-current-drm >/dev/null
++    done
++fi
+ # Installed machines generate their own signing keys on their next DKMS build.
+-rm -f /var/lib/dkms/mok.key /var/lib/dkms/mok.pub
++if [ "${HLMO_INSTALLED_TARGET:-0}" != 1 ]; then
++    rm -f /var/lib/dkms/mok.key /var/lib/dkms/mok.pub
++fi
+ update-initramfs -u -k all
+ rm -f /etc/ssh/ssh_host_*_key /etc/ssh/ssh_host_*_key.pub
+diff --git a/config/includes.chroot/etc/initramfs-tools/hooks/hlmo-gpu b/config/includes.chroot/etc/initramfs-tools/hooks/hlmo-gpu
+index 425f1b4..7f1c0a5 100755
+--- a/config/includes.chroot/etc/initramfs-tools/hooks/hlmo-gpu
++++ b/config/includes.chroot/etc/initramfs-tools/hooks/hlmo-gpu
+@@ -4,11 +4,14 @@ case "${1:-}" in prereqs) exit 0;; esac
+ . /usr/share/initramfs-tools/hook-functions
+ manual_add_modules nouveau
+ # Nouveau requests some GSP blobs dynamically.
+-test -d /usr/lib/firmware/nvidia/ad107
+-mkdir -p "$DESTDIR/usr/lib/firmware/nvidia"
+-cp -a /usr/lib/firmware/nvidia/. "$DESTDIR/usr/lib/firmware/nvidia/"
++if [ -d /usr/lib/firmware/nvidia ]; then
++    mkdir -p "$DESTDIR/usr/lib/firmware/nvidia"
++    cp -a /usr/lib/firmware/nvidia/. "$DESTDIR/usr/lib/firmware/nvidia/"
++fi
+ # The kernel package can generate an initrd before DKMS has finished.
+ # The final chroot hook rebuilds the initrd after checking the matching modules.
+ for module in nvidia-current nvidia-current-modeset nvidia-current-drm; do
+-    manual_add_modules "$module"
++    if modinfo -k "$version" "$module" >/dev/null 2>&1; then
++        manual_add_modules "$module"
++    fi
+ done
+diff --git a/config/includes.chroot/etc/systemd/system/hlmo-storage.service b/config/includes.chroot/etc/systemd/system/hlmo-storage.service
+index 5bbaa4c..cc10f88 100644
+--- a/config/includes.chroot/etc/systemd/system/hlmo-storage.service
++++ b/config/includes.chroot/etc/systemd/system/hlmo-storage.service
+@@ -5,6 +5,7 @@ Before=hlmo-ssh-keygen.service NetworkManager.service bluetooth.service hlmo-tv.
+ [Service]
+ Type=oneshot
+ UMask=0077
++ExecStartPre=/usr/lib/hlmo-tv/ensure-live-account
+ ExecStartPre=/usr/lib/hlmo-tv/graphics-access
+ ExecStart=/usr/bin/python3 /opt/hlmo-tv/storage.py
+ RemainAfterExit=yes
+diff --git a/config/includes.chroot/opt/hlmo-tv/ssh.py b/config/includes.chroot/opt/hlmo-tv/ssh.py
+index 657a61f..6c8c34b 100644
+--- a/config/includes.chroot/opt/hlmo-tv/ssh.py
++++ b/config/includes.chroot/opt/hlmo-tv/ssh.py
+@@ -1,5 +1,5 @@
+ # SPDX-License-Identifier: GPL-3.0-or-later
+-import threading, subprocess
++import threading, subprocess, pwd
+ from pathlib import Path
+ from commands import execute
+ from config_store import save
+@@ -31,6 +31,10 @@ def password_login(enabled,password=None):
+     with ssh_lock:
+         if enabled and (not isinstance(password,str) or not 8<=len(password)<=128 or any(c in password for c in ('\n','\r','\0'))):
+             raise RuntimeError('Enter a password of 8 to 128 characters on one line.')
++        if enabled:
++            try: pwd.getpwnam('hlmotv')
++            except KeyError:
++                raise RuntimeError('The hlmotv account is missing. Check live user provisioning.') from None
+         old=PASSWORD_POLICY.read_bytes() if PASSWORD_POLICY.exists() else None
+         execute('ssh-keygen','-A')
+         Path('/run/sshd').mkdir(mode=0o755,exist_ok=True)
+@@ -46,7 +50,9 @@ def password_login(enabled,password=None):
+             execute('/usr/sbin/sshd','-t')
+             if enabled:
+                 result=subprocess.run(['/usr/sbin/chpasswd'],input='hlmotv:'+password+'\n',text=True,capture_output=True,timeout=8)
+-                if result.returncode: raise RuntimeError('Could not update the hlmotv account password.')
++                if result.returncode:
++                    detail = result.stderr.strip().replace(password, '[redacted]')[:500]
++                    raise RuntimeError('Could not update the hlmotv account password: ' + (detail or f'exit status {result.returncode}'))
+             if ssh_status()['enabled']: execute('systemctl','reload','ssh.service')
+         except Exception:
+             install(old)
+diff --git a/config/includes.chroot/usr/lib/hlmo-tv/ensure-live-account b/config/includes.chroot/usr/lib/hlmo-tv/ensure-live-account
+new file mode 100755
+index 0000000..eba8ddc
+--- /dev/null
++++ b/config/includes.chroot/usr/lib/hlmo-tv/ensure-live-account
+@@ -0,0 +1,12 @@
++#!/bin/sh
++# SPDX-License-Identifier: GPL-3.0-or-later
++set -eu
++case " $(cat /proc/cmdline) " in
++    *" boot=live "*) ;;
++    *) exit 0 ;;
++esac
++if ! getent passwd hlmotv >/dev/null; then
++    # A missing live-config user must not prevent configuring SSH.
++    # useradd leaves the initial password locked until explicitly set.
++    useradd --create-home --shell /bin/bash --groups sudo hlmotv
++fi
+diff --git a/config/includes.chroot/usr/lib/hlmo-tv/graphics-access b/config/includes.chroot/usr/lib/hlmo-tv/graphics-access
+index 73ee7bc..b820a02 100755
+--- a/config/includes.chroot/usr/lib/hlmo-tv/graphics-access
++++ b/config/includes.chroot/usr/lib/hlmo-tv/graphics-access
+@@ -1,7 +1,7 @@
+ #!/bin/sh
+ # SPDX-License-Identifier: GPL-3.0-or-later
+ set -eu
+-for user in hlmo-browser hlmotv; do
++for user in hlmo-browser; do
+     id "$user" >/dev/null 2>&1 || continue
+     for group in video render; do
+         case " $(id -nG "$user") " in
+diff --git a/config/includes.installer/preseed.cfg b/config/includes.installer/preseed.cfg
+deleted file mode 100644
+index 7489ea5..0000000
+--- a/config/includes.installer/preseed.cfg
++++ /dev/null
+@@ -1,4 +0,0 @@
+-d-i passwd/user-fullname string HLMO TV
+-d-i passwd/username string hlmotv
+-d-i live-installer/enable boolean true
+-d-i preseed/late_command string in-target /usr/lib/hlmo-tv/image-sources
+diff --git a/config/netinst/detect-hardware.py b/config/netinst/detect-hardware.py
+new file mode 100644
+index 0000000..17d8898
+--- /dev/null
++++ b/config/netinst/detect-hardware.py
+@@ -0,0 +1,39 @@
++# SPDX-License-Identifier: GPL-3.0-or-later
++"""Determine installer package requirements from the target's visible hardware."""
++from pathlib import Path
++
++
++def select(pci, cpu):
++    packages = set()
++    nvidia = False
++    if 'GenuineIntel' in cpu:
++        packages.update(('intel-microcode', 'firmware-sof-signed'))
++    elif 'AuthenticAMD' in cpu:
++        packages.add('amd64-microcode')
++    for vendor, kind in pci:
++        if kind.startswith('0x03'):
++            if vendor == '0x8086':
++                packages.update(('intel-media-va-driver', 'i965-va-driver', 'firmware-intel-graphics'))
++            elif vendor == '0x1002':
++                packages.update(('mesa-va-drivers', 'firmware-amd-graphics'))
++            elif vendor == '0x10de':
++                nvidia = True
++                packages.update(('firmware-nvidia-graphics', 'firmware-misc-nonfree', 'mesa-va-drivers'))
++        if kind.startswith('0x02'):
++            firmware = {
++                '0x8086': 'firmware-iwlwifi', '0x168c': 'firmware-atheros',
++                '0x17cb': 'firmware-atheros', '0x14e4': 'firmware-brcm80211',
++                '0x10ec': 'firmware-realtek', '0x14c3': 'firmware-mediatek',
++            }.get(vendor)
++            if firmware:
++                packages.add(firmware)
++    return sorted(packages), nvidia
++
++
++if __name__ == '__main__':
++    devices = [(p.joinpath('vendor').read_text().strip(), p.joinpath('class').read_text().strip())
++               for p in Path('/sys/bus/pci/devices').iterdir()]
++    packages, nvidia = select(devices, Path('/proc/cpuinfo').read_text())
++    if nvidia:
++        Path('nvidia-required').touch()
++    print(' '.join(packages))
+diff --git a/config/netinst/install-target b/config/netinst/install-target
+new file mode 100755
+index 0000000..77682d5
+--- /dev/null
++++ b/config/netinst/install-target
+@@ -0,0 +1,37 @@
++#!/bin/sh
++# SPDX-License-Identifier: GPL-3.0-or-later
++set -eu
++export DEBIAN_FRONTEND=noninteractive
++umask 022
++work=$(mktemp -d)
++trap 'rm -rf "$work"' EXIT
++tar -xf /tmp/hlmo-payload.tar -C "$work"
++cd "$work"
++
++# Install from signed Debian archives; the installer already configured networking.
++install -D -m 0644 root/usr/share/hlmo-tv/debian.sources /etc/apt/sources.list.d/debian.sources
++rm -f /etc/apt/sources.list /etc/apt/sources.list.d/debian.list
++apt-get update
++xargs apt-get install -y --no-install-recommends < common-packages
++hardware=$(python3 detect-hardware.py)
++if [ -n "$hardware" ]; then
++    # Package names are selected from a fixed local list.
++    apt-get install -y --no-install-recommends $hardware
++fi
++if [ -e "$work/nvidia-required" ]; then
++    apt-get install -y --no-install-recommends nvidia-detect
++    if LC_ALL=C nvidia-detect | grep -Eq '^[[:space:]]*nvidia-driver[[:space:]]*$'; then
++        xargs apt-get install -y --no-install-recommends < nvidia-packages
++    fi
++fi
++
++# Copy the same source payload and execute the same provisioning steps as live-build.
++cp -a root/. /
++export HLMO_INSTALLED_TARGET=1
++for hook in hooks/*.hook.chroot; do
++    /bin/sh "$hook"
++done
++if command -v update-grub >/dev/null; then
++    update-grub
++fi
++rm -f /tmp/hlmo-install-target /tmp/hlmo-payload.tar
+diff --git a/config/netinst/preseed.cfg b/config/netinst/preseed.cfg
+new file mode 100644
+index 0000000..1dadc5d
+--- /dev/null
++++ b/config/netinst/preseed.cfg
+@@ -0,0 +1,13 @@
++d-i passwd/user-fullname string HLMO TV
++d-i passwd/username string hlmotv
++d-i passwd/root-login boolean false
++d-i apt-setup/non-free-firmware boolean true
++d-i apt-setup/non-free boolean true
++d-i apt-setup/contrib boolean true
++d-i apt-setup/use_mirror boolean true
++d-i mirror/suite string trixie
++d-i hw-detect/load_firmware boolean true
++d-i netcfg/target_network_config select nm_config
++tasksel tasksel/first multiselect
++d-i pkgsel/include string ca-certificates sudo network-manager
++d-i preseed/late_command string cp /cdrom/hlmo/install-target /target/tmp/hlmo-install-target && cp /cdrom/hlmo/payload.tar /target/tmp/hlmo-payload.tar && in-target /bin/sh /tmp/hlmo-install-target
+diff --git a/config/package-lists/hardware.list.chroot b/config/package-lists/hardware.list.chroot
+new file mode 100644
+index 0000000..9b6da65
+--- /dev/null
++++ b/config/package-lists/hardware.list.chroot
+@@ -0,0 +1,25 @@
++amd64-microcode
++intel-microcode
++firmware-atheros
++firmware-brcm80211
++firmware-iwlwifi
++firmware-linux
++firmware-mediatek
++firmware-realtek
++firmware-sof-signed
++firmware-intel-graphics
++firmware-misc-nonfree
++firmware-nvidia-graphics
++firmware-amd-graphics
++i965-va-driver
++intel-media-va-driver
++mesa-va-drivers
++linux-headers-amd64
++nvidia-kernel-dkms
++nvidia-driver-libs
++nvidia-egl-icd
++libnvidia-egl-gbm1
++libcuda1
++libnvcuvid1
++nvidia-vaapi-driver
++nvidia-modprobe
+diff --git a/config/package-lists/hlmo-tv.list.chroot b/config/package-lists/hlmo-tv.list.chroot
+index 2f0b95b..c8613f0 100644
+--- a/config/package-lists/hlmo-tv.list.chroot
++++ b/config/package-lists/hlmo-tv.list.chroot
+@@ -1,19 +1,11 @@
+ alsa-topology-conf
+ alsa-ucm-conf
+ alsa-utils
+-amd64-microcode
+ bluez
+ ca-certificates
+ cog
+ dbus
+ dbus-daemon
+-firmware-atheros
+-firmware-brcm80211
+-firmware-iwlwifi
+-firmware-linux
+-firmware-mediatek
+-firmware-realtek
+-firmware-sof-signed
+ fonts-dejavu-core
+ fonts-noto-cjk
+ fonts-noto-color-emoji
+@@ -26,10 +18,7 @@ gstreamer1.0-plugins-good
+ gstreamer1.0-plugins-ugly
+ gstreamer1.0-tools
+ gstreamer1.0-x
+-i965-va-driver
+ initramfs-tools
+-intel-media-va-driver
+-intel-microcode
+ iproute2
+ iw
+ kbd
+@@ -41,10 +30,6 @@ libinput10
+ libdrm-tests
+ libxkbcommon0
+ linux-image-amd64
+-live-boot
+-live-config
+-live-config-systemd
+-mesa-va-drivers
+ network-manager
+ openssh-server
+ plymouth
+diff --git a/config/package-lists/platform.list.chroot b/config/package-lists/platform.list.chroot
+index 356c850..f8c36cc 100644
+--- a/config/package-lists/platform.list.chroot
++++ b/config/package-lists/platform.list.chroot
+@@ -1,8 +1,5 @@
+-firmware-misc-nonfree
+-firmware-nvidia-graphics
+ evtest
+ libinput-tools
+-firmware-amd-graphics
+ unattended-upgrades
+ pciutils
+ libwpewebkit-2.0-dev
+@@ -13,12 +10,3 @@ python3-apt
+ gir1.2-gstreamer-1.0
+ gstreamer1.0-vaapi
+ vainfo
+-linux-headers-amd64
+-nvidia-kernel-dkms
+-nvidia-driver-libs
+-nvidia-egl-icd
+-libnvidia-egl-gbm1
+-libcuda1
+-libnvcuvid1
+-nvidia-vaapi-driver
+-nvidia-modprobe
+diff --git a/docs/installation.md b/docs/installation.md
+index ff2ff7f..22f2eac 100644
+--- a/docs/installation.md
++++ b/docs/installation.md
+@@ -1,13 +1,13 @@
+ # Boot and installation
+ 
+-Build the hybrid ISO as described in the README. Use the same image for BIOS or UEFI boot. Debian live-build generates the loader entries and the text Debian Installer. The live-installer copies the packaged filesystem, so it contains the launcher, services, theme and packages from the image.
++Build the two hybrid ISOs as described in the README. Each supports BIOS or UEFI boot. The live ISO boots the appliance directly with all supported drivers and optional persistence. The netinstall ISO uses Debian Installer to install a minimal base and then provisions the same HLMO TV application and services from its included payload. An internet connection is required for package installation.
+ 
+ 1. Boot the ISO with a disposable target disk first. Choose the live entry to check the display, sound and remote.
+-2. Select the installer entry. Choose locale, target disk and partition layout in Debian Installer. Read the device model, capacity and final write confirmation. Disk selection and confirmation are interactive.
++2. Boot the netinstall ISO. Choose locale, network, target disk and partition layout in Debian Installer. Read the device model, capacity and final write confirmation. Disk selection and confirmation are interactive.
+ 3. Use the appliance account name `hlmotv` if prompted. Supply your own password. In UEFI mode, allow the installer to configure an EFI System Partition on the target. In BIOS mode, select the target disk for GRUB.
+ 4. Remove the ISO and boot the installed disk. Open Settings → Storage. It should report Installed. SSH should start disabled. Enabling SSH should generate host keys unique to this installation.
+ 
+-Installation takes its initial configuration from the packaged image. Live-session login data stays on its own volume. Test the installer with the persistent drive disconnected to reduce ambiguity at target selection.
++Installation takes its initial configuration from the packaged payload. Debian Installer handles network firmware and saves its network configuration through NetworkManager. The target receives CPU microcode and graphics packages based on detected PCI devices, with NVIDIA's Debian detection tool determining eligibility for the bundled driver series. Live-session login data stays on its own volume. Test the installer with the persistent drive disconnected to reduce ambiguity at target selection.
+ 
+ ## Graphics recovery
+ 
+diff --git a/docs/validation.md b/docs/validation.md
+index c02c9c0..842a992 100644
+--- a/docs/validation.md
++++ b/docs/validation.md
+@@ -2,6 +2,8 @@
+ 
+ ## v0.18 playback and installation
+ 
++The split-image candidate passed 33 Python tests and all three JavaScript fixtures. The netinstall ISO was built from the Debian 13.8 amd64 image after verifying its signed SHA512 checksum. The result is 796,196,864 bytes. Both installer initrds contain the expected preseed, the complete ISO file checksum manifest verified, and its BIOS, UEFI and hybrid media metadata is present. The live package list and NVIDIA detection package also resolve against signed Trixie repositories. These are build and source checks. A fresh live image build, an actual installation and an SSH password change on booted media remain pending.
++
+ The source tests exercise Jellyfin playback and live-stream requests, YouTube codec queries, the no-GPU fallback, partial probe results, browser credentials and nested cache migration. All eleven synthetic samples produced a frame in Debian Trixie GStreamer using software decoders as a pipeline control. The WPE web-process extension compiled and linked against the Trixie libraries. APT fetched signed indexes for all three configured suites and resolved the complete image package list from an empty package state. The [playback checks](playback.md) cover physical Intel, AMD and NVIDIA playback in the three boot modes.
+ 
+ ## v0.17 package updates and volume feedback
+@@ -33,7 +35,7 @@ Record ISO SHA-256, firmware mode, kernel version, GPU driver, result and releva
+ 
+ | Target | Checks |
+ |---|---|
+-| VirtualBox BIOS and UEFI | Start live without a persistence disk, run the text installer against an empty virtual disk, disconnect the ISO and boot directly to HLMO TV. Confirm independent machine IDs and SSH fingerprints on two installs. |
++| VirtualBox BIOS and UEFI | Start the live ISO without a persistence disk, then boot the netinstall ISO against an empty virtual disk, disconnect the ISO and boot directly to HLMO TV. Confirm independent machine IDs and SSH fingerprints on two installs. |
+ | Persistent live | Initialize an empty labelled second disk. Cancel a reset first. Save Wi-Fi, Bluetooth pairing, mapping, resolution, audio/volume, timezone/NTP, SSH policy and Jellyfin login. Power off, cold boot, verify effective settings and media access. Repeat after Cog restart. Remove the disk and confirm visible stateless mode. |
+ | ThinkPad including X270, Acer Aspire ES1-572 | Test normal acceleration and the existing splash, look for a TTY flash, check laptop speakers and HDMI on boot, hotplug and suspend/resume. |
+ | AMD, Ryzen desktop with RTX 4060 | Test normal KMS first. Record PCI ID, kernel trace, selected DRM card and renderer, early GSP loading and first playback. Exercise graphics recovery separately. |
+diff --git a/tests/test_netinst.py b/tests/test_netinst.py
+new file mode 100644
+index 0000000..a16b2f7
+--- /dev/null
++++ b/tests/test_netinst.py
+@@ -0,0 +1,38 @@
++# SPDX-License-Identifier: GPL-3.0-or-later
++import importlib.util
++from pathlib import Path
++import unittest
++
++ROOT = Path(__file__).resolve().parents[1]
++spec = importlib.util.spec_from_file_location('detect_hardware', ROOT/'config/netinst/detect-hardware.py')
++detect = importlib.util.module_from_spec(spec)
++spec.loader.exec_module(detect)
++
++
++class Netinstall(unittest.TestCase):
++    def test_intel_and_vm(self):
++        packages, proprietary = detect.select([('0x8086', '0x030000'), ('0x8086', '0x028000')], 'GenuineIntel')
++        self.assertIn('intel-media-va-driver', packages)
++        self.assertIn('firmware-iwlwifi', packages)
++        self.assertFalse(proprietary)
++        packages, proprietary = detect.select([('0x15ad', '0x030000')], '')
++        self.assertEqual(packages, [])
++        self.assertFalse(proprietary)
++
++    def test_mixed_gpu(self):
++        packages, proprietary = detect.select([('0x1002', '0x030000'), ('0x10de', '0x030200')], 'AuthenticAMD')
++        self.assertIn('mesa-va-drivers', packages)
++        self.assertIn('firmware-amd-graphics', packages)
++        self.assertIn('amd64-microcode', packages)
++        self.assertTrue(proprietary)
++        self.assertNotIn('intel-media-va-driver', packages)
++
++    def test_shared_package_partition(self):
++        lists = ROOT/'config/package-lists'
++        common = set((lists/'hlmo-tv.list.chroot').read_text().split()) | set((lists/'platform.list.chroot').read_text().split())
++        hardware = set((lists/'hardware.list.chroot').read_text().split())
++        live = set((lists/'live.list.chroot').read_text().split())
++        self.assertFalse(common & hardware)
++        self.assertFalse(common & live)
++        self.assertIn('cog', common)
++        self.assertIn('nvidia-kernel-dkms', hardware)
+diff --git a/tests/test_ssh.py b/tests/test_ssh.py
+new file mode 100644
+index 0000000..8bd41fb
+--- /dev/null
++++ b/tests/test_ssh.py
+@@ -0,0 +1,39 @@
++# SPDX-License-Identifier: GPL-3.0-or-later
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++import unittest
++from unittest.mock import patch
++
++APP = Path(__file__).resolve().parents[1] / 'config/includes.chroot/opt/hlmo-tv'
++sys.path.insert(0, str(APP))
++import ssh
++
++
++class PasswordLogin(unittest.TestCase):
++    def test_missing_account_has_specific_error(self):
++        with patch.object(ssh.pwd, 'getpwnam', side_effect=KeyError), patch.object(ssh, 'execute') as execute:
++            with self.assertRaisesRegex(RuntimeError, 'account is missing'):
++                ssh.password_login(True, 'TestPassword123')
++            execute.assert_not_called()
++
++    def test_password_failure_restores_policy_and_redacts(self):
++        with tempfile.TemporaryDirectory() as tmp:
++            policy = Path(tmp) / 'password.conf'
++            original = b'PasswordAuthentication no\n'
++            policy.write_bytes(original)
++            result = subprocess.CompletedProcess(['chpasswd'], 1, '', 'PAM error: TestPassword123')
++            with patch.object(ssh, 'PASSWORD_POLICY', policy), patch.object(ssh.pwd, 'getpwnam'), patch.object(ssh, 'execute'), patch.object(Path, 'mkdir'), patch.object(ssh.subprocess, 'run', return_value=result):
++                with self.assertRaisesRegex(RuntimeError, 'PAM error: \\[redacted\\]'):
++                    ssh.password_login(True, 'TestPassword123')
++            self.assertEqual(policy.read_bytes(), original)
++
++    def test_success_updates_policy(self):
++        with tempfile.TemporaryDirectory() as tmp:
++            policy = Path(tmp) / 'password.conf'
++            result = subprocess.CompletedProcess(['chpasswd'], 0, '', '')
++            with patch.object(ssh, 'PASSWORD_POLICY', policy), patch.object(ssh.pwd, 'getpwnam'), patch.object(ssh, 'execute') as execute, patch.object(Path, 'mkdir'), patch.object(ssh.subprocess, 'run', return_value=result), patch.object(ssh, 'ssh_status', return_value={'enabled':True}):
++                ssh.password_login(True, 'TestPassword123')
++                execute.assert_any_call('systemctl', 'reload', 'ssh.service')
++            self.assertIn(b'AllowUsers hlmotv', policy.read_bytes())
+diff --git a/tools/build b/tools/build
+index 4568678..0e9dfcd 100755
+--- a/tools/build
++++ b/tools/build
+@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
+     lb bootstrap
+     lb chroot
+     lb installer
+-    # live-build and d-i both generate package sources during their own setup.
++    # live-build generates package sources during its own setup.
+     chroot chroot /usr/lib/hlmo-tv/image-sources
+     lb binary
+     lb source
+diff --git a/tools/build-netinst b/tools/build-netinst
+new file mode 100755
+index 0000000..f55d907
+--- /dev/null
++++ b/tools/build-netinst
+@@ -0,0 +1,61 @@
++#!/bin/bash
++# SPDX-License-Identifier: GPL-3.0-or-later
++set -euo pipefail
++cd "$(dirname "$0")/.."
++base=$(realpath "${1:?pass a verified Debian 13 amd64 netinst ISO}")
++output=$(realpath -m "${2:-hlmo-tv-netinst-amd64.iso}")
++test "$base" != "$output"
++test ! -e "$output"
++work=$(mktemp -d)
++trap 'find "$work" -type d -exec chmod u+w {} +; rm -rf "$work"' EXIT
++
++# Preserve Debian's BIOS and EFI boot structures and its installer firmware.
++mkdir -p "$work/disc/.disk" "$work/disc/install.amd/gtk"
++xorriso -osirrox on -indev "$base" \
++    -extract /.disk/info "$work/disc/.disk/info" \
++    -extract /install.amd/initrd.gz "$work/disc/install.amd/initrd.gz" \
++    -extract /install.amd/gtk/initrd.gz "$work/disc/install.amd/gtk/initrd.gz" \
++    -extract /md5sum.txt "$work/disc/md5sum.txt" >/dev/null 2>&1
++grep -Eq 'Debian GNU/Linux 13.*amd64' "$work/disc/.disk/info"
++mkdir -p "$work/payload/hooks" "$work/disc/hlmo"
++cp -a config/includes.chroot "$work/payload/root"
++cp -a config/hooks/live/*.hook.chroot "$work/payload/hooks/"
++cp config/netinst/detect-hardware.py "$work/payload/"
++cat config/package-lists/{hlmo-tv,platform}.list.chroot | sort -u > "$work/payload/common-packages"
++grep -E '^(linux-headers-amd64|nvidia-kernel-dkms|nvidia-driver-libs|nvidia-egl-icd|libnvidia-egl-gbm1|libcuda1|libnvcuvid1|nvidia-vaapi-driver|nvidia-modprobe)$' \
++    config/package-lists/hardware.list.chroot > "$work/payload/nvidia-packages"
++tar --owner=0 --group=0 --exclude=__pycache__ -cf "$work/disc/hlmo/payload.tar" -C "$work/payload" .
++cp config/netinst/install-target "$work/disc/hlmo/"
++
++mkdir "$work/preseed"
++cp config/netinst/preseed.cfg "$work/preseed/preseed.cfg"
++# d-i supports an initrd preseed, including both graphical and text boot paths.
++for initrd in install.amd/initrd.gz install.amd/gtk/initrd.gz; do
++    test -f "$work/disc/$initrd"
++    gzip -dc "$work/disc/$initrd" > "$work/initrd"
++    (cd "$work/preseed"; echo preseed.cfg | cpio --quiet -o -A -H newc --owner=0:0 -F "$work/initrd")
++    chmod u+w "$work/disc/$initrd"
++    gzip -n -9 < "$work/initrd" > "$work/disc/$initrd"
++    gzip -dc "$work/disc/$initrd" | cpio --quiet -i --to-stdout preseed.cfg > "$work/actual-preseed"
++    cmp config/netinst/preseed.cfg "$work/actual-preseed"
++done
++
++# Update Debian's integrity manifest for the changed and added files.
++chmod u+w "$work/disc/md5sum.txt"
++(
++    cd "$work/disc"
++    sed -i -E '/[[:space:]]+\.?\/?install\.amd\/(gtk\/)?initrd\.gz$/d' md5sum.txt
++    md5sum ./install.amd/initrd.gz ./install.amd/gtk/initrd.gz ./hlmo/* >> md5sum.txt
++)
++xorriso -indev "$base" -outdev "$work/netinst.iso" \
++    -boot_image any replay \
++    -map "$work/disc/install.amd/initrd.gz" /install.amd/initrd.gz \
++    -map "$work/disc/install.amd/gtk/initrd.gz" /install.amd/gtk/initrd.gz \
++    -map "$work/disc/hlmo" /hlmo \
++    -map "$work/disc/md5sum.txt" /md5sum.txt
++test "$(stat -c %s "$work/netinst.iso")" -lt 2000000000
++xorriso -osirrox on -indev "$work/netinst.iso" -extract /hlmo "$work/check" >/dev/null 2>&1
++cmp "$work/check/payload.tar" "$work/disc/hlmo/payload.tar"
++cmp "$work/check/install-target" config/netinst/install-target
++mv "$work/netinst.iso" "$output"
++sha256sum "$output"
+diff --git a/tools/test b/tools/test
+index 2bf62bc..b8b16c7 100755
+--- a/tools/test
++++ b/tools/test
+@@ -17,6 +17,8 @@ for path in config/includes.chroot/usr/lib/hlmo-tv/* config/includes.chroot/etc/
+     sh -n "$path"
+ done
+ bash -n tools/build
++bash -n tools/build-netinst
++sh -n config/netinst/install-target
+ bash -n tools/verify-image
+ bash -n tools/test
+ for path in config/hooks/live/*.hook.chroot; do
+diff --git a/tools/verify-image b/tools/verify-image
+index b233f6a..4744a46 100755
+--- a/tools/verify-image
++++ b/tools/verify-image
+@@ -38,9 +38,4 @@ grep -E '/nvidia[-_]current[-_]drm\.ko(\.|$)' "$work/initrd-files" >/dev/null
+ for sample in "$(dirname "$0")"/../config/includes.chroot/opt/hlmo-tv/media-samples/*.mkv; do
+   grep -Fx "squashfs-root/opt/hlmo-tv/media-samples/${sample##*/}" "$work/squash-files" >/dev/null
+ done
+-# The installer loads /preseed.cfg from its initrd; validate the post-install
+-# hook that restores the same sources after d-i has finished configuring APT.
+-xorriso -osirrox on -indev "$iso" -extract /install/initrd.gz "$work/installer.gz" >/dev/null 2>&1
+-gzip -dc "$work/installer.gz" | cpio --quiet -i --to-stdout preseed.cfg > "$work/preseed.cfg"
+-cmp "$(dirname "$0")/../config/includes.installer/preseed.cfg" "$work/preseed.cfg"
+-echo "Verified live kernel $kernel, drivers, playback assets, APT sources and installer preseed."
++echo "Verified live kernel $kernel, drivers, playback assets and APT sources."
+-- 
+2.56.1
+
