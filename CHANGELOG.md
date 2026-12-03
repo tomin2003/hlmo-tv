@@ -1,5 +1,7 @@
 # v0.18 source candidate
 
+- Constrain Jellyfin server transcodes to one hardware-tested output codec, preferring H.264/AAC and native MPEG-TS HLS; retain compatible Direct Play and prevent unsupported video stream copying.
+
 - Separate offline live media from a compact Debian-based netinstaller. Select target graphics drivers, CPU microcode and network firmware during installation.
 - Avoid modifying the existing SSH account during graphics initialization and provision missing live accounts with a locked password. Surface password-update errors with password redaction.
 
