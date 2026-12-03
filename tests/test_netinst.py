@@ -10,6 +10,15 @@ spec.loader.exec_module(detect)
 
 
 class Netinstall(unittest.TestCase):
+    def test_offline_installer_coexists_with_netinst(self):
+        config = ROOT/'config'
+        self.assertIn('LB_DEBIAN_INSTALLER="live"', (config/'binary').read_text())
+        preseed = (config/'includes.installer/preseed.cfg').read_text()
+        self.assertIn('d-i live-installer/enable boolean true', preseed)
+        self.assertIn('d-i apt-setup/use_mirror boolean false', preseed)
+        self.assertIn('in-target /usr/lib/hlmo-tv/image-sources', preseed)
+        self.assertIn('d-i apt-setup/use_mirror boolean true', (config/'netinst/preseed.cfg').read_text())
+
     def test_intel_and_vm(self):
         packages, proprietary = detect.select([('0x8086', '0x030000'), ('0x8086', '0x028000')], 'GenuineIntel')
         self.assertIn('intel-media-va-driver', packages)

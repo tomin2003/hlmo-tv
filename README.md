@@ -17,14 +17,14 @@ This branch contains the **0.18 source candidate**. Build on a Debian 13 amd64 s
 
 | Image | Purpose |
 |---|---|
-| Live | Offline boot, optional persistence, all supported drivers bundled |
+| Live | Offline boot and disk installation, optional persistence, all supported drivers bundled |
 | Netinstall | Online installation, hardware-aware package selection |
 
 ### Live ISO
 
 ```bash
 sudo apt update
-sudo apt install live-build debootstrap xorriso squashfs-tools initramfs-tools-core file
+sudo apt install live-build debootstrap xorriso squashfs-tools initramfs-tools-core file cpio
 sudo ./tools/build
 ```
 
