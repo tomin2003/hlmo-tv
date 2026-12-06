@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import importlib.util
 from pathlib import Path
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -10,6 +12,50 @@ spec.loader.exec_module(detect)
 
 
 class Netinstall(unittest.TestCase):
+    def test_overlay_replaces_dangling_destination_links(self):
+        installer = ROOT/'config/netinst/install-target'
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)/'source'
+            target = Path(tmp)/'target'
+            for path in (source, target):
+                (path/'etc').mkdir(parents=True)
+            (source/'etc/config').write_text('new content')
+            (target/'etc/config').symlink_to('not-yet-created')
+            (target/'etc/untouched').symlink_to('other-missing-file')
+            (source/'etc/source-link').symlink_to('future-file')
+            subprocess.run(['/bin/sh', str(installer), '--copy-overlay',
+                            str(source), str(target)], check=True)
+            self.assertFalse((target/'etc/config').is_symlink())
+            self.assertEqual((target/'etc/config').read_text(), 'new content')
+            self.assertTrue((target/'etc/untouched').is_symlink())
+            self.assertEqual((target/'etc/source-link').readlink(), Path('future-file'))
+            self.assertFalse((target/'etc/not-yet-created').exists())
+
+    def test_payload_preflight_rejects_missing_required_hook(self):
+        required = ('common-packages', 'nvidia-packages', 'detect-hardware.py',
+                    'root/usr/share/hlmo-tv/debian.sources', 'root/opt/hlmo-tv/app.py',
+                    'hooks/0880-keyboard.hook.chroot', 'hooks/0900-hlmo-tv.hook.chroot')
+        installer = ROOT/'config/netinst/install-target'
+        with tempfile.TemporaryDirectory() as tmp:
+            payload = Path(tmp)/'payload with spaces'
+            command = ['/bin/sh', str(installer), '--check-payload', str(payload)]
+            for name in required:
+                path = payload/name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('fixture\n')
+            subprocess.run(command, check=True, capture_output=True)
+            for name in required[-2:]:
+                path = payload/name
+                path.unlink()
+                result = subprocess.run(command, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(name, result.stderr)
+                path.write_text('')
+                result = subprocess.run(command, capture_output=True, text=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(name, result.stderr)
+                path.write_text('fixture\n')
+
     def test_offline_installer_coexists_with_netinst(self):
         config = ROOT/'config'
         self.assertIn('LB_DEBIAN_INSTALLER="live"', (config/'binary').read_text())

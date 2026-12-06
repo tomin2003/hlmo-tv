@@ -3,9 +3,41 @@
 set -eu
 export DEBIAN_FRONTEND=noninteractive
 umask 022
+
+# Refuse incomplete media before touching the target. These two hooks are
+# required to compile the web extension and enable the appliance services.
+validate_payload() {
+    for file in common-packages nvidia-packages detect-hardware.py \
+        root/usr/share/hlmo-tv/debian.sources root/opt/hlmo-tv/app.py \
+        hooks/0880-keyboard.hook.chroot hooks/0900-hlmo-tv.hook.chroot; do
+        if [ ! -f "$1/$file" ] || [ ! -s "$1/$file" ]; then
+            echo "HLMO TV: missing or empty payload file: $file" >&2
+            return 1
+        fi
+    done
+}
+
+# Payload entries are authoritative at their own paths. Replace destination
+# symlinks rather than following them, including links to missing targets.
+copy_overlay() {
+    cp -a --remove-destination "$1"/. "$2"/
+}
+
+# The image builder and tests can check a staged payload without provisioning
+# the host or invoking APT.
+if [ "${1:-}" = --check-payload ]; then
+    validate_payload "${2:?payload directory required}"
+    exit
+fi
+if [ "${1:-}" = --copy-overlay ]; then
+    copy_overlay "${2:?source directory required}" "${3:?target directory required}"
+    exit
+fi
+
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 tar -xf /tmp/hlmo-payload.tar -C "$work"
+validate_payload "$work"
 cd "$work"
 
 # Install from signed Debian archives; the installer already configured networking.
@@ -26,10 +58,19 @@ if [ -e "$work/nvidia-required" ]; then
 fi
 
 # Copy the same source payload and execute the same provisioning steps as live-build.
-cp -a root/. /
+copy_overlay "$work/root" /
 export HLMO_INSTALLED_TARGET=1
-for hook in hooks/*.hook.chroot; do
-    /bin/sh "$hook"
+# Resolve hook paths independently of the current directory. Never pass an
+# unexpanded glob to sh, but do not silently skip required provisioning.
+validate_payload "$work"
+set +f
+for hook in "$work"/hooks/*.hook.chroot; do
+    [ -f "$hook" ] || continue
+    echo "HLMO TV: running ${hook##*/}"
+    if ! /bin/sh "$hook"; then
+        echo "HLMO TV: provisioning hook failed: ${hook##*/}" >&2
+        exit 1
+    fi
 done
 if command -v update-grub >/dev/null; then
     update-grub
