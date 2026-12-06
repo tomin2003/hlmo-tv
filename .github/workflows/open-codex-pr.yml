@@ -1,0 +1,86 @@
+name: Open Codex PR for review
+
+on:
+  workflow_dispatch:
+    inputs:
+      head_branch:
+        description: Existing codex/ branch containing the proposed changes
+        required: true
+        type: string
+      title:
+        description: Pull request title
+        required: true
+        type: string
+      body:
+        description: Pull request description, tests and limitations
+        required: true
+        type: string
+
+# No token permissions are inherited by other jobs.
+permissions: {}
+
+concurrency:
+  group: open-codex-pr-${{ inputs.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  open:
+    # Only the maintainer, running the trusted workflow from main, may open PRs.
+    if: github.repository == 'tomin2003/hlmo-tv' && github.ref == 'refs/heads/main' && github.actor == 'tomin2003' && github.triggering_actor == 'tomin2003'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Open or request review on bot-authored PR
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: '1'
+          HEAD_BRANCH: ${{ inputs.head_branch }}
+          PR_TITLE: ${{ inputs.title }}
+          PR_BODY: ${{ inputs.body }}
+          REVIEWER: tomin2003
+        run: |
+          set -euo pipefail
+          if [[ ! "$HEAD_BRANCH" =~ ^codex/[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || ! git check-ref-format "refs/heads/$HEAD_BRANCH"; then
+            echo 'Expected a valid branch under codex/.' >&2
+            exit 1
+          fi
+          if [[ -z "$PR_TITLE" || -z "$PR_BODY" ]]; then
+            echo 'Provide a title and description.' >&2
+            exit 1
+          fi
+
+          # No checkout or execution of proposed branch content is needed.
+          repo="repos/$GITHUB_REPOSITORY"
+          owner="${GITHUB_REPOSITORY%%/*}"
+          existing=$(gh api --method GET "$repo/pulls" \
+            --raw-field state=open --raw-field base=main \
+            --raw-field "head=$owner:$HEAD_BRANCH" \
+            --jq '.[0] | if . then "\(.number) \(.user.login)" else "" end')
+          if [[ -n "$existing" ]]; then
+            read -r number author <<< "$existing"
+            if [[ "$author" != 'github-actions[bot]' ]]; then
+              echo 'A human-authored PR already exists for this branch. Leaving it unchanged.' >&2
+              exit 1
+            fi
+          else
+            number=$(gh api --method POST "$repo/pulls" \
+              --raw-field base=main --raw-field "head=$HEAD_BRANCH" \
+              --raw-field "title=$PR_TITLE" --raw-field "body=$PR_BODY" \
+              --jq '.number')
+          fi
+          [[ "$number" =~ ^[0-9]+$ ]]
+          author=$(gh api "$repo/pulls/$number" --jq '.user.login')
+          if [[ "$author" != 'github-actions[bot]' ]]; then
+            echo 'Unexpected PR author; review was not requested.' >&2
+            exit 1
+          fi
+
+          gh api --method POST "$repo/pulls/$number/requested_reviewers" \
+            --raw-field "reviewers[]=$REVIEWER" --silent
+          gh api --method POST "$repo/issues/$number/assignees" \
+            --raw-field "assignees[]=$REVIEWER" --silent
+          printf 'Review requested: https://github.com/%s/pull/%s\n' "$GITHUB_REPOSITORY" "$number" >> "$GITHUB_STEP_SUMMARY"
