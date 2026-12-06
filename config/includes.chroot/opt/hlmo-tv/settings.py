@@ -8,7 +8,7 @@ lock = threading.Lock()
 
 from commands import execute as run
 from network import nm,rows,network
-from bluetooth import bt,bluetooth
+from bluetooth import bt,bluetooth,set_power,discover
 from time_settings import date
 from mixer import audio_lock,audio_status,mixer_state
 def system_status():
@@ -45,7 +45,7 @@ def status(category):
     if category=='indicators':
         ds=rows('-f','TYPE,STATE','device','status')
         try: powered='Powered: yes' in bt('show',timeout=3)
-        except (RuntimeError,subprocess.TimeoutExpired): powered=False
+        except (RuntimeError,OSError,subprocess.TimeoutExpired): powered=False
         fmt=Path('/var/lib/hlmo-tv/time-format')
         return dict(wifi=any(r==['wifi','connected'] for r in ds),ethernet=any(r==['ethernet','connected'] for r in ds),bluetooth=powered,format=fmt.read_text().strip() if fmt.exists() else '24',clock=time.strftime('%H:%M' if not fmt.exists() or fmt.read_text().strip()=='24' else '%I:%M %p'))
     abort(404)
@@ -153,16 +153,21 @@ def change(category,action):
             else: abort(404)
             return network()
         if category=='bluetooth':
-            if action=='radio': bt('power','on' if d.get('on') is True else 'off')
-            elif action=='scan':
-                p=subprocess.run(['bluetoothctl','--timeout','10','scan','on'],capture_output=True,text=True,timeout=15)
-                if p.returncode: raise RuntimeError('Bluetooth discovery failed')
+            from pairing import status as pairing_status
+            if action!='reply' and pairing_status()['busy']:
+                raise RuntimeError('Pairing in progress. Wait for it to finish before changing Bluetooth settings.')
+            if action=='radio': set_power(d.get('on') is True)
+            elif action=='scan': discover()
             elif action in ('pair','connect','disconnect','remove'):
                 mac=val('mac')
                 if not re.fullmatch(r'(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}',mac): abort(400)
                 if action=='pair':
                     from pairing import pair
+                    # Return the current device list before the agent begins
+                    # waiting for a PIN/confirmation; allow replies promptly.
+                    snapshot=bluetooth()
                     pair(mac)
+                    return snapshot
                 else: bt(action,mac,timeout=30)
             elif action=='reply':
                 from pairing import reply

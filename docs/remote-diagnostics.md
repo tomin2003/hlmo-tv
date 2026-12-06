@@ -43,6 +43,12 @@ The journal reports queue overruns, reconciled releases and repeat limits withou
 
 ## Hardware checks
 
+### v0.18 Bluetooth service recovery
+
+The reported advertisement-monitor power-down warning, invalid wake-device flags and HID-over-GATT report-read failures originate in BlueZ. They were observed together with an HLMO TV service crash; the exact exception still needs a journal trace. HLMO TV now avoids redundant power and discovery requests, prevents conflicting changes during pairing, and isolates audio initialization and routing failures so temporary invalid or unavailable PulseAudio data does not exit the launcher. It retains the first traceback for each distinct failure and retries audio routing. It does not disable wake features globally or hide BlueZ warnings.
+
+After reproducing, compare `journalctl -b -u bluetooth.service -u hlmo-tv.service -o short-monotonic` with the original trace. Record the controller, `bluetoothctl --version`, kernel version and actual peripheral behavior. Test repeated power toggles, scan and pair, remote reconnect after idle/reboot, and headset connect/disconnect while playing. Confirm that HLMO TV's service remains active with the same main PID throughout. An upstream HID or wake flag issue may still require a Debian BlueZ/kernel update or controller-specific investigation.
+
 - Wake remote after idle and compare first press response, including after suspend.
 - Tap directions rapidly in launcher and Jellyfin, hold and release, and disconnect while held.
 - Learn Home, learn another action using the previously mapped Home button, release, confirm the conflict and save. Repeat with Back, Cancel and device reconnect.

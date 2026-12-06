@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # A dedicated D-Bus agent, with a bounded interactive prompt.
-import threading
+import logging, threading
 import dbus, dbus.service, dbus.mainloop.glib
 from gi.repository import GLib
 lock=threading.Lock(); pending=None; answer=None; event=threading.Event(); busy=False; error=''
@@ -81,16 +81,22 @@ def worker(mac):
         timer=GLib.timeout_source_new_seconds(95)
         timer.set_callback(lambda *_:(fail('Pairing timed out'),False)[1]);timer.attach()
         loop.run()
-        props=dbus.Interface(obj,'org.freedesktop.DBus.Properties')
-        if props.Get('org.bluez.Device1','Paired'):
-            props.Set('org.bluez.Device1','Trusted',dbus.Boolean(True))
-        elif not error: error='Pairing did not complete'
-    except Exception as e: error=str(e)
+        if not error:
+            props=dbus.Interface(obj,'org.freedesktop.DBus.Properties')
+            if props.Get('org.bluez.Device1','Paired'):
+                props.Set('org.bluez.Device1','Trusted',dbus.Boolean(True))
+            else: error='Pairing did not complete'
+    except Exception as e:
+        if not error: error=str(e)
     finally:
-        if timer:timer.destroy()
-        if watcher:watcher.remove()
-        if manager:
-            try: manager.UnregisterAgent('/hlmo/agent')
-            except Exception: pass
-        if bus: bus.close()
-        with lock: busy=False; pending=None
+        # A BlueZ restart may also invalidate the cleanup objects. Always
+        # release the UI's busy state so pairing can be attempted again.
+        try:
+            for cleanup in (lambda: timer.destroy() if timer else None,
+                            lambda: watcher.remove() if watcher else None,
+                            lambda: manager.UnregisterAgent('/hlmo/agent') if manager else None,
+                            lambda: bus.close() if bus else None):
+                try: cleanup()
+                except Exception: logging.getLogger(__name__).warning('Bluetooth pairing cleanup failed',exc_info=True)
+        finally:
+            with lock: busy=False; pending=None

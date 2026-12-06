@@ -4,6 +4,7 @@ from pathlib import Path
 from werkzeug.serving import make_server, WSGIRequestHandler
 from inputs import input_worker
 from mixer import mixer_state
+from audio_recovery import AudioRecovery
 import device,browser_user
 
 class ApplianceRequestHandler(WSGIRequestHandler):
@@ -29,13 +30,8 @@ def run(app,commands,recovery,display_state,apps,user_agent):
     errors=queue.Queue(maxsize=16)
     zone=device.read().get('zone')
     if zone: os.environ['TZ']=zone;time.tzset()
-    try:
-        device.configure_audio()
-        prefs=device.read()
-        if 'volume' in prefs and not prefs['fixed']:
-            device.pactl('set-sink-volume','@DEFAULT_SINK@',str(max(0,min(100,int(prefs['volume']))))+'%')
-            device.pactl('set-sink-mute','@DEFAULT_SINK@',str(int(bool(prefs.get('muted')))))
-    except (RuntimeError,OSError) as exc: print(f'<4>Audio startup: {exc}',flush=True)
+    audio_recovery=AudioRecovery(device)
+    audio_recovery.startup()
     def monitor_volume():
         while not stop.is_set():
             try: mixer_state()
@@ -177,26 +173,16 @@ def run(app,commands,recovery,display_state,apps,user_agent):
             if not safe_start(HOME+'?settings=display','auto','auto'): raise RuntimeError("Cog failed to initialize")
             device.save(display='auto',mode='auto')
         last_hdmi=device.preferred_hdmi()
-        last_headsets=()
         next_probe=0
         while not stop.is_set():
             if time.monotonic()>=next_probe:
                 next_probe=time.monotonic()+2
-                try:
-                    headsets=device.bluetooth_sinks()
-                    new=[name for name in headsets if name not in last_headsets]
-                    if new: device.configure_audio(new[-1])
-                    elif headsets!=last_headsets: device.configure_audio()
-                    last_headsets=headsets
-                except (RuntimeError,OSError,subprocess.TimeoutExpired) as exc:
-                    print(f'Audio routing: {exc}',flush=True)
+                audio_recovery.poll()
                 hdmi=device.preferred_hdmi()
                 if hdmi!=last_hdmi and not display_state.preview:
                     last_hdmi=hdmi
                     if device.read()['audio']=='auto':
-                        try:
-                            device.configure_audio()
-                        except RuntimeError as exc: print(f'<4>HDMI audio: {exc}',flush=True)
+                        audio_recovery.hdmi()
                     if device.read()['display']=='auto':
                         if not safe_start() and not safe_start(HOME,'auto','auto'): raise RuntimeError('HDMI display change failed')
                         active='Home'
