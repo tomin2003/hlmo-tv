@@ -53,7 +53,8 @@ footer{color:var(--muted);font-size:.7em;flex:none;white-space:nowrap}
 #prompt{position:fixed;inset:10vh 16vw;z-index:6;background:#192630;border:1px solid #40566c;border-radius:1em;box-shadow:0 1em 3em #0008;padding:1em;display:flex;flex-direction:column;gap:.5em;overflow:auto;min-height:0}
 #prompt.compact{inset:24vh 25vw}
 #prompt.recovery{inset:20vh 19vw;justify-content:center;gap:.8em}
-.recovery-symbol{color:var(--accent);font-size:2em;line-height:1}
+.warning-heading{display:flex;align-items:center;gap:.45em}
+.recovery-symbol{color:var(--accent);font-size:1.15em;line-height:1;flex:none}
 .icon-action{display:flex;align-items:center;justify-content:center;gap:.5em}
 .icon-action img{width:1.2em;height:1.2em}
 #prompt h2{margin:0 .15em .1em}
@@ -69,3 +70,8 @@ footer{color:var(--muted);font-size:.7em;flex:none;white-space:nowrap}
 .schedule-wheels{display:flex;justify-content:center;gap:.65em}
 .schedule-field{display:grid;min-width:3em;gap:.15em;text-align:center;color:var(--muted)}
 .schedule-field [role=spinbutton]{font-size:1.35em;font-variant-numeric:tabular-nums;color:var(--text)}
+
+.ipv4-octets,.ipv4-weights{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.35em}
+.ipv4-octets button{font-size:1.35em;font-variant-numeric:tabular-nums}
+.ipv4-octets button[aria-pressed=true],.ipv4-weights button[aria-pressed=true]{background:#456773;color:#fff}
+.ipv4-port{display:grid;gap:.5em}

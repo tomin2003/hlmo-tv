@@ -54,7 +54,6 @@ async function recoveryMenu(){
         const d=await api('/api/recovery');
         if(!d.title)return;
         openPrompt('recovery',d.title);prompt.className='recovery';
-        el('div','⚠',prompt,'recovery-symbol');
         el('p',d.detail||'The application could not be opened.',prompt,'sub');
         const a=dialogActions();
         if(['Jellyfin','YouTube'].includes(d.app))button(a,'Retry',()=>{closePrompt();message('Opening '+d.app+'…',true);api('/api/launch',{app:d.app}).catch(e=>showFailure(e.message))});

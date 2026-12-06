@@ -93,3 +93,16 @@ class Core(unittest.TestCase):
             with patch('network.nm',return_value=raw):
                 self.assertEqual(rows('device','wifi','list'),
                                  [['*','テスト用ネットワーク','AA:BB:CC:DD:EE:FF','80','WPA2']])
+
+    def test_jellyfin_address_defaults(self):
+        from applications import jellyfin_url
+        for address,expected in (
+            ('192.168.1.10','http://192.168.1.10:8096/web/'),
+            ('media.example.com','http://media.example.com/web/'),
+            ('https://media.example.com','https://media.example.com/web/'),
+            ('media.example.com:8443','http://media.example.com:8443/web/'),
+            ('https://media.example.com/jellyfin','https://media.example.com/jellyfin/web/'),
+            ('http://192.168.1.10','http://192.168.1.10/web/'),
+            ('192.168.1.10:9000','http://192.168.1.10:9000/web/'),
+        ):
+            with self.subTest(address=address):self.assertEqual(jellyfin_url(address),expected)
