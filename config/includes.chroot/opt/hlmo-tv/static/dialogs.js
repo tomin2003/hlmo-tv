@@ -3,7 +3,12 @@ function openPrompt(kind,title,compact=false) {
     if(prompt.hidden)returnFocus=document.activeElement;
     promptKind=kind;promptCancel=null;prompt.className=compact?'compact':'';
     prompt.hidden=false;$('#scrim').hidden=false;prompt.replaceChildren();
-    el('h2',title,prompt);
+    const h=el('h2',undefined,prompt);
+    if(kind==='failure'||kind==='recovery'){
+        h.className='warning-heading';
+        const icon=el('span','⚠',h,'recovery-symbol');icon.setAttribute('aria-hidden','true');
+    }
+    el('span',title,h);
     prompt.setAttribute('aria-label',title);
 }
 function closePrompt(cancel=false) {
