@@ -24,6 +24,7 @@ cp config/netinst/detect-hardware.py "$work/payload/"
 cat config/package-lists/{hlmo-tv,platform}.list.chroot | sort -u > "$work/payload/common-packages"
 grep -E '^(linux-headers-amd64|nvidia-kernel-dkms|nvidia-driver-libs|nvidia-egl-icd|libnvidia-egl-gbm1|libcuda1|libnvcuvid1|nvidia-vaapi-driver|nvidia-modprobe)$' \
     config/package-lists/hardware.list.chroot > "$work/payload/nvidia-packages"
+/bin/sh config/netinst/install-target --check-payload "$work/payload"
 tar --owner=0 --group=0 --exclude=__pycache__ -cf "$work/disc/hlmo/payload.tar" -C "$work/payload" .
 cp config/netinst/install-target "$work/disc/hlmo/"
 

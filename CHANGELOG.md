@@ -1,5 +1,7 @@
 # v0.18 source candidate
 
+- Validate the netinstall payload before provisioning, require both essential hooks, and report the name of any failed hook rather than invoking a literal unmatched glob.
+- Replace dangling target symlinks at paths supplied by the netinstall overlay without touching unrelated links.
 - Constrain Jellyfin server transcodes to one hardware-tested output codec, preferring H.264/AAC and fragmented MP4 HLS via HLS.js when MSE is available; retain compatible Direct Play and prevent unsupported video stream copying.
 
 - Provide offline live media with a disk installer and a separate compact Debian-based netinstaller. The netinstaller selects target graphics drivers, CPU microcode and network firmware during installation.
