@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 function bluetoothMenu(d){
+    if(d.error){
+        empty(d.error);
+        row(details,'Refresh Bluetooth','','↻',()=>load('bluetooth',true),'bt-refresh');
+    }
     if(!d.available){empty('No Bluetooth controller available');return}
     row(details,'Bluetooth','Connect wireless accessories',d.powered?'On':'Off',()=>action('bluetooth','radio',{on:!d.powered}),'bt-radio');
     if(!d.powered)return;

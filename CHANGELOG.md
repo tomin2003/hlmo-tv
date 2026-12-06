@@ -9,6 +9,8 @@
 
 - Preserve UTF-8 Wi-Fi names in command output and use the exact advertised SSID bytes when connecting to a scanned access point.
 
+- Contain transient Bluetooth/PulseAudio failures at the launcher audio boundary, retry failed routing, avoid redundant radio/discovery requests and recover pairing state after a BlueZ restart.
+
 - Probe video profiles under the Cog account, prefer working hardware decoders and show the results in System diagnostics.
 - Filter Jellyfin playback negotiation and YouTube format queries using the detected profiles. Keep native software playback available on machines without a working hardware decoder.
 - Package NVIDIA DKMS and NVDEC alongside Intel and Mesa drivers. Restore browser cache ownership and graphics access on live and installed systems.

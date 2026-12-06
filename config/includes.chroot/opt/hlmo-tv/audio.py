@@ -9,7 +9,13 @@ def pactl(*args):
     return execute('pactl',*args)
 
 def pulse_list(kind):
-    return json.loads(pactl('--format=json','list',kind) or '[]')
+    try:
+        result=json.loads(pactl('--format=json','list',kind))
+    except (ValueError,TypeError) as exc:
+        raise RuntimeError(f'PulseAudio returned invalid {kind} data') from exc
+    if not isinstance(result,list) or any(not isinstance(item,dict) for item in result):
+        raise RuntimeError(f'PulseAudio returned invalid {kind} data')
+    return result
 
 def audio_outputs():
     outputs=[{'id':'auto','label':'Automatic · headphones, HDMI, then speakers'}]
