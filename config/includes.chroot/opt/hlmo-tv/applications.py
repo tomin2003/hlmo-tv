@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-import urllib.parse, urllib.request
+import ipaddress, urllib.parse, urllib.request
 
 def jellyfin_url(value):
     if not isinstance(value,str) or len(value)>256 or any(c.isspace() for c in value):
@@ -12,7 +12,10 @@ def jellyfin_url(value):
             raise ValueError()
         port=u.port
         netloc=u.netloc
-        if port is None and bare: netloc+=':8096'
+        if port is None and bare:
+            try: ipaddress.IPv4Address(u.hostname)
+            except ValueError: pass
+            else: netloc+=':8096'
     except ValueError: raise RuntimeError('Use an HTTP or HTTPS server address without credentials') from None
     path=u.path.rstrip('/')
     if not path.endswith('/web'): path+='/web'
