@@ -1,4 +1,5 @@
 import json
+import os
 import queue
 import sys
 import tempfile
@@ -82,3 +83,13 @@ class Core(unittest.TestCase):
         self.assertEqual(split_fields(r'Cafe\:West:WPA2'),['Cafe:West','WPA2'])
         weak=dict(ssid='Cafe',active='*',signal='40')
         self.assertEqual(unique_networks([weak,dict(ssid='Cafe',active='',signal='80')]),[weak])
+
+    def test_unicode_network_command_output(self):
+        from commands import execute
+        from network import rows
+        with patch.dict(os.environ, {'LC_ALL':'C','LANGUAGE':'hu'}):
+            self.assertEqual(execute('locale','charmap'),'UTF-8')
+            raw=execute('printf','%s',r'*:テスト用ネットワーク:AA\:BB\:CC\:DD\:EE\:FF:80:WPA2')
+            with patch('network.nm',return_value=raw):
+                self.assertEqual(rows('device','wifi','list'),
+                                 [['*','テスト用ネットワーク','AA:BB:CC:DD:EE:FF','80','WPA2']])
