@@ -6,7 +6,7 @@ const dir=path.join(__dirname,'../config/includes.chroot/opt/hlmo-tv/static');
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined,args:['--no-sandbox']});
  try{
-  const page=await browser.newPage(); const errors=[],posts=[];
+  const page=await browser.newPage(); const errors=[],posts=[],payloads=[];
   page.on('pageerror',e=>errors.push(e.message));
   const remote={mapping:{},devices:[{id:'pad',name:'Test pad'}],hold:1500,actions:['up'],mapped:{}};
   const updates={policy:'Debian package updates',automatic:true,installed:true,enabled:true,time:'04:00',available:7,running:false};
@@ -15,10 +15,11 @@ const dir=path.join(__dirname,'../config/includes.chroot/opt/hlmo-tv/static');
    const url=new URL(route.request().url()),p=url.pathname;
    if(p.startsWith('/api/')){
     const name=p.split('/')[3];
-    if(route.request().method()==='POST')posts.push(p);
+    if(route.request().method()==='POST'){posts.push(p);payloads.push(route.request().postDataJSON())}
     if(p.endsWith('/learn'))remote.learning={raw:'103',released:true};
     if(p.endsWith('/updates/start'))updates.running=true;
-    const data={storage:{mode:'Installed',persistent:true,device:'disk',identity:'uuid',total:100,used:60,available:40,candidates:[]},updates,remote,network:{devices:[],wifi:false,networks:[],saved:[]},audio:{available:false},volume,indicators:{}}[name]||{token:'test'};
+    if(p==='/api/recovery')return route.fulfill({json:{title:'Cannot connect to Jellyfin',detail:'Server unreachable',app:'Jellyfin'}});
+    const data={apps:{jellyfin:'http://192.168.1.0:8096/web/'},storage:{mode:'Installed',persistent:true,device:'disk',identity:'uuid',total:100,used:60,available:40,candidates:[]},updates,remote,network:{devices:[],wifi:false,networks:[],saved:[]},audio:{available:false},volume,indicators:{}}[name]||{token:'test'};
     return route.fulfill({json:data});
    }
    await route.fulfill({path:path.join(dir,p==='/'?'index.html':p.split('/').pop())});
@@ -47,6 +48,28 @@ const dir=path.join(__dirname,'../config/includes.chroot/opt/hlmo-tv/static');
   await page.getByRole('button',{name:'Save',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#prompt').hidden);
   assert(posts.includes('/api/settings/remote/save'));
+  await page.locator('[data-category="apps"]').click();
+  await page.locator('[data-focus="jellyfin-url"]').click();
+  await page.getByText('IPv4 address',{exact:true}).click();
+  await page.locator('[data-octet="3"]').focus();
+  await page.keyboard.press('ArrowDown');
+  assert(await page.locator(':focus').evaluate(e=>e.parentElement.classList.contains('ipv4-weights')));
+  await page.keyboard.press('Enter');
+  const octet=Number(await page.locator('[data-octet="3"]').innerText());
+  assert(octet>0&&octet<=255&&(octet&(octet-1))===0);
+  await page.getByRole('button',{name:'Save',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('#prompt').hidden);
+  assert(posts.includes('/api/settings/apps/save'));
+  assert(payloads.some(p=>p.url==='http://192.168.1.'+octet+':8096/web/'));
+  await page.locator('[data-focus="jellyfin-url"]').click();
+  await page.getByText('Hostname or URL',{exact:true}).click();
+  await page.locator('#prompt input').fill('https://media.example.com');
+  await page.getByRole('button',{name:'OK',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('#prompt').hidden);
+  assert(payloads.some(p=>p.url==='https://media.example.com'));
+  await page.goto('http://tv.test/?recovery=1');
+  await page.locator('#prompt h2 .recovery-symbol').waitFor();
+  assert.equal(await page.locator('#prompt > .recovery-symbol').count(),0);
   await page.route('http://media.test/**',r=>r.fulfill({contentType:'text/html',body:'<input type="password"><textarea></textarea>'}));
   const bundle='(()=>{const keyboardCSS='+JSON.stringify(fs.readFileSync(path.join(dir,'keyboard.css'),'utf8'))+';'+['keyboard-layout.js','external-keyboard.js'].map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n')+'})();';
   await page.addInitScript({content:bundle});await page.goto('http://media.test/');
