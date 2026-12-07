@@ -91,6 +91,23 @@ The project's direction, requirements, integration, hardware testing and release
 
 AI is used as a development tool, not as a runtime dependency. HLMO TV does not require access to any AI service to operate.
 
+## Agentic Development Testbed
+
+Beyond its practical purpose as a television operating system, HLMO TV serves as a personal experimental testbed for agentic software engineering.
+
+The project explores a human-led, AI-assisted development workflow in which AI agents participate in implementation, debugging, documentation, and maintenance, while the human maintainer retains responsibility for:
+
+- System architecture and technical direction
+- Requirements engineering and feature prioritization
+- Issue tracking and development coordination
+- Code review and change approval
+- Physical hardware testing and regression validation
+- Release management and quality assurance
+
+Unlike isolated coding experiments, HLMO TV provides a real-world environment involving operating system integration, hardware compatibility, multimedia pipelines, network services, and deployment infrastructure.
+
+The objective is to investigate the capabilities, limitations, and reliability of agentic development workflows throughout the lifecycle of a functional software product.
+
 ## License
 
 HLMO TV project code is licensed under GPL-3.0-or-later. See [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md) for third-party components, trademarks and asset provenance. Review the asset notice before public redistribution.
