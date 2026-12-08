@@ -21,12 +21,17 @@ const dir=path.join(__dirname,'../config/includes.chroot/opt/hlmo-tv/static');
     if(p.endsWith('/learn'))remote.learning={raw:'103',released:true};
     if(p.endsWith('/updates/start'))updates.running=true;
     if(p.endsWith('/power/timer'))power.minutes=route.request().postDataJSON().minutes;
-    if(p.endsWith('/power/wake'))power.wake_ready=power.inputs[0].allowed=route.request().postDataJSON().on;
+    if(p.endsWith('/power/wake')){
+     power.inputs[0].allowed=route.request().postDataJSON().on;
+     power.wake_ready=power.inputs[0].allowed;
+    }
     if(p==='/api/recovery')return route.fulfill({json:{title:'Cannot connect to Jellyfin',detail:'Server unreachable',app:'Jellyfin'}});
     const data={apps:{jellyfin:'http://192.168.1.0:8096/web/'},storage:{mode:'Installed',persistent:true,device:'disk',identity:'uuid',total:100,used:60,available:40,candidates:[]},updates,remote,network:{devices:[],wifi:false,networks:[],saved:[]},audio:{available:false},volume,power,indicators:{}}[name]||{token:'test'};
     return route.fulfill({json:data});
    }
-   await route.fulfill({path:path.join(dir,p==='/'?'index.html':p.split('/').pop())});
+   const file=path.join(dir,p==='/'?'index.html':p.replace(/^\/static\//,''));
+   if(!fs.existsSync(file))return route.fulfill({status:404});
+   await route.fulfill({path:file});
   });
   await page.goto('http://tv.test/');
   await page.keyboard.press('ArrowRight');assert.equal(await page.locator(':focus').innerText(),'Jellyfin');
@@ -91,6 +96,14 @@ const dir=path.join(__dirname,'../config/includes.chroot/opt/hlmo-tv/static');
   await page.getByRole('button',{name:'Suspend',exact:true}).click();
   await page.getByText('Suspend requested',{exact:true}).waitFor();
   assert.deepEqual(payloads[posts.indexOf('/api/settings/power/suspend')],{confirmed:true,require_wake:false});
+  await page.getByText('BLE remote',{exact:true}).click();
+  await page.locator('[data-focus="wake:ble-remote"]').getByText('Allowed',{exact:true}).waitFor();
+  await page.locator('#power-button').click();
+  await page.getByRole('button',{name:'☾ Suspend'}).click();
+  await page.getByText('Bluetooth wake is configured.',{exact:false}).waitFor();
+  await page.getByRole('button',{name:'Suspend',exact:true}).click();
+  await page.getByText('Suspend requested',{exact:true}).waitFor();
+  assert.deepEqual(payloads[posts.lastIndexOf('/api/settings/power/suspend')],{confirmed:true,require_wake:true});
   await page.route('http://media.test/**',r=>r.fulfill({contentType:'text/html',body:'<input type="password"><textarea></textarea>'}));
   const bundle='(()=>{const keyboardCSS='+JSON.stringify(fs.readFileSync(path.join(dir,'keyboard.css'),'utf8'))+';'+['keyboard-layout.js','external-keyboard.js'].map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n')+'})();';
   await page.addInitScript({content:bundle});await page.goto('http://media.test/');
@@ -105,6 +118,6 @@ const dir=path.join(__dirname,'../config/includes.chroot/opt/hlmo-tv/static');
   await overlay.waitFor();
   assert.equal(await overlay.getAttribute('aria-label'),'Volume 40 percent');
   await overlay.waitFor({state:'detached'});
-  assert.deepEqual(errors,[]);console.log('Launcher navigation, reset cancellation, update status, mapping review and external keyboard passed.');
+  assert.deepEqual(errors,[]);console.log('Launcher navigation, reset cancellation, update status, mapping review, sleep controls and external keyboard passed.');
  }finally{await browser.close()}
 })().catch(err=>{console.error(err);process.exit(1)});
