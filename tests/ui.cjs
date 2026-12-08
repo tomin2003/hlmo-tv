@@ -11,6 +11,8 @@ const dir=path.join(__dirname,'../config/includes.chroot/opt/hlmo-tv/static');
   const remote={mapping:{},devices:[{id:'pad',name:'Test pad'}],hold:1500,actions:['up'],mapped:{}};
   const updates={policy:'Debian package updates',automatic:true,installed:true,enabled:true,time:'04:00',available:7,running:false};
   const volume={available:true,level:35,muted:false,fixed:false,event:''};
+  const power={minutes:0,choices:[0,5,15,30,60],supported:true,mode:'s2idle',wake_ready:true,
+    inputs:[{id:'ble-remote',name:'BLE remote',allowed:true,controller_wake:true}]};
   await page.route('http://tv.test/**',async route=>{
    const url=new URL(route.request().url()),p=url.pathname;
    if(p.startsWith('/api/')){
@@ -18,8 +20,10 @@ const dir=path.join(__dirname,'../config/includes.chroot/opt/hlmo-tv/static');
     if(route.request().method()==='POST'){posts.push(p);payloads.push(route.request().postDataJSON())}
     if(p.endsWith('/learn'))remote.learning={raw:'103',released:true};
     if(p.endsWith('/updates/start'))updates.running=true;
+    if(p.endsWith('/power/timer'))power.minutes=route.request().postDataJSON().minutes;
+    if(p.endsWith('/power/wake'))power.wake_ready=power.inputs[0].allowed=route.request().postDataJSON().on;
     if(p==='/api/recovery')return route.fulfill({json:{title:'Cannot connect to Jellyfin',detail:'Server unreachable',app:'Jellyfin'}});
-    const data={apps:{jellyfin:'http://192.168.1.0:8096/web/'},storage:{mode:'Installed',persistent:true,device:'disk',identity:'uuid',total:100,used:60,available:40,candidates:[]},updates,remote,network:{devices:[],wifi:false,networks:[],saved:[]},audio:{available:false},volume,indicators:{}}[name]||{token:'test'};
+    const data={apps:{jellyfin:'http://192.168.1.0:8096/web/'},storage:{mode:'Installed',persistent:true,device:'disk',identity:'uuid',total:100,used:60,available:40,candidates:[]},updates,remote,network:{devices:[],wifi:false,networks:[],saved:[]},audio:{available:false},volume,power,indicators:{}}[name]||{token:'test'};
     return route.fulfill({json:data});
    }
    await route.fulfill({path:path.join(dir,p==='/'?'index.html':p.split('/').pop())});
@@ -70,6 +74,23 @@ const dir=path.join(__dirname,'../config/includes.chroot/opt/hlmo-tv/static');
   await page.goto('http://tv.test/?recovery=1');
   await page.locator('#prompt h2 .recovery-symbol').waitFor();
   assert.equal(await page.locator('#prompt > .recovery-symbol').count(),0);
+  await page.goto('http://tv.test/');
+  await page.locator('#settings-button').click();
+  await page.locator('[data-category="power"]').click();
+  const timer=page.locator('[data-focus="sleep-timer"]');
+  await timer.getByText('Off',{exact:true}).waitFor();
+  await timer.click();
+  await page.getByText('15 minutes',{exact:true}).click();
+  await timer.getByText('15 minutes',{exact:true}).waitFor();
+  assert.deepEqual(payloads[posts.indexOf('/api/settings/power/timer')],{minutes:15});
+  await page.getByText('BLE remote',{exact:true}).click();
+  await page.getByText('Automatic suspend is paused until Bluetooth wake is available.').waitFor();
+  await page.locator('#power-button').click();
+  await page.getByRole('button',{name:'☾ Suspend'}).click();
+  await page.getByText('Bluetooth wake is unavailable. Use the system power button to resume.').waitFor();
+  await page.getByRole('button',{name:'Suspend',exact:true}).click();
+  await page.getByText('Suspend requested',{exact:true}).waitFor();
+  assert.deepEqual(payloads[posts.indexOf('/api/settings/power/suspend')],{confirmed:true,require_wake:false});
   await page.route('http://media.test/**',r=>r.fulfill({contentType:'text/html',body:'<input type="password"><textarea></textarea>'}));
   const bundle='(()=>{const keyboardCSS='+JSON.stringify(fs.readFileSync(path.join(dir,'keyboard.css'),'utf8'))+';'+['keyboard-layout.js','external-keyboard.js'].map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n')+'})();';
   await page.addInitScript({content:bundle});await page.goto('http://media.test/');

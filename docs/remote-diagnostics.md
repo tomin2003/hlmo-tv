@@ -55,3 +55,14 @@ After reproducing, compare `journalctl -b -u bluetooth.service -u hlmo-tv.servic
 - Reconnect a multi-interface Bluetooth remote and check that one physical press produces one logical step.
 - Compare keyboard and playback on normal DRM and explicit HDMI/Weston modes.
 - Test an ordinary physical keyboard too. Confirm that the remapping menu can be cancelled from it.
+
+### Bluetooth wake and automatic suspend
+
+The Power menu suspends through systemd. The HLMO TV image selects Linux suspend-to-idle (`freeze`). In **Settings → Sleep**, you can allow wake for a paired Bluetooth LE HID remote and choose an inactivity timeout of 5, 15, 30 or 60 minutes. Automatic suspend defaults to Off and runs only while the launcher is active. It requires a paired input device with BlueZ wake permission on a powered controller that Linux reports as wake-enabled.
+
+The kernel may disconnect the remote and listen for it to reconnect during suspend. Actual wake depends on the remote, controller and host firmware. Keep the system power button available for the first test.
+
+1. Pair the remote and check its wake permission in Sleep settings. Check the effective systemd configuration with `systemd-analyze cat-config systemd/sleep.conf`.
+2. Select **Power → Suspend**, wait for the display to go dark, then press the remote button you intend to use for wake. Repeat after a longer sleep and check that ordinary remote input works after resume.
+3. Set a short timeout and verify that input restarts the countdown. Leave the launcher idle and check wake again. Repeat with Bluetooth turned off and with a video playing to confirm that automatic suspend stays paused in both cases.
+4. If wake fails, check `journalctl -b -u systemd-suspend.service -u bluetooth.service` and record the remote, adapter, firmware and kernel versions.

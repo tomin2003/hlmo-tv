@@ -2,7 +2,7 @@
 import subprocess, re, threading, time
 from pathlib import Path
 from flask import Blueprint, request, abort, current_app
-import device, storage, updates, volumes
+import device, power, storage, updates, volumes
 settings = Blueprint('settings', __name__)
 lock = threading.Lock()
 
@@ -30,6 +30,7 @@ def status(category):
     if category=='updates': return updates.status()
     if category=='network': return network()
     if category=='bluetooth': return bluetooth()
+    if category=='power': return power.status()
     if category=='time': return date()
     if category=='system': return system_status()
     if category=='audio': return audio_status()
@@ -54,6 +55,8 @@ def status(category):
 def change(category,action):
     d=request.get_json(silent=True) or {}
     if not isinstance(d,dict): abort(400)
+    sleep = current_app.config['HLMO_SLEEP']
+    sleep.activity()
     def val(k):
         v=d.get(k)
         if not isinstance(v,str) or not v or '\0' in v or len(v)>256: abort(400)
@@ -117,9 +120,26 @@ def change(category,action):
         device.set_ssh(d.get('on') is True)
         return system_status()
     if category=='power':
+        if action=='timer':
+            minutes=d.get('minutes')
+            if type(minutes) is not int or minutes not in power.SLEEP_MINUTES: abort(400)
+            device.save(sleep_minutes=minutes)
+            return power.status()
+        if action=='wake':
+            from bluetooth import set_wake
+            from pairing import status as pairing_status
+            if type(d.get('on')) is not bool: abort(400)
+            with lock:
+                if pairing_status()['busy']:
+                    raise RuntimeError('Wait for Bluetooth pairing to finish before changing wake settings.')
+                set_wake(val('device'),d['on'])
+            return power.status()
         if action not in ('poweroff','suspend','reboot'): abort(404)
         if d.get('confirmed') is not True: abort(400)
-        run('systemctl','--no-block',action,timeout=5)
+        if action=='suspend':
+            sleep.suspend(require_wake=d.get('require_wake') is True)
+        else:
+            run('systemctl','--no-block',action,timeout=5)
         return {'ok':True}
     with lock:
         if category=='network':

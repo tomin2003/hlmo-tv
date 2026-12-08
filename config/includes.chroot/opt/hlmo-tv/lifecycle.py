@@ -21,7 +21,8 @@ def run(app,commands,recovery,display_state,apps,user_agent):
         signal.signal(sig, lambda *_: stop.set())
     server = make_server("127.0.0.1", 8080, app, threaded=True, request_handler=ApplianceRequestHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    threading.Thread(target=input_worker, args=(stop,commands,mixer_state), daemon=True).start()
+    sleep = app.config['HLMO_SLEEP']
+    threading.Thread(target=input_worker, args=(stop,commands,mixer_state,sleep.activity), daemon=True).start()
     HOME = "http://127.0.0.1:8080/"
     proc = None
     compositor=None
@@ -38,6 +39,11 @@ def run(app,commands,recovery,display_state,apps,user_agent):
             except Exception as exc: print(f'<4>Volume monitor: {exc}',flush=True)
             stop.wait(2)
     threading.Thread(target=monitor_volume,daemon=True).start()
+    def monitor_sleep():
+        while not stop.wait(2):
+            browser = proc
+            sleep.check_idle(active=='Home' and not display_state.preview
+                             and browser is not None and browser.poll() is None)
     try: device.set_ssh(device.read()['ssh'])
     except Exception as exc: print(f'SSH startup: {exc}',flush=True)
     env = {**os.environ,**browser_user.environment()}
@@ -172,6 +178,7 @@ def run(app,commands,recovery,display_state,apps,user_agent):
         if not safe_start():
             if not safe_start(HOME+'?settings=display','auto','auto'): raise RuntimeError("Cog failed to initialize")
             device.save(display='auto',mode='auto')
+        threading.Thread(target=monitor_sleep,daemon=True).start()
         last_hdmi=device.preferred_hdmi()
         next_probe=0
         while not stop.is_set():

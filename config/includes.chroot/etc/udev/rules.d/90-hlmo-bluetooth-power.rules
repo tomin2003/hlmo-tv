@@ -1,1 +1,2 @@
 ACTION=="bind", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", DRIVER=="btusb", TEST=="../power/control", ATTR{../power/control}="on"
+ACTION=="bind", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_interface", DRIVER=="btusb", ATTR{../power/wakeup}=="disabled", ATTR{../power/wakeup}="enabled"

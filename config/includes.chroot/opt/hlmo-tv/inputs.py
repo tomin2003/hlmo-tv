@@ -10,7 +10,7 @@ from input_devices import group, matches, is_virtual, bluetooth_remote
 from key_state import KeyState
 from injection import VirtualRemote
 
-def input_worker(stop, commands, mixer):
+def input_worker(stop, commands, mixer, activity):
     volumes = queue.Queue(maxsize=16)
     def volume_worker():
         while not stop.is_set():
@@ -140,6 +140,9 @@ def input_worker(stop, commands, mixer):
                 try:
                     for e in d.read():
                         state=states.get(path)
+                        if e.type in (K.EV_KEY,K.EV_REL) or (
+                                e.type==K.EV_ABS and K.BTN_TOUCH in capabilities[path]):
+                            activity()
                         if e.type==K.EV_SYN and e.code==K.SYN_DROPPED:
                             warn(path,'evdev queue overrun; resynchronizing')
                             dropped.add(path)

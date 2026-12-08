@@ -3,6 +3,7 @@ import json,secrets
 from pathlib import Path
 from flask import Flask, send_from_directory, request, abort
 from dispatch import Transitions
+from power import Sleep
 
 BASE = Path(__file__).resolve().parent
 APPS = json.loads((BASE / 'apps.json').read_text())
@@ -13,6 +14,7 @@ app = Flask(__name__)
 from settings import settings
 app.config["HLMO_TOKEN"] = TOKEN
 app.config['HLMO_COMMANDS']=commands
+app.config['HLMO_SLEEP'] = Sleep()
 app.register_blueprint(settings)
 recovery={}
 @app.before_request
@@ -40,6 +42,7 @@ def launch():
     if not isinstance(data,dict):abort(400)
     name=data.get('app')
     if not isinstance(name,str) or name not in APPS: abort(400)
+    app.config['HLMO_SLEEP'].activity()
     commands.put(name)
     return {'ok': True}
 

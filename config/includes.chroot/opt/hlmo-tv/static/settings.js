@@ -5,6 +5,7 @@ function render(c,d){
     else if(c==='updates')updatesMenu(d);
     else if(c==='network')networkMenu(d);
     else if(c==='bluetooth')bluetoothMenu(d);
+    else if(c==='power')sleepSettings(d);
     else if(c==='display')displayMenu(d);
     else if(c==='ssh')sshMenu(d);
     else if(c==='apps')applicationsMenu(d);
