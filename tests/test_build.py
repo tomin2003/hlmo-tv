@@ -104,6 +104,9 @@ esac
             self.log.write_text("")
             result = self.build(FAIL_STAGE=failure, IMAGE_CONTENT="bad")
             self.assertNotEqual(result.returncode, 0, result.stdout)
+            if failure == "verify":
+                self.assertIn("Unverified ISO retained at", result.stdout)
+                self.assertEqual((self.repo / ".hlmo-build/live" / self.iso.name).read_text(), "bad")
             self.assertEqual(self.iso.read_bytes(), old)
             self.assertEqual(self.manifest(self.iso), manifest)
             if failure == "chroot":
