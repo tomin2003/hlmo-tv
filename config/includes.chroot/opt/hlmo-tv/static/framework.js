@@ -40,6 +40,7 @@ function el(tag,text,parent,cls) {
 function button(parent,label,fn,key) {
     const b=el('button',label,parent);b.type='button';b.onclick=fn;
     if(key)b.dataset.focus=key;
+    if(label==='Cancel')b.dataset.cue='back';
     return b;
 }
 function heading(s,parent=details){return el('h3',s,parent,'section-title')}
