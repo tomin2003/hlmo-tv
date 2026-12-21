@@ -75,6 +75,10 @@ input_sha=$(digest "$work/inputs.tar")
     stage 'Create binary ISO' lb binary
     stage 'Source image (if enabled)' lb source
     test -s live-image-amd64.hybrid.iso
-    stage 'Verify ISO' tools/verify-image live-image-amd64.hybrid.iso
+    if ! stage 'Verify ISO' tools/verify-image live-image-amd64.hybrid.iso; then
+        echo "Unverified ISO retained at $work/live-image-amd64.hybrid.iso" >&2
+        echo 'A new build will clear this workspace. Check the image before rebuilding.' >&2
+        exit 1
+    fi
     stage 'Publish ISO' publish_iso "$work/live-image-amd64.hybrid.iso" "$repo/live-image-amd64.hybrid.iso" live
 ) 2>&1 | tee "$repo/build.log"

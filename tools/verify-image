@@ -1,26 +1,53 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
+trap 'echo "ISO verification failed at line $LINENO: $BASH_COMMAND" >&2' ERR
 iso=$(realpath "${1:?pass the hybrid ISO path}")
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 xorriso -osirrox on -indev "$iso" -extract /live "$work/live" >/dev/null 2>&1
 shopt -s nullglob
-kernels=("$work"/live/vmlinuz*)
-ramdisks=("$work"/live/initrd*)
-test "${#kernels[@]}" = 1 && test "${#ramdisks[@]}" = 1 || { echo 'Expected exactly one live kernel and initramfs'; exit 1; }
+# live-build can supply both a versioned file and a generic boot alias.
+# Resolve symlinks before calling file(1), and reject ambiguous payloads.
+boot_file() {
+    local prefix=$1 path target selected=''
+    local live
+    live=$(realpath -e "$work/live") || return 1
+    for path in "$live"/"$prefix"*; do
+        if ! target=$(realpath -e -- "$path") ||
+           [[ ${target%/*} != "$live" || ${target##*/} != "$prefix"* ||
+              ! -f "$target" || ! -s "$target" ]]; then
+            echo "Invalid /live boot entry: ${path##*/}" >&2
+            return 1
+        fi
+        if [[ -z "$selected" ]]; then
+            selected=$target
+        elif [[ ! "$selected" -ef "$target" ]] && ! cmp -s -- "$selected" "$target"; then
+            echo "Distinct /live boot files: ${selected##*/} and ${target##*/}" >&2
+            return 1
+        fi
+    done
+    if [[ -z "$selected" ]]; then
+        echo "Missing /live/$prefix* in ISO" >&2
+        return 1
+    fi
+    printf '%s\n' "$selected"
+}
+vmlinuz=$(boot_file vmlinuz)
+initrd=$(boot_file initrd)
+echo "Checking /live/${vmlinuz##*/} and /live/${initrd##*/}"
 image="$work/live/filesystem.squashfs"
 unsquashfs -l "$image" > "$work/squash-files"
-kernel=$(file -b "${kernels[0]}" | sed -n 's/.* version \([^ ]*\) .*/\1/p')
+kernel=$(file -b "$vmlinuz" | sed -n 's/.* version \([^ ]*\) .*/\1/p')
 test -n "$kernel"
 grep -Fx "squashfs-root/usr/lib/modules/$kernel/modules.dep" "$work/squash-files" >/dev/null
 for entry in vmlinuz initrd.img; do
   if grep -Fx "squashfs-root/boot/$entry-$kernel" "$work/squash-files" >/dev/null; then
     unsquashfs -cat "$image" "boot/$entry-$kernel" > "$work/comparison"
-    if test "$entry" = vmlinuz; then cmp "${kernels[0]}" "$work/comparison"; else cmp "${ramdisks[0]}" "$work/comparison"; fi
+    if test "$entry" = vmlinuz; then cmp "$vmlinuz" "$work/comparison"; else cmp "$initrd" "$work/comparison"; fi
   fi
 done
-lsinitramfs "${ramdisks[0]}" >"$work/initrd-files"
+lsinitramfs "$initrd" >"$work/initrd-files"
 grep -F "/modules/$kernel/" "$work/initrd-files" >/dev/null
 grep -E '/nouveau\.ko(\.|$)' "$work/initrd-files" >/dev/null
 grep -E '/nvidia/ad102/gsp/gsp-.+\.bin' "$work/initrd-files" >/dev/null
