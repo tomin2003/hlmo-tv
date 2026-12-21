@@ -9,8 +9,8 @@
     --bg:#053360;--panel:#08294b;--surface:#124d80;--muted:#d0eeff;--accent:#86efff;
     --wall:radial-gradient(ellipse at 82% 120%,#00ccef 0%,transparent 55%),
         radial-gradient(ellipse at 15% -20%,#368abf,transparent 58%),linear-gradient(145deg,#00183e,#044282);
-    --tile:linear-gradient(165deg,#b3eaff68,#4190ce65 48%,#072c748f 49%,#048bc472);
-    --active-tile:linear-gradient(165deg,#c8faff91,#439feb88 48%,#083988a8 49%,#02a7e790);
+    --tile:linear-gradient(165deg,#b3eaff5a,#4190ce57 48%,#072c7481 49%,#048bc464);
+    --active-tile:linear-gradient(165deg,#c8faff83,#439feb7a 48%,#0839889a 49%,#02a7e782);
     --selected:linear-gradient(#94e4ff,#2188ce 48%,#0052a2 49%,#078dc4);
     --edge:#97eaff85;--radius:1.1em;--glow:0 0 1.1em #55edff99;
 }
@@ -22,9 +22,11 @@
 }
 [data-theme=sakura]{
     color-scheme:light;--bg:#fff4ec;--panel:#fffaf6;--surface:#f9e3e3;--text:#432838;
-    --muted:#71435a;--accent:#9a2956;--focus:#aa315e;--edge:#d692a557;--selected:#ffdae5;
+    --muted:#71435a;--accent:#9a2956;--focus:#ba527a;--edge:#d692a557;
+    --selected:linear-gradient(115deg,#ffe4ee,#ffcddd);
+    --focus-ring:0 0 0 .14em #f79abd42;
     --wall:radial-gradient(ellipse at 85% 2%,#ffc4d8,transparent 57%),linear-gradient(155deg,#fffaf0,#fce0df);
-    --tile:linear-gradient(135deg,#fffdf9f5,#fff0f2df);--glow:0 .45em 1.4em #a83b6526;
+    --tile:linear-gradient(135deg,#fffdf9f5,#fff0f2df);--glow:0 0 .68em #e65d9561,inset 0 1px 2px #ffffffbb;
     --radius:1.25em;
 }
 [data-theme=midnight]{
@@ -44,8 +46,8 @@
 [data-theme=aero]{
     --bg:#00689c;--panel:#0e4260;--surface:#10557a;--muted:#e3f7ff;--accent:#bcffcd;
     --edge:#ebffffa8;--focus:white;--radius:1em;--glow:0 0 1em #c7ff9a;
-    --tile:linear-gradient(165deg,#cfffff62,#006e9985 48%,#004770ac 49%,#0076979c);
-    --active-tile:linear-gradient(165deg,#bcfffa82,#006a85a0 48%,#004366bf 49%,#00888db0);
+    --tile:linear-gradient(165deg,#cfffff54,#006e9977 48%,#0047709e 49%,#0076978e);
+    --active-tile:linear-gradient(165deg,#bcfffa74,#006a8592 48%,#004366b1 49%,#00888da2);
     --selected:linear-gradient(165deg,#88dbd8,#007b91 48%,#005379 49%,#048696);
     --wall:url("aero.svg") center 3.5vh/100% 100% no-repeat,
         url("landscape.webp") center/100% 100% no-repeat,
@@ -59,12 +61,26 @@
 :root[data-theme]:not([data-theme=classic]) :is(button,input,.row[tabindex],#categories button,#prompt input):focus,
 :root[data-theme]:not([data-theme=classic]) #apps button:focus{
     background:var(--selected);color:var(--text);border-color:var(--focus);
-    box-shadow:0 0 0 2px var(--focus),var(--glow,0 0 0 transparent)}
+    box-shadow:var(--focus-ring,0 0 0 2px var(--focus)),var(--glow,0 0 0 transparent)}
 :root[data-theme]:not([data-theme=classic]) :is(#prompt,#status,#prompt input){
     background:var(--panel);border-color:var(--edge);border-radius:var(--radius)}
 :root[data-theme=sakura] :is(#indicators img,#settings-button img,.icon-action img){filter:brightness(.28)}
 :root[data-theme=sakura] .connected{color:#176442}
 :root[data-theme=sakura] h1{font-family:Georgia,serif;font-weight:400}
+:root[data-theme=sakura] #scrim{background:#54304952}
+:root[data-theme=sakura] body #prompt[role=dialog]{
+    --panel:#fbe2e8;--surface:#fff2f4b8;
+    background:linear-gradient(135deg,#fff1ed,#f8dae6);
+    border-color:#fff6f5c9;
+    box-shadow:inset 0 1px #fff8,0 .75em 2.4em #702b503b;
+}
+@supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
+    :root[data-theme=sakura] body #prompt[role=dialog]{
+        background:linear-gradient(135deg,#ffefe9d9,#ffdcebbc);
+        -webkit-backdrop-filter:blur(1.1em) saturate(115%);
+        backdrop-filter:blur(1.1em) saturate(115%);
+    }
+}
 :root[data-theme=sakura] body:before{
     content:"";position:fixed;inset:0;z-index:-1;
     background:url("sakura.svg") right 3vw top 4vh/22vw auto no-repeat;opacity:.82}
@@ -84,7 +100,7 @@
     border:1px solid #071c33b3;border-radius:.58em;
     background:
         linear-gradient(116deg,transparent 11%,#eeffff17 14%,transparent 24%,transparent 61%,#eaffff12 65%,transparent 69%),
-        linear-gradient(#557990c9,#233e58cc 47%,#04172bcf 51%,#0a3551d9);
+        linear-gradient(#557990b1,#233e58b4 47%,#04172bb7 51%,#0a3551c1);
     box-shadow:inset 0 1px 0 #ffffffa6,inset 0 0 0 1px #bdefff42,0 .16em .5em #00213e66;
     -webkit-backdrop-filter:blur(.85em) saturate(155%);
     backdrop-filter:blur(.85em) saturate(155%);
@@ -97,12 +113,16 @@
 :root[data-theme=aero] #indicators img{filter:drop-shadow(0 1px 1px #001728)}
 
 :root[data-theme=aero] h1{text-shadow:0 1px 3px #002648,0 2px .4em #00364e}
+:root[data-theme=aero] #home h1{
+    color:white;font-weight:650;
+    text-shadow:0 0 .06em #00274f,0 .05em .12em #001d40,0 .06em .38em #003869;
+}
 :root[data-theme=mistral] :is(h1,.brand,#clock){font-weight:300;letter-spacing:.08em;text-shadow:0 0 .7em #94dbff99}
 :root[data-theme=mistral] #apps button{font-weight:400;letter-spacing:.05em}
 
 /* Keep the halo inside each scrollport, including when focus scrolls to an edge.
    Negative margins give the extra space back to the grid and dialog. */
-:root:is([data-theme=aqua],[data-theme=aero],[data-theme=mistral]) :is(#categories,#details,#prompt .dialog-list){
+:root:is([data-theme=aqua],[data-theme=aero],[data-theme=mistral],[data-theme=sakura]) :is(#categories,#details,#prompt .dialog-list){
     margin:-.5em -.65em;padding:.95em;scroll-padding:.95em;
 }
 :root:is([data-theme=aqua],[data-theme=aero],[data-theme=mistral]) :is(#categories,#details,.dialog-list) :is(button,input,.row[tabindex]):focus{
