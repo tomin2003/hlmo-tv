@@ -29,12 +29,23 @@ test "$(grep -c '^load-module module-bluetooth-policy ' "$work/system.pa")" = 1
 # Exercise real protocol authentication independently of unavailable CI hardware.
 grep '^load-module module-native-protocol-unix ' "$work/system.pa" |
     sed "s@/run/pulse/native@$work/runtime/native@" > "$work/test.pa"
+grep -Fx 'load-module module-bluetooth-policy auto_switch=0 a2dp_source=false hfgw=false' "$work/system.pa" >> "$work/test.pa"
 echo 'load-module module-null-sink sink_name=ci_test' >> "$work/test.pa"
 chmod 0644 "$work/test.pa"
 useradd -M -g pulse-access -s /usr/sbin/nologin hlmo-ci-audio
 useradd -M -s /usr/sbin/nologin hlmo-ci-denied
-runuser -u pulse -- dbus-run-session -- env HOME="$work/state" PULSE_RUNTIME_PATH="$work/runtime/private" PULSE_STATE_PATH="$work/state" \
-    pulseaudio -n --file="$work/test.pa" --daemonize=no --disallow-exit --exit-idle-time=-1 --log-target=stderr >"$work/log" 2>&1 &
+unit=config/includes.chroot/etc/systemd/system/hlmo-audio.service
+grep -Fx 'NotifyAccess=all' "$unit"
+read -r -a audio_command <<< "$(sed -n 's/^ExecStart=//p' "$unit")"
+test "${audio_command[0]}" = /usr/bin/dbus-run-session
+for i in "${!audio_command[@]}"; do
+    case "${audio_command[i]}" in
+        --file=*) audio_command[i]="--file=$work/test.pa";;
+        --log-target=*) audio_command[i]=--log-target=stderr;;
+    esac
+done
+runuser -u pulse -- env HOME="$work/state" PULSE_RUNTIME_PATH="$work/runtime/private" PULSE_STATE_PATH="$work/state" \
+    "${audio_command[@]}" >"$work/log" 2>&1 &
 pid=$!
 for i in {1..50}; do
     if runuser -u hlmo-ci-audio -- env PULSE_SERVER="unix:$work/runtime/native" pactl info >"$work/info" 2>"$work/client-error"; then break; fi
@@ -44,5 +55,6 @@ if ! grep -q 'Default Sink: ci_test' "$work/info"; then cat "$work/log" "$work/c
 runuser -u hlmo-ci-audio -- env PULSE_SERVER="unix:$work/runtime/native" pactl set-sink-volume ci_test 45%
 runuser -u hlmo-ci-audio -- env PULSE_SERVER="unix:$work/runtime/native" pactl get-sink-volume ci_test | grep -q '45%'
 if runuser -u hlmo-ci-denied -- env PULSE_SERVER="unix:$work/runtime/native" pactl info; then echo 'Unauthorized client connected' >&2; exit 1; fi
-if grep -Ei 'running in system mode|failed to open cookie file|failed to load authentication key' "$work/log"; then exit 1; fi
+if grep -Ei 'running in system mode|failed to open cookie file|failed to load authentication key|unable to contact D-Bus|unable to autolaunch' "$work/log"; then exit 1; fi
+if runuser -u hlmo-ci-audio -- env PULSE_SERVER="unix:$work/runtime/native" pactl list short modules | grep -q module-loopback; then echo 'Unexpected loopback' >&2; exit 1; fi
 echo 'PASS real PulseAudio non-system daemon, group authentication, denied foreign user and volume control'

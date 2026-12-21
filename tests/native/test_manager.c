@@ -14,13 +14,13 @@
 #define AP "/org/bluez/hci0"
 #define DP AP "/dev_00_11_22_33_44_55"
 static GMainLoop *fake_loop;
-static bool powered=true,discovering,paired,connected,trusted;
+static bool powered=true,discovering,paired,connected,trusted,default_agent;
 static char *agent_owner,*agent_path,*scan_owner;
 static unsigned pairs;
 static GDBusMethodInvocation *pair_inv;
 static const char xml[]="<node>"
  "<interface name='org.freedesktop.DBus.ObjectManager'><method name='GetManagedObjects'><arg type='a{oa{sa{sv}}}' direction='out'/></method></interface>"
- "<interface name='org.bluez.AgentManager1'><method name='RegisterAgent'><arg type='o' direction='in'/><arg type='s' direction='in'/></method><method name='UnregisterAgent'><arg type='o' direction='in'/></method></interface>"
+ "<interface name='org.bluez.AgentManager1'><method name='RegisterAgent'><arg type='o' direction='in'/><arg type='s' direction='in'/></method><method name='RequestDefaultAgent'><arg type='o' direction='in'/></method><method name='UnregisterAgent'><arg type='o' direction='in'/></method></interface>"
  "<interface name='org.bluez.Adapter1'><method name='StartDiscovery'/><method name='StopDiscovery'/><method name='RemoveDevice'><arg type='o' direction='in'/></method></interface>"
  "<interface name='org.bluez.Device1'><method name='Pair'/><method name='CancelPairing'/><method name='Connect'/><method name='Disconnect'/></interface>"
  "<interface name='org.freedesktop.DBus.Properties'><method name='Get'><arg type='s' direction='in'/><arg type='s' direction='in'/><arg type='v' direction='out'/></method><method name='Set'><arg type='s' direction='in'/><arg type='s' direction='in'/><arg type='v' direction='in'/></method></interface>"
@@ -34,7 +34,6 @@ static GVariant *managed(void){
     GVariantBuilder data,interfaces,p;g_variant_builder_init(&data,G_VARIANT_TYPE("a{oa{sa{sv}}}"));
     g_variant_builder_init(&interfaces,G_VARIANT_TYPE("a{sa{sv}}"));g_variant_builder_init(&p,G_VARIANT_TYPE_VARDICT);g_variant_builder_add(&p,"{sv}","Powered",g_variant_new_boolean(powered));g_variant_builder_add(&p,"{sv}","Discovering",g_variant_new_boolean(discovering));
     g_variant_builder_add(&interfaces,"{s@a{sv}}",AD,g_variant_builder_end(&p));g_variant_builder_add(&data,"{o@a{sa{sv}}}",AP,g_variant_builder_end(&interfaces));
-    if(!discovering&&!paired&&!pair_inv)return g_variant_new("(@a{oa{sa{sv}}})",g_variant_builder_end(&data));
     g_variant_builder_init(&interfaces,G_VARIANT_TYPE("a{sa{sv}}"));g_variant_builder_init(&p,G_VARIANT_TYPE_VARDICT);
     g_variant_builder_add(&p,"{sv}","Adapter",g_variant_new_object_path(AP));g_variant_builder_add(&p,"{sv}","Address",g_variant_new_string("00:11:22:33:44:55"));g_variant_builder_add(&p,"{sv}","Alias",g_variant_new_string("Test accessory"));g_variant_builder_add(&p,"{sv}","Paired",g_variant_new_boolean(paired));g_variant_builder_add(&p,"{sv}","Connected",g_variant_new_boolean(connected));
     g_variant_builder_add(&interfaces,"{s@a{sv}}",DV,g_variant_builder_end(&p));g_variant_builder_add(&data,"{o@a{sa{sv}}}",DP,g_variant_builder_end(&interfaces));
@@ -44,11 +43,12 @@ static void fake_method(GDBusConnection *bus,const char *sender,const char *path
     (void)unused;(void)iface;
     if(EQ(method,"GetManagedObjects")){g_dbus_method_invocation_return_value(inv,managed());return;}
     if(EQ(method,"RegisterAgent")){const char *p,*cap;g_variant_get(args,"(&o&s)",&p,&cap);g_free(agent_owner);g_free(agent_path);agent_owner=g_strdup(sender);agent_path=g_strdup(p);}
-    else if(EQ(method,"UnregisterAgent")){g_clear_pointer(&agent_owner,g_free);g_clear_pointer(&agent_path,g_free);}
+    else if(EQ(method,"RequestDefaultAgent")){assert(EQ(agent_owner,sender));default_agent=true;}
+    else if(EQ(method,"UnregisterAgent")){default_agent=false;g_clear_pointer(&agent_owner,g_free);g_clear_pointer(&agent_path,g_free);}
     else if(EQ(method,"StartDiscovery")){assert(powered&&!discovering);discovering=true;g_free(scan_owner);scan_owner=g_strdup(sender);}
     else if(EQ(method,"StopDiscovery")){assert(EQ(scan_owner,sender));discovering=false;g_clear_pointer(&scan_owner,g_free);}
     else if(EQ(method,"Pair")){
-        assert(powered&&discovering&&EQ(scan_owner,sender)&&EQ(agent_owner,sender)&&!pair_inv);pair_inv=inv;
+        assert(powered&&!discovering&&default_agent&&EQ(agent_owner,sender)&&!pair_inv);pair_inv=inv;
         if(++pairs==2){
             /* BlueZ cancels the agent, but deliberately never completes Pair.
              * The appliance must actively cancel the outstanding transaction. */
@@ -62,7 +62,7 @@ static void fake_method(GDBusConnection *bus,const char *sender,const char *path
             g_clear_object(&pair_inv);g_object_unref(inv);return;
         }
         if(pair_inv){g_dbus_method_invocation_return_dbus_error(pair_inv,BZ ".Error.AuthenticationCanceled","Cancelled");pair_inv=NULL;}
-    }else if(EQ(method,"Connect")){assert(paired&&trusted);connected=true;}
+    }else if(EQ(method,"Connect")){assert(!"Pair must not force Connect");}
     else if(EQ(method,"Disconnect"))connected=false;
     else if(EQ(method,"Set")){
         const char *i,*key;GVariant *v;g_variant_get(args,"(&s&sv)",&i,&key,&v);
@@ -70,7 +70,7 @@ static void fake_method(GDBusConnection *bus,const char *sender,const char *path
         else if(EQ(key,"Trusted"))trusted=g_variant_get_boolean(v);else assert(false);
         g_variant_unref(v);
     }else if(EQ(method,"Get")){
-        const char *i,*key;g_variant_get(args,"(&s&s)",&i,&key);bool value=EQ(key,"Paired")?paired:EQ(key,"Connected")?connected:powered;
+        const char *i,*key;g_variant_get(args,"(&s&s)",&i,&key);bool value=EQ(key,"Paired")?paired:EQ(key,"Connected")?connected:EQ(key,"Trusted")?trusted:powered;
         g_dbus_method_invocation_return_value(inv,g_variant_new("(v)",g_variant_new_boolean(value)));return;
     }
     g_dbus_method_invocation_return_value(inv,NULL);
@@ -101,41 +101,62 @@ static bool wait_state(const char *field,bool value,bool pairing){
 static J *wait_prompt(void){
     double deadline=now_sec()+12;while(now_sec()<deadline){g_autoptr(J) o=pairing_status();J *p=get(o,"prompt");if(p)return copy(p);g_usleep(50000);}return NULL;
 }
-static void test_bluetooth(const char *exe){
+static void fixture(const char *dir,const char *name,const char *script);
+static void test_bluetooth(const char *exe,const char *tmp){
     const char *address=g_getenv("DBUS_SESSION_BUS_ADDRESS");assert(address);g_setenv("DBUS_SYSTEM_BUS_ADDRESS",address,TRUE);
+    g_setenv("HLMO_BT_FIXTURE",tmp,TRUE);
+    fixture(tmp,"bluetoothctl",
+        "#!/bin/sh\n"
+        "cd \"$HLMO_BT_FIXTURE\" || exit 1\n"
+        "printf '%s\\n' \"$*\" >> bt-log\n"
+        "case \"$*\" in\n"
+        "show) [ ! -e bt-fail ] || exit 1; echo 'Controller 12:34:56:78:90:AB'; if [ -e bt-off ]; then echo 'Powered: no'; else echo 'Powered: yes'; fi; if [ -e bt-discovering ]; then echo 'Discovering: yes'; else echo 'Discovering: no'; fi;;\n"
+        "'--timeout 10 scan on') touch bt-seen;;\n"
+        "devices) [ ! -e bt-list-fail ] || exit 1; if [ -e bt-seen ]; then echo 'Device 00:11:22:33:44:55 日本'; echo 'Device 11:22:33:44:55:66 Removed'; fi;;\n"
+        "'devices Connected') if [ -e bt-connected ]; then echo 'Device 00:11:22:33:44:55 日本'; fi;;\n"
+        "'info 00:11:22:33:44:55') if [ -e bt-bonded ]; then echo 'Paired: yes'; else echo 'Paired: no'; fi; if [ -e bt-connected ]; then echo 'Connected: yes'; else echo 'Connected: no'; fi;;\n"
+        "'info 11:22:33:44:55:66') exit 1;;\n"
+        "'power off') touch bt-off;; 'power on') rm -f bt-off;;\n"
+        "'connect 00:11:22:33:44:55') touch bt-connected;;\n"
+        "'disconnect 00:11:22:33:44:55') rm -f bt-connected;;\n"
+        "'remove 00:11:22:33:44:55') rm -f bt-seen bt-connected bt-bonded;;\n"
+        "*) exit 1;; esac\n");
     g_autoptr(GError) e=NULL;
     g_autoptr(GSubprocess) child=g_subprocess_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE,&e,exe,"--fake-bluez",NULL);assert(child);
     g_autoptr(GDataInputStream) output=g_data_input_stream_new(g_subprocess_get_stdout_pipe(child));
     g_autofree char *line=g_data_input_stream_read_line(output,NULL,NULL,&e);assert(EQ(line,"ready"));
+    g_autofree char *seen=g_build_filename(tmp,"bt-seen",NULL),*bonded=g_build_filename(tmp,"bt-bonded",NULL),*discovery=g_build_filename(tmp,"bt-discovering",NULL),*log=g_build_filename(tmp,"bt-log",NULL),*list_fail=g_build_filename(tmp,"bt-list-fail",NULL);
     assert(wait_state("powered",true,false));
-    g_autoptr(J) d=OBJ(),r=bluetooth_action("scan",d);assert(r&&wait_state("discovering",true,false));g_clear_pointer(&r,json_object_put);
-    ADD(d,"mac",STR("00:11:22:33:44:55"));r=bluetooth_action("pair",d);assert(r);g_clear_pointer(&r,json_object_put);
-    g_autoptr(J) first=wait_prompt();assert(first&&EQ(str(first,"kind"),"confirm"));assert(wait_state("discovering",true,false));
-    ADD(d,"on",BOOL(false));r=bluetooth_action("radio",d);assert(r);g_clear_pointer(&r,json_object_put);
-    assert(wait_state("busy",false,true)&&wait_state("powered",false,false));
-    ADD(d,"on",BOOL(true));r=bluetooth_action("radio",d);assert(r);g_clear_pointer(&r,json_object_put);assert(wait_state("busy",false,true));
+    g_autoptr(J) d=OBJ(),r=bluetooth_action("scan",d);assert(r&&LEN(get(r,"devices"))==1&&EQ(str(AT(get(r,"devices"),0),"name"),"日本"));g_clear_pointer(&r,json_object_put);
+    assert(g_file_set_contents(discovery,"",0,NULL));r=bluetooth_action("scan",d);assert(r);g_clear_pointer(&r,json_object_put);assert(unlink(discovery)==0);
+    ADD(d,"on",BOOL(true));r=bluetooth_action("radio",d);assert(r);g_clear_pointer(&r,json_object_put);
+    g_autofree char *commands=NULL;assert(g_file_get_contents(log,&commands,NULL,NULL));
+    assert(!strstr(commands,"power on"));const char *scan=strstr(commands,"--timeout 10 scan on");assert(scan&&!strstr(scan+1,"--timeout 10 scan on"));
+    assert(g_file_set_contents(list_fail,"",0,NULL));r=bluetooth_status();assert(*str(r,"error")&&LEN(get(r,"devices"))==0);g_clear_pointer(&r,json_object_put);assert(unlink(list_fail)==0);
+    assert(unlink(seen)==0);r=bluetooth_status();assert(LEN(get(r,"devices"))==0);g_clear_pointer(&r,json_object_put);
     r=bluetooth_action("scan",d);assert(r);g_clear_pointer(&r,json_object_put);
-    assert(wait_state("discovering",true,false));
-    r=bluetooth_status();assert(LEN(get(r,"devices"))==1);g_clear_pointer(&r,json_object_put);
-    r=bluetooth_action("cancel",d);assert(r);g_clear_pointer(&r,json_object_put);
-    assert(wait_state("busy",false,true)&&wait_state("discovering",false,false));
-    r=bluetooth_status();assert(LEN(get(r,"devices"))==1&&boolean(AT(get(r,"devices"),0),"stale"));g_clear_pointer(&r,json_object_put);
-    /* Pair rediscovery finds the temporary device again. Mock cancels this attempt. */
+    ADD(d,"mac",STR("00:11:22:33:44:55"));r=bluetooth_action("pair",d);assert(r&&boolean(r,"busy"));g_clear_pointer(&r,json_object_put);
+    g_autoptr(J) first=wait_prompt();assert(first&&EQ(str(first,"kind"),"confirm"));
+    ADD(d,"on",BOOL(false));assert(!bluetooth_action("radio",d));assert(!bluetooth_action("scan",d));
+    ADD(d,"id",copy(get(first,"id")));ADD(d,"accept",BOOL(true));r=bluetooth_action("reply",d);assert(r);g_clear_pointer(&r,json_object_put);
+    assert(wait_state("busy",false,true));r=pairing_status();assert(!*str(r,"error"));g_clear_pointer(&r,json_object_put);
+    g_autoptr(GDBusConnection) bus=system_bus();g_autoptr(GVariant) trust=property(bus,BZ,DP,DV,"Trusted");assert(trust&&g_variant_get_boolean(trust));
+    assert(g_file_set_contents(bonded,"",0,NULL));r=bluetooth_status();assert(boolean(AT(get(r,"devices"),0),"paired")&&!boolean(r,"connected"));g_clear_pointer(&r,json_object_put);
     r=bluetooth_action("pair",d);assert(r);g_clear_pointer(&r,json_object_put);
-    assert(wait_state("busy",false,true)&&wait_state("discovering",false,false));
-    g_autoptr(J) failed=pairing_status();assert(*str(failed,"error"));
+    assert(wait_state("busy",false,true));r=pairing_status();assert(*str(r,"error"));g_clear_pointer(&r,json_object_put);
     r=bluetooth_action("pair",d);assert(r);g_clear_pointer(&r,json_object_put);
     g_autoptr(J) second=wait_prompt();assert(second&&EQ(str(second,"kind"),"pin")&&integer(first,"id")!=integer(second,"id"));
-    ADD(d,"id",copy(get(first,"id")));ADD(d,"accept",BOOL(true));r=bluetooth_action("reply",d);assert(r);g_clear_pointer(&r,json_object_put);
-    g_usleep(200000);g_autoptr(J) still=pairing_status();assert(get(still,"prompt")!=NULL);
+    r=bluetooth_action("reply",d);assert(r);g_clear_pointer(&r,json_object_put);g_usleep(200000);
+    r=pairing_status();assert(get(r,"prompt"));g_clear_pointer(&r,json_object_put);
     ADD(d,"id",copy(get(second,"id")));ADD(d,"value",STR("1234"));r=bluetooth_action("reply",d);assert(r);g_clear_pointer(&r,json_object_put);
-    assert(wait_state("busy",false,true)&&wait_state("connected",true,false));
-    r=bluetooth_action("disconnect",d);assert(r);g_clear_pointer(&r,json_object_put);
-    assert(wait_state("busy",false,true)&&wait_state("connected",false,false));
-    r=bluetooth_action("connect",d);assert(r);g_clear_pointer(&r,json_object_put);
-    assert(wait_state("busy",false,true)&&wait_state("connected",true,false));
+    assert(wait_state("busy",false,true));r=pairing_status();assert(!*str(r,"error"));g_clear_pointer(&r,json_object_put);
+    r=bluetooth_action("connect",d);assert(r&&boolean(r,"connected"));g_clear_pointer(&r,json_object_put);
+    r=bluetooth_indicators();assert(boolean(r,"connected"));g_clear_pointer(&r,json_object_put);
+    r=bluetooth_action("disconnect",d);assert(r&&!boolean(r,"connected"));g_clear_pointer(&r,json_object_put);
+    r=bluetooth_action("remove",d);assert(r&&LEN(get(r,"devices"))==0);g_clear_pointer(&r,json_object_put);
+    r=bluetooth_action("radio",d);assert(r&&!boolean(r,"powered"));g_clear_pointer(&r,json_object_put);
     bluetooth_shutdown();g_subprocess_send_signal(child,SIGTERM);assert(g_subprocess_wait_check(child,NULL,NULL));
-    puts("PASS native BlueZ same-owner scan-to-pair, expiry cache, rediscovery, remote cancellation, power-off, stale reply guard and reconnect");
+    puts("PASS native main-compatible Bluetooth scan, live list, default agent, pair/trust without forced connect, cancellation recovery, stale reply guard and explicit reconnect");
 }
 static void fixture(const char *dir,const char *name,const char *script){
     g_autofree char *path=g_build_filename(dir,name,NULL);assert(g_file_set_contents(path,script,-1,NULL));assert(!chmod(path,0700));
@@ -186,7 +207,7 @@ int main(int argc,char **argv){
     assert(argc==2);
     g_autofree char *temp=g_dir_make_tmp("hlmo-manager-XXXXXX",NULL);assert(temp);
     g_autofree char *p=g_strdup_printf("%s:%s",temp,g_getenv("PATH"));g_setenv("PATH",p,TRUE);
-    test_config(temp);test_network(temp);test_audio(temp);test_guardrails();test_bluetooth(argv[1]);
+    test_config(temp);test_network(temp);test_audio(temp);test_guardrails();test_bluetooth(argv[1],temp);
     /* Remove only the fixture directory created by this process. */
     assert(CMD(5,"rm","-rf","--",temp));clear_error();return 0;
 }

@@ -88,6 +88,7 @@ J *network_action(const char *action,J *data);
 J *network_indicators(void);
 J *bluetooth_action(const char *action,J *data);
 J *bluetooth_status(void);
+J *bluetooth_indicators(void);
 J *pairing_status(void);
 void bluetooth_shutdown(void);
 

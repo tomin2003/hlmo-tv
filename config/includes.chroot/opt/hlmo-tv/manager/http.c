@@ -53,7 +53,7 @@ static J *settings_route(const char *category,const char *action,J *data){
     if(!action&&EQ(category,"volume"))return volume_read();
     if(!action&&EQ(category,"pairing"))return pairing_status();
     if(!action&&EQ(category,"indicators")){
-        J *o=network_indicators();g_autoptr(J) radio=bluetooth_status();ADD(o,"bluetooth",copy(get(radio,"powered")));ADD(o,"bt_available",copy(get(radio,"available")));ADD(o,"bt_connected",copy(get(radio,"connected")));
+        J *o=network_indicators();g_autoptr(J) radio=bluetooth_indicators();ADD(o,"bluetooth",copy(get(radio,"powered")));ADD(o,"bt_available",copy(get(radio,"available")));ADD(o,"bt_connected",copy(get(radio,"connected")));
         ADD(o,"bt_busy",BOOL(boolean(radio,"busy")||boolean(radio,"discovering")));g_autofree char *clock=clock_text();ADD(o,"clock",STR(clock));return o;
     }
     if(action&&EQ(category,"power")&&(EQ(action,"poweroff")||EQ(action,"reboot")||EQ(action,"suspend"))&&boolean(data,"confirmed")){

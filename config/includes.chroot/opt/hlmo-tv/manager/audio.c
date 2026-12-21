@@ -5,11 +5,17 @@ static bool have_previous,startup_pending=true;
 static hlmo_volume previous;
 static char event_id[32];
 static J *last_headsets;
+static char *startup_error,*route_error,*restore_error;
+static void record_error(char **previous_error,const char *label,bool ok){
+    if(ok){g_clear_pointer(previous_error,g_free);return;}
+    const char *error=last_error();
+    if(!EQ(*previous_error,error)){g_warning("%s: %s; keeping launcher running",label,error);g_free(*previous_error);*previous_error=g_strdup(error);}
+}
 
 static J *pulse_list(const char *kind){
     J *a=command_json(8,(const char*const[]){"pactl","--format=json","list",kind,NULL});
     if(!a||!json_object_is_type(a,json_type_array)){json_object_put(a);return fail("PulseAudio returned invalid %s data",kind);}
-    EACH(a,i)if(!json_object_is_type(AT(a,i),json_type_object)){json_object_put(a);return fail("PulseAudio returned invalid %s data",kind);}
+    EACH(a,i)if(!json_object_is_type(AT(a,i),json_type_object)||((EQ(kind,"sinks")||EQ(kind,"cards"))&&!str(AT(a,i),"name"))){json_object_put(a);return fail("PulseAudio returned invalid %s data",kind);}
     return a;
 }
 static bool is_headset(const char *name){return name&&(g_str_has_prefix(name,"bluez_sink.")||g_str_has_prefix(name,"bluez_output."));}
@@ -71,7 +77,7 @@ static bool configure(const char *choice){
         g_clear_pointer(&sinks,json_object_put);sinks=pulse_list("sinks");if(!sinks)return false;
         const char *sink=NULL;
         EACH(sinks,i){J *s=AT(sinks,i);J *idx=get(s,"card");if(idx&&EQ(json_object_get_string(idx),json_object_get_string(get(card,"index")))){sink=str(s,"name");break;}
-            const char *n=str(s,"name");if(n&&g_str_has_prefix(fields[0],"alsa_card.")){g_autofree char *prefix=g_strdup_printf("alsa_output.%s.",fields[0]+10);if(g_str_has_prefix(n,prefix)){sink=n;break;}}
+            const char *n=str(s,"name");if(n&&(g_str_has_prefix(fields[0],"alsa_card.")||g_str_has_prefix(fields[0],"bluez_card."))){bool bt=g_str_has_prefix(fields[0],"bluez_card.");g_autofree char *prefix=g_strdup_printf("%s%s.",bt?"bluez_sink.":"alsa_output.",fields[0]+(bt?11:10));if(g_str_has_prefix(n,prefix)){sink=n;break;}}
         }
         if(!sink)return fail("The selected audio profile did not expose a playback device"),false;
         g_free(selected);selected=g_strdup(sink);
@@ -126,28 +132,33 @@ J *audio_action(const char *action,J *data){
     if(o){g_autoptr(J) c=config_read();ADD(o,"selected",STR(str(c,"audio")));J *a=outputs();ADD(o,"outputs",a?a:ARR());}
     g_mutex_unlock(&audio_lock);return o;
 }
-void audio_restore_route(void){g_mutex_lock(&audio_lock);if(!configure(NULL))g_warning("Audio routing: %s",last_error());g_mutex_unlock(&audio_lock);}
-void audio_startup(void){
-    g_mutex_lock(&audio_lock);bool ok=configure(NULL);g_autoptr(J) c=config_read();
+void audio_restore_route(void){g_mutex_lock(&audio_lock);record_error(&restore_error,"Audio routing",configure(NULL));g_mutex_unlock(&audio_lock);}
+static void startup_locked(void){bool ok=configure(NULL);g_autoptr(J) c=config_read();
     if(ok&&c&&get(c,"volume")&&!boolean(c,"fixed")){
         g_autofree char *s=g_strdup_printf("%d%%",(int)CLAMP(integer(c,"volume"),0,100));
         ok=CMD(8,"pactl","set-sink-volume","@DEFAULT_SINK@",s)&&CMD(8,"pactl","set-sink-mute","@DEFAULT_SINK@",boolean(c,"muted")?"1":"0");
     }
-    startup_pending=!ok;if(!ok)g_warning("Audio startup failed; keeping launcher running");
-    g_mutex_unlock(&audio_lock);
+    startup_pending=!ok;record_error(&startup_error,"Audio startup",ok);
 }
+void audio_startup(void){g_mutex_lock(&audio_lock);startup_locked();g_mutex_unlock(&audio_lock);}
 void audio_poll(void){
-    if(startup_pending)audio_startup();
-    g_mutex_lock(&audio_lock);g_autoptr(J) s=pulse_list("sinks");
-    if(s){
-        g_autoptr(J) current=ARR();const char *new_headset=NULL;
-        EACH(s,i){const char *name=str(AT(s,i),"name");if(is_headset(name)){APP(current,STR(name));if(!contains(last_headsets,name))new_headset=name;}}
-        if(new_headset||!last_headsets||!json_object_equal(current,last_headsets)){
-            if(configure(new_headset)){g_clear_pointer(&last_headsets,json_object_put);last_headsets=g_steal_pointer(&current);}
-            else g_warning("Bluetooth audio routing failed; keeping launcher running");
+    g_mutex_lock(&audio_lock);
+    if(startup_pending)startup_locked();
+    if(!startup_pending){
+        g_autoptr(J) s=pulse_list("sinks");
+        bool ok=s!=NULL;
+        if(s){
+            if(!last_headsets)last_headsets=ARR();
+            g_autoptr(J) current=ARR();const char *new_headset=NULL;
+            EACH(s,i){const char *name=str(AT(s,i),"name");if(is_headset(name)){APP(current,STR(name));if(!contains(last_headsets,name))new_headset=name;}}
+            if(new_headset||!json_object_equal(current,last_headsets)){
+                ok=configure(new_headset);
+                if(ok){g_clear_pointer(&last_headsets,json_object_put);last_headsets=g_steal_pointer(&current);}
+            }
         }
+        record_error(&route_error,"Bluetooth audio routing",ok);
     }
     g_autoptr(J) v=mixer(NULL);g_mutex_unlock(&audio_lock);
 }
-void audio_shutdown(void){g_mutex_lock(&audio_lock);g_clear_pointer(&last_headsets,json_object_put);g_mutex_unlock(&audio_lock);}
+void audio_shutdown(void){g_mutex_lock(&audio_lock);g_clear_pointer(&last_headsets,json_object_put);g_clear_pointer(&startup_error,g_free);g_clear_pointer(&route_error,g_free);g_clear_pointer(&restore_error,g_free);g_mutex_unlock(&audio_lock);}
 void audio_volume_key(const char *action){g_mutex_lock(&audio_lock);g_autoptr(J) v=mixer(action);g_mutex_unlock(&audio_lock);}

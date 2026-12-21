@@ -26,24 +26,30 @@ function render(c,d){
         row(details,'Refresh audio settings','','↻',()=>load('audio',true),'audio-refresh');
     }
 }
-// Poll only while viewing Bluetooth (or while an operation is pending).
-let bluetoothPolling=false, bluetoothActive=false, bluetoothSnapshot='', lastPairPrompt=null;
-async function watchBluetooth(){
-    if(bluetoothPolling||busy)return;
-    const visible=category==='bluetooth'&&!$('#settings').hidden;
-    if(!visible&&!bluetoothActive)return;
-    const g=generation;
-    bluetoothPolling=true;
-    try{
-        const state=await api('/api/settings/pairing');
-        bluetoothActive=state.busy;
-        if(g!==generation||busy)return;
-        if(!visible)return;
-        const p=state.prompt;
-        if(!p){
-            if(promptKind.startsWith('pair'))closePrompt();
-            lastPairPrompt=null;
-        }else if(p.id!==lastPairPrompt&&(prompt.hidden||promptKind.startsWith('pair'))){
+// As on main, only poll the pairing transaction; don't replace the
+// discovery results underneath the user or keep restarting discovery.
+let pairingTimer=null, pairingPolling=false, lastPairPrompt=null;
+function watchPairing(){
+    if(pairingTimer!==null)return;
+    pairingTimer=setInterval(async()=>{
+        if(pairingPolling||busy)return;
+        pairingPolling=true;
+        try{
+            const state=await api('/api/settings/pairing');
+            const visible=category==='bluetooth'&&!$('#settings').hidden;
+            if(!state.busy){
+                clearInterval(pairingTimer);pairingTimer=null;lastPairPrompt=null;
+                if(promptKind.startsWith('pair'))closePrompt();
+                if(visible){await load('bluetooth');message(state.error||'Pairing finished');}
+                indicators();return;
+            }
+            if(!visible)return;
+            const p=state.prompt;
+            if(!p){
+                if(promptKind.startsWith('pair'))closePrompt();
+                lastPairPrompt=null;return;
+            }
+            if(p.id===lastPairPrompt||(!prompt.hidden&&!promptKind.startsWith('pair')))return;
             lastPairPrompt=p.id;
             const reply=(accept,value='')=>api(endpoint('bluetooth','reply'),{id:p.id,accept,value}).catch(e=>message(e.message));
             const cancel=()=>api(endpoint('bluetooth','cancel'),{}).catch(e=>message(e.message));
@@ -58,24 +64,7 @@ async function watchBluetooth(){
                     button(a,'Confirm',()=>{closePrompt();reply(true)});
                 }else focus(button(prompt,'Cancel pairing',()=>{closePrompt();cancel()}));
             }
-        }
-        // Do not destroy an open dialog's return focus. Results become
-        // visible immediately after the user closes it.
-        if(!prompt.hidden)return;
-        const data=await api(endpoint('bluetooth'));
-        if(g!==generation||busy||!prompt.hidden)return;
-        if(data.error){message(data.error);return;}
-        const signature=JSON.stringify(data);
-        if(signature===bluetoothSnapshot)return;
-        bluetoothSnapshot=signature;
-        const active=document.activeElement, key=active.dataset.focus;
-        const index=controls(details).indexOf(active), scroll=details.scrollTop;
-        render('bluetooth',data);details.scrollTop=scroll;
-        if(index>=0){
-            const all=controls(details);
-            focus(all.find(b=>key&&b.dataset.focus===key)||all[Math.min(index,all.length-1)]||$('[data-category="bluetooth"]'));
-        }
-    }catch(e){if(visible)message(e.message)}
-    finally{bluetoothPolling=false}
+        }catch(e){if(category==='bluetooth')message(e.message)}
+        finally{pairingPolling=false}
+    },700);
 }
-setInterval(watchBluetooth,1000);
