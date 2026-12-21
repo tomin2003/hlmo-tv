@@ -2,6 +2,14 @@
 
 HLMO TV (Home Linux Media OS) is a Linux-based alternative to Android TV on x86-64 PCs. It is built on Debian 13 (Trixie) and provides a remote-controlled television interface for Jellyfin and YouTube TV, without an Android runtime, bundled heavyweight apps or HLMO TV telemetry. The web services themselves retain their own privacy policies.
 
+## Have a feel for yourself
+
+Seven themes, seven distinct sound identities. Explore the look, feel and sound of HLMO TV in your browser without downloading an ISO.
+
+**[Launch HLMO TV Theme Studio](https://tomin2003.github.io/hlmo-tv/theme-studio/)**
+
+Use your arrow keys, Enter and Escape, or click the controls to preview themes, settings and menu sounds. [Download the standalone HTML](docs/theme-studio/index.html) (use GitHub’s download button) to try it offline, or see [Theme Studio documentation](docs/theme-studio/README.md).
+
 ## Features
 
 - D-pad navigation with USB and Bluetooth remote mapping.
