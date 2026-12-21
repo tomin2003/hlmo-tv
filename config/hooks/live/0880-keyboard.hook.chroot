@@ -9,4 +9,4 @@ cc -O2 -g -fstack-protector-strong -D_FORTIFY_SOURCE=2 -Wl,-z,relro,-z,now,-z,no
 { echo '(()=>{'; native/build/css-literal static/keyboard.css; cat static/keyboard-layout.js static/external-keyboard.js; echo '})();'; } > extensions/keyboard.bundle
 { echo '(()=>{'; cat static/volume-feedback.js static/clock-osd.js; echo '})();'; } > extensions/volume.bundle
 cog --cookie-jar=help | grep -Fx sqlite
-/usr/bin/python3 /opt/hlmo-tv/api_smoke.py
+/bin/sh /opt/hlmo-tv/manager/api-smoke.sh /opt/hlmo-tv/native/build/hlmo-tv /opt/hlmo-tv

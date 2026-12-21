@@ -34,11 +34,6 @@ network-manager
 openssh-server
 plymouth
 plymouth-themes
-python3-dbus
-python3-evdev
-python3-flask
-python3-gi
-python3-werkzeug
 rfkill
 sudo
 systemd-timesyncd
@@ -54,3 +49,7 @@ pulseaudio-module-bluetooth
 gstreamer1.0-pulseaudio
 libasound2-plugins
 make
+curl
+libjson-c5
+libevdev2
+libglib2.0-0t64

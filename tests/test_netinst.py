@@ -46,12 +46,12 @@ class Netinstall(unittest.TestCase):
 
     def test_payload_preflight_rejects_missing_required_hook(self):
         required = ('common-packages', 'nvidia-packages', 'detect-hardware.c',
-                    'root/usr/share/hlmo-tv/debian.sources', 'root/opt/hlmo-tv/app.py',
+                    'root/usr/share/hlmo-tv/debian.sources', 'root/opt/hlmo-tv/manager/main.c',
                     'root/opt/hlmo-tv/native/Makefile', 'root/opt/hlmo-tv/native/hlmo.h',
                     'root/opt/hlmo-tv/native/core.c', 'root/opt/hlmo-tv/native/keys.c',
                     'root/opt/hlmo-tv/native/files.c', 'root/opt/hlmo-tv/native/media.c',
                     'root/opt/hlmo-tv/native/transitions.c', 'root/opt/hlmo-tv/native/css_literal.c',
-                    'root/opt/hlmo-tv/native_core.py',
+                    'root/opt/hlmo-tv/manager/manager.h',
                     'hooks/0880-keyboard.hook.chroot', 'hooks/0900-hlmo-tv.hook.chroot')
         installer = ROOT/'config/netinst/install-target'
         with tempfile.TemporaryDirectory() as tmp:

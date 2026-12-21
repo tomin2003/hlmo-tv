@@ -8,12 +8,12 @@ umask 022
 # required to compile the web extension and enable the appliance services.
 validate_payload() {
     for file in common-packages nvidia-packages detect-hardware.c \
-        root/usr/share/hlmo-tv/debian.sources root/opt/hlmo-tv/app.py \
+        root/usr/share/hlmo-tv/debian.sources root/opt/hlmo-tv/manager/main.c \
         root/opt/hlmo-tv/native/Makefile root/opt/hlmo-tv/native/hlmo.h \
         root/opt/hlmo-tv/native/core.c root/opt/hlmo-tv/native/keys.c \
         root/opt/hlmo-tv/native/files.c root/opt/hlmo-tv/native/media.c \
         root/opt/hlmo-tv/native/transitions.c root/opt/hlmo-tv/native/css_literal.c \
-        root/opt/hlmo-tv/native_core.py \
+        root/opt/hlmo-tv/manager/manager.h \
         hooks/0880-keyboard.hook.chroot hooks/0900-hlmo-tv.hook.chroot; do
         if [ ! -f "$1/$file" ] || [ ! -s "$1/$file" ]; then
             echo "HLMO TV: missing or empty payload file: $file" >&2

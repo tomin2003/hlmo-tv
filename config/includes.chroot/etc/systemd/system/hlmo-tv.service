@@ -12,7 +12,7 @@ Type=simple
 TemporaryFileSystem=/opt/hlmo-tv/extensions/feedback:rw,mode=0755
 WorkingDirectory=/opt/hlmo-tv
 ExecStartPre=/usr/bin/chvt 1
-ExecStart=/usr/bin/python3 /opt/hlmo-tv/app.py
+ExecStart=/opt/hlmo-tv/native/build/hlmo-tv
 StandardInput=tty
 TTYPath=/dev/tty1
 StandardOutput=journal

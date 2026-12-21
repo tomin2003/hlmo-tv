@@ -10,6 +10,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Install native test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libglib2.0-dev libjson-c-dev libmicrohttpd-dev libevdev-dev libgstreamer1.0-dev dbus-daemon curl
       - name: Run regression and syntax checks
         run: ./tools/test
 
@@ -20,14 +24,13 @@ jobs:
       - name: Install target development dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends git ca-certificates gcc libc6-dev make pkgconf libwpewebkit-2.0-dev python3-flask python3-dbus python3-gi dbus-daemon
+          apt-get install -y --no-install-recommends git ca-certificates gcc libc6-dev make pkgconf libwpewebkit-2.0-dev libglib2.0-dev libjson-c-dev libmicrohttpd-dev libevdev-dev libgstreamer1.0-dev curl dbus-daemon
       - uses: actions/checkout@v4
-      - name: Compile WPE extension and test API boundary
+      - name: Compile native manager and WPE extension, test API boundary
         shell: bash
         run: |
           cd config/includes.chroot/opt/hlmo-tv
           make -C native runtime
           mkdir -p extensions/feedback
           cc -O2 -g -fstack-protector-strong -D_FORTIFY_SOURCE=2 -Wl,-z,relro,-z,now,-z,noexecstack -fPIC -shared -o extensions/keyboard.so extension.c volume_bridge.c native/media.c $(pkg-config --cflags --libs wpe-web-process-extension-2.0)
-          python3 api_smoke.py
-          timeout 45s dbus-run-session -- python3 ../../../../tests/bluez_bus.py
+          sh manager/api-smoke.sh native/build/hlmo-tv "$PWD"

@@ -1,0 +1,28 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+cd "$(dirname "$0")/.."
+base="$PWD/config/includes.chroot/opt/hlmo-tv"
+native="$base/native"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+pkg-config --exists gio-2.0 json-c libmicrohttpd libevdev gstreamer-1.0 || { echo 'Missing native manager development libraries (GLib/GIO, json-c, microhttpd, libevdev, GStreamer)'; exit 1; }
+case "${1:-}" in
+    '') export ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 ;;
+    --no-lsan) export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 ;;
+    *) exit 2 ;;
+esac
+export LSAN_OPTIONS=exitcode=23 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+# shellcheck disable=SC2207
+cflags=($(pkg-config --cflags gio-2.0 json-c libmicrohttpd libevdev gstreamer-1.0))
+# shellcheck disable=SC2207
+libs=($(pkg-config --libs gio-2.0 json-c libmicrohttpd libevdev gstreamer-1.0))
+flags=(-std=c17 -O1 -g -Wall -Wextra -Wpedantic -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -fno-omit-frame-pointer -fno-sanitize-recover=all -fno-pie -no-pie -fsanitize=address,undefined,leak)
+manager=()
+for f in "$base"/manager/*.c; do [[ "$f" == */main.c ]] || manager+=("$f"); done
+common=("$native"/{core,keys,files,media,transitions}.c)
+"${CC:-cc}" "${flags[@]}" -I"$native" -I"$base/manager" "${cflags[@]}" "${common[@]}" "${manager[@]}" tests/native/test_manager.c "${libs[@]}" -pthread -o "$work/test-manager"
+"${CC:-cc}" "${flags[@]}" -I"$native" -I"$base/manager" "${cflags[@]}" "${common[@]}" "${manager[@]}" "$base/manager/main.c" "${libs[@]}" -pthread -o "$work/hlmo-tv"
+timeout 70s dbus-run-session -- "$work/test-manager" "$work/test-manager"
+sh "$base/manager/api-smoke.sh" "$work/hlmo-tv" "$base"
+echo 'PASS sanitized native appliance manager'

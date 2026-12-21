@@ -7,7 +7,7 @@ Type=oneshot
 UMask=0077
 ExecStartPre=/usr/lib/hlmo-tv/ensure-live-account
 ExecStartPre=/usr/lib/hlmo-tv/graphics-access
-ExecStart=/usr/bin/python3 /opt/hlmo-tv/storage.py
+ExecStart=/opt/hlmo-tv/native/build/hlmo-tv --storage-prepare
 RemainAfterExit=yes
 [Install]
 WantedBy=multi-user.target

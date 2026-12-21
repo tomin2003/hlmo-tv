@@ -6,7 +6,10 @@ libwpewebkit-2.0-dev
 gcc
 pkgconf
 libc6-dev
-python3-apt
-gir1.2-gstreamer-1.0
 gstreamer1.0-vaapi
 vainfo
+libglib2.0-dev
+libjson-c-dev
+libmicrohttpd-dev
+libevdev-dev
+libgstreamer1.0-dev

@@ -9,6 +9,7 @@ make -C "$native" all
 cc -std=c17 -O2 -Wall -Wextra -Wpedantic -Werror config/netinst/detect-hardware.c -o "$native/build/detect-hardware"
 
 python3 -m unittest discover -s tests -v
+./tools/test-manager "$@"
 node tests/keyboard.cjs
 node tests/volume.cjs
 node tests/clock.cjs

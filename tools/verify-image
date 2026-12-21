@@ -26,7 +26,7 @@ grep -E '/nouveau\.ko(\.|$)' "$work/initrd-files" >/dev/null
 grep -E '/nvidia/ad102/gsp/gsp-.+\.bin' "$work/initrd-files" >/dev/null
 grep -Fx "squashfs-root/opt/hlmo-tv/extensions/keyboard.so" "$work/squash-files" >/dev/null
 grep -Fx "squashfs-root/opt/hlmo-tv/extensions/volume.bundle" "$work/squash-files" >/dev/null
-for entry in opt/hlmo-tv/native/build/libhlmo.so opt/hlmo-tv/extensions/media-policy.js usr/lib/hlmo-tv/graphics-access etc/initramfs-tools/scripts/init-premount/hlmo-nvidia; do
+for entry in opt/hlmo-tv/native/build/hlmo-tv opt/hlmo-tv/extensions/media-policy.js usr/lib/hlmo-tv/graphics-access etc/initramfs-tools/scripts/init-premount/hlmo-nvidia; do
   grep -Fx "squashfs-root/$entry" "$work/squash-files" >/dev/null
 done
 unsquashfs -cat "$image" etc/apt/sources.list.d/debian.sources > "$work/debian.sources"

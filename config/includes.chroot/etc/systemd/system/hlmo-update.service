@@ -7,7 +7,7 @@ Wants=network-online.target
 [Service]
 Type=oneshot
 UMask=0077
-ExecStart=/usr/bin/python3 /opt/hlmo-tv/update_runner.py automatic
+ExecStart=/opt/hlmo-tv/native/build/hlmo-tv --update automatic
 TimeoutStartSec=2h
 Nice=10
 IOSchedulingClass=idle
