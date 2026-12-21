@@ -55,8 +55,12 @@ static void fake_method(GDBusConnection *bus,const char *sender,const char *path
             g_dbus_connection_call(bus,agent_owner,agent_path,AG,"Cancel",NULL,NULL,G_DBUS_CALL_FLAGS_NONE,3000,NULL,NULL,NULL);
             return;
         }
-        g_dbus_connection_call(bus,agent_owner,agent_path,AG,"RequestConfirmation",g_variant_new("(ou)",DP,123456u),NULL,G_DBUS_CALL_FLAGS_NONE,10000,NULL,pair_reply,g_object_ref(inv));return;
+        g_dbus_connection_call(bus,agent_owner,agent_path,AG,pairs==1?"RequestConfirmation":"RequestPinCode",pairs==1?g_variant_new("(ou)",DP,123456u):g_variant_new("(o)",DP),NULL,G_DBUS_CALL_FLAGS_NONE,10000,NULL,pair_reply,g_object_ref(inv));return;
     }else if(EQ(method,"CancelPairing")){
+        if(pairs==2){
+            /* Simulate a controller/daemon that ignores both outstanding calls. */
+            g_clear_object(&pair_inv);g_object_unref(inv);return;
+        }
         if(pair_inv){g_dbus_method_invocation_return_dbus_error(pair_inv,BZ ".Error.AuthenticationCanceled","Cancelled");pair_inv=NULL;}
     }else if(EQ(method,"Connect")){assert(paired&&trusted);connected=true;}
     else if(EQ(method,"Disconnect"))connected=false;
@@ -121,10 +125,10 @@ static void test_bluetooth(const char *exe){
     assert(wait_state("busy",false,true)&&wait_state("discovering",false,false));
     g_autoptr(J) failed=pairing_status();assert(*str(failed,"error"));
     r=bluetooth_action("pair",d);assert(r);g_clear_pointer(&r,json_object_put);
-    g_autoptr(J) second=wait_prompt();assert(second&&integer(first,"id")!=integer(second,"id"));
+    g_autoptr(J) second=wait_prompt();assert(second&&EQ(str(second,"kind"),"pin")&&integer(first,"id")!=integer(second,"id"));
     ADD(d,"id",copy(get(first,"id")));ADD(d,"accept",BOOL(true));r=bluetooth_action("reply",d);assert(r);g_clear_pointer(&r,json_object_put);
     g_usleep(200000);g_autoptr(J) still=pairing_status();assert(get(still,"prompt")!=NULL);
-    ADD(d,"id",copy(get(second,"id")));r=bluetooth_action("reply",d);assert(r);g_clear_pointer(&r,json_object_put);
+    ADD(d,"id",copy(get(second,"id")));ADD(d,"value",STR("1234"));r=bluetooth_action("reply",d);assert(r);g_clear_pointer(&r,json_object_put);
     assert(wait_state("busy",false,true)&&wait_state("connected",true,false));
     r=bluetooth_action("disconnect",d);assert(r);g_clear_pointer(&r,json_object_put);
     assert(wait_state("busy",false,true)&&wait_state("connected",false,false));

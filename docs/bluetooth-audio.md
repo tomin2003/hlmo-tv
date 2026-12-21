@@ -20,7 +20,9 @@
   explicitly notes that disabling module loading breaks Bluetooth hotplug.
   A dedicated non-root daemon runs as pulse, retaining hotplug; local clients
   authenticate through UNIX peer credentials and pulse-access group membership,
-  not a missing cookie. No anonymous or network access is enabled. The packaged
+  not a missing cookie. The private daemon runtime directory is separate from
+  the group-authenticated socket, since PulseAudio sets the runtime path to mode
+  0700 outside system mode. No anonymous or network access is enabled. The packaged
   UPower service supplies the omitted D-Bus interface. Exactly one Bluetooth
   discovery module registers the native headset backend.
 * BlueZ's [advertisement monitor implementation](https://github.com/bluez/bluez/blob/master/src/adv_monitor.c)
