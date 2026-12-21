@@ -1,0 +1,53 @@
+name: Theme Studio
+
+on:
+  pull_request:
+    paths:
+      - 'docs/theme-studio/**'
+      - 'config/includes.chroot/opt/hlmo-tv/static/**'
+      - '.github/workflows/theme-studio.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'docs/theme-studio/**'
+      - 'config/includes.chroot/opt/hlmo-tv/static/**'
+      - '.github/workflows/theme-studio.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: theme-studio-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and check the standalone HTML
+        run: python3 docs/theme-studio/build.py _site/theme-studio/index.html --check
+      - name: Prepare Pages artifact
+        if: github.ref == 'refs/heads/main'
+        run: |
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=theme-studio/"><title>HLMO TV Theme Studio</title><a href="theme-studio/">Open Theme Studio</a>' > _site/index.html
+      - uses: actions/upload-pages-artifact@v3
+        if: github.ref == 'refs/heads/main'
+        with:
+          path: _site
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy Theme Studio
+        id: deployment
+        uses: actions/deploy-pages@v4
