@@ -1,15 +1,80 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
-cd "$(dirname "$0")/.."
-{
-    lb config
-    lb bootstrap
-    lb chroot
-    lb installer
-    # live-build generates package sources during its own setup.
-    chroot chroot /usr/lib/hlmo-tv/image-sources
-    lb binary
-    lb source
-} 2>&1 | tee build.log
-tools/verify-image live-image-amd64.hybrid.iso
+repo=$(cd "$(dirname "$0")/.." && pwd -P)
+cd "$repo"
+source tools/build-common
+
+usage() {
+    cat <<'HELP'
+Usage: sudo ./tools/build [--clean | --purge] [--apt-proxy http://HOST:PORT]
+Every run rebuilds from fresh stages in .hlmo-build/live, retaining compatible
+download and bootstrap caches. --clean is the default; --purge drops caches too.
+An existing verified ISO is replaced only after the new image passes verification.
+HELP
+}
+purge=false
+proxy=''
+while (($#)); do
+    case "$1" in
+        --help|-h) usage; exit 0 ;;
+        --clean) shift ;;
+        --purge) purge=true; shift ;;
+        --apt-proxy)
+            if (($# < 2)) || [[ ! "$2" =~ ^http://([[:alnum:].-]+|\[[0-9a-fA-F:]+\])(:[0-9]{1,5})?/?$ ]]; then
+                echo 'Expected a trusted HTTP proxy URL without credentials.' >&2; exit 2
+            fi
+            proxy=$2; shift 2 ;;
+        *) usage >&2; exit 2 ;;
+    esac
+done
+require_commands lb debootstrap chroot xorriso unsquashfs file lsinitramfs gzip cpio git tar flock sha256sum tee dpkg-query
+[[ -z "$proxy" ]] || export http_proxy="$proxy"
+state="$repo/.hlmo-build"
+work="$state/live"
+# Refuse symlinked state directories rather than cleaning an unrelated tree.
+[[ ! -L "$state" && ! -L "$work" ]]
+mkdir -p "$work"
+exec 9>"$work/build.lock"
+flock -n 9 || { echo 'A live build is already running.' >&2; exit 1; }
+
+revision=$(git rev-parse HEAD)
+snapshot "$work/inputs.tar"
+input_sha=$(digest "$work/inputs.tar")
+# The child shell runs with errexit even though its output is piped to tee.
+# Explicitly propagate the status of every stage.
+(
+    cd "$work"
+    if [[ -d config ]]; then
+        stage 'Clean previous build stages (keep cache)' lb clean --all
+    fi
+    rm -rf -- config auto tools
+    tar -xf inputs.tar
+    # Invalidate bootstrap cache when its configuration or host tools change.
+    # App-only commits do not invalidate Debian download caches.
+    cache_key=$({ sha256sum config/{bootstrap,common,chroot,binary,source} &&
+        dpkg-query -W live-build debootstrap
+    } | sha256sum | cut -d ' ' -f1)
+    if $purge || [[ "$(cat cache-key 2>/dev/null || true)" != "$cache_key" ]]; then
+        stage 'Reset incompatible or explicitly purged caches' lb clean --purge
+    fi
+    rm -f -- cache-key live-image-amd64.hybrid.iso
+    stage 'Configure build' lb config
+    stage 'Bootstrap' lb bootstrap
+    printf '%s\n' "$cache_key" > cache-key
+
+    # Some debootstrap/live-build versions leave both archive formats active.
+    # Let live-build own sources during package installation; the appliance's
+    # canonical deb822 configuration is restored before producing the ISO.
+    if [[ -f chroot/etc/apt/sources.list ]] && grep -Eq '^deb[[:space:]]' chroot/etc/apt/sources.list; then
+        rm -f chroot/etc/apt/sources.list.d/debian.sources
+    fi
+    stage 'Install packages and provision chroot' lb chroot
+    stage 'Prepare installer' lb installer
+    stage 'Restore factory APT sources' chroot chroot /usr/lib/hlmo-tv/image-sources
+    stage 'Create binary ISO' lb binary
+    stage 'Source image (if enabled)' lb source
+    test -s live-image-amd64.hybrid.iso
+    stage 'Verify ISO' tools/verify-image live-image-amd64.hybrid.iso
+    stage 'Publish ISO' publish_iso "$work/live-image-amd64.hybrid.iso" "$repo/live-image-amd64.hybrid.iso" live
+) 2>&1 | tee "$repo/build.log"

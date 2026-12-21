@@ -1,13 +1,34 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
-cd "$(dirname "$0")/.."
-base=$(realpath "${1:?pass a verified Debian 13 amd64 netinst ISO}")
+repo=$(cd "$(dirname "$0")/.." && pwd -P)
+cd "$repo"
+source tools/build-common
+if [[ "${1:-}" = --help || "${1:-}" = -h ]]; then
+    echo 'Usage: ./tools/build-netinst VERIFIED-DEBIAN-13-AMD64.iso [OUTPUT.iso]'
+    echo 'Rebuilds from the verified base; replaces an existing output only on success.'
+    exit 0
+fi
+[[ $# -ge 1 && $# -le 2 ]] || { echo 'Pass a verified Debian 13 amd64 netinst ISO and optional output.' >&2; exit 2; }
+require_commands xorriso gzip cpio git tar flock sha256sum
+base=$(realpath "${1}")
 output=$(realpath -m "${2:-hlmo-tv-netinst-amd64.iso}")
+test -f "$base"
 test "$base" != "$output"
-test ! -e "$output"
-work=$(mktemp -d)
+test ! "$base" -ef "$output"
+test -d "$(dirname "$output")"
+exec 9>"$output.build-lock"
+flock -n 9 || { echo 'A netinst build for this output is already running.' >&2; exit 1; }
+# Use the output filesystem, ensuring that publishing the ISO is an atomic rename.
+work=$(mktemp -d "$(dirname "$output")/.hlmo-netinst.XXXXXXXX")
 trap 'find "$work" -type d -exec chmod u+w {} +; rm -rf "$work"' EXIT
+revision=$(git rev-parse HEAD)
+snapshot "$work/inputs.tar"
+input_sha=$(digest "$work/inputs.tar")
+base_sha=$(digest "$base")
+mkdir "$work/inputs"
+tar -xf "$work/inputs.tar" -C "$work/inputs"
+cd "$work/inputs"
 
 # Preserve Debian's BIOS and EFI boot structures and its installer firmware.
 mkdir -p "$work/disc/.disk" "$work/disc/install.amd/gtk"
@@ -55,8 +76,16 @@ xorriso -indev "$base" -outdev "$work/netinst.iso" \
     -map "$work/disc/hlmo" /hlmo \
     -map "$work/disc/md5sum.txt" /md5sum.txt
 test "$(stat -c %s "$work/netinst.iso")" -lt 2000000000
-xorriso -osirrox on -indev "$work/netinst.iso" -extract /hlmo "$work/check" >/dev/null 2>&1
+# Extract all modified files in one pass, checking the actual remastered ISO.
+xorriso -osirrox on -indev "$work/netinst.iso" \
+    -extract /hlmo "$work/check" \
+    -extract /install.amd/initrd.gz "$work/check-text.gz" \
+    -extract /install.amd/gtk/initrd.gz "$work/check-gtk.gz" \
+    -extract /md5sum.txt "$work/check-md5sum.txt" >/dev/null 2>&1
 cmp "$work/check/payload.tar" "$work/disc/hlmo/payload.tar"
 cmp "$work/check/install-target" config/netinst/install-target
-mv "$work/netinst.iso" "$output"
-sha256sum "$output"
+cmp "$work/check-text.gz" "$work/disc/install.amd/initrd.gz"
+cmp "$work/check-gtk.gz" "$work/disc/install.amd/gtk/initrd.gz"
+cmp "$work/check-md5sum.txt" "$work/disc/md5sum.txt"
+test "$(digest "$base")" = "$base_sha"
+publish_iso "$work/netinst.iso" "$output" netinst "$base_sha"
