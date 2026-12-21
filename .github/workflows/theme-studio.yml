@@ -27,10 +27,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build and check the standalone HTML
-        run: python3 docs/theme-studio/build.py _site/theme-studio/index.html --check
+        run: python3 docs/theme-studio/build.py "$RUNNER_TEMP/hlmo-theme-studio.html" --check
       - name: Prepare Pages artifact
         if: github.ref == 'refs/heads/main'
         run: |
+          mkdir -p _site/theme-studio
+          cp docs/theme-studio/index.html _site/theme-studio/index.html
           printf '%s\n' '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=theme-studio/"><title>HLMO TV Theme Studio</title><a href="theme-studio/">Open Theme Studio</a>' > _site/index.html
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
