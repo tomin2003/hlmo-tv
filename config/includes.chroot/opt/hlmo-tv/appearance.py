@@ -2,6 +2,7 @@
 """Launcher preferences. Never expose device identities or arbitrary CSS paths."""
 THEMES = ('classic', 'aqua', 'cinema', 'sakura', 'midnight', 'mistral', 'aero')
 HINTS = ('auto', 'remote', 'keyboard', 'off')
+SOUNDS = ('normal', 'quiet', 'off')
 
 
 def preferences(config):
@@ -9,6 +10,7 @@ def preferences(config):
     if theme == "showa":  # Earlier preview builds
         theme = "mistral"
     hints = config.get('hints')
+    sounds = config.get('sounds')
     mapping = config.get('remote', {})
     keys = mapping.get('keys', {})
     mapped = {}
@@ -20,4 +22,5 @@ def preferences(config):
                 name = ecodes.KEY.get(int(raw))
                 mapped[action] = name if isinstance(name, str) else ''
     return dict(theme=theme if theme in THEMES else 'classic',
-                hints=hints if hints in HINTS else 'auto', mapped=mapped)
+                hints=hints if hints in HINTS else 'auto', mapped=mapped,
+                sounds=sounds if sounds in SOUNDS else 'normal')

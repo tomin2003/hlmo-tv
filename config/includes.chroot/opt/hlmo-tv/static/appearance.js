@@ -2,6 +2,7 @@
 const themes={classic:'HLMO Classic',aqua:'Aqua',cinema:'Cinema',sakura:'Sakura',
     midnight:'Midnight',mistral:'Mistral',aero:'Frutiger Aero'};
 const hintModes={auto:'Automatic',remote:'Remote',keyboard:'Keyboard',off:'Off'};
+const soundLevels={normal:'Normal',quiet:'Quiet',off:'Off'};
 const keyNames={UP:'↑',DOWN:'↓',LEFT:'←',RIGHT:'→',OK:'OK',ENTER:'Enter',SELECT:'Select',
     ESC:'Esc',BACK:'↩',HOME:'⌂',HOMEPAGE:'⌂',VOLUMEUP:'Vol +',VOLUMEDOWN:'Vol −',
     PLAYPAUSE:'▶Ⅱ',PREVIOUSSONG:'Prev',NEXTSONG:'Next',FASTFORWARD:'⏩',REWIND:'⏪'};
@@ -21,6 +22,7 @@ function hintGroups(mode,mapped={}){
 let appearanceRevision=0;
 function applyAppearance(d){
     appearanceRevision++;
+    document.documentElement.dataset.sounds=d.sounds||'normal';
     document.documentElement.dataset.theme=Object.hasOwn(themes,d.theme)?d.theme:'classic';
     const footer=$('#hints');
     footer.replaceChildren();
@@ -65,5 +67,9 @@ function appearanceMenu(d){
         choose('Control hints',Object.entries(hintModes).map(([id,label])=>({id,label})),
                d.hints,id=>action('appearance','hints',{value:id}));
     },'appearance-hints');
+    row(details,'Menu sounds','Move, select and back follow the theme',soundLevels[d.sounds||'normal'],()=>{
+        choose('Menu sounds',Object.entries(soundLevels).map(([id,label])=>({id,label})),
+               d.sounds||'normal',id=>action('appearance','sounds',{value:id}));
+    },'appearance-sounds');
 }
 refreshAppearance();

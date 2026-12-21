@@ -3,7 +3,7 @@ import subprocess, re, threading, time
 from pathlib import Path
 from flask import Blueprint, request, abort, current_app
 import device, storage, updates, volumes
-from appearance import preferences, THEMES, HINTS
+from appearance import preferences, THEMES, HINTS, SOUNDS
 settings = Blueprint('settings', __name__)
 lock = threading.Lock()
 
@@ -60,7 +60,7 @@ def change(category,action):
         if not isinstance(v,str) or not v or '\0' in v or len(v)>256: abort(400)
         return v
     if category=='appearance':
-        options = {'theme': THEMES, 'hints': HINTS}
+        options = {'theme': THEMES, 'hints': HINTS, 'sounds': SOUNDS}
         if action not in options or d.get('value') not in options[action]: abort(400)
         return preferences(device.save(**{action:d['value']}))
     if category=='storage':
