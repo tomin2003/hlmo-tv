@@ -8,6 +8,8 @@ Seven themes, seven distinct sound identities. Explore the look, feel and sound 
 
 **[Launch HLMO TV Theme Studio](https://tomin2003.github.io/hlmo-tv/theme-studio/)**
 
+![Theme Studio Preview](docs/theme-studio/theme-studio-prev.png)
+
 Use your arrow keys, Enter and Escape, or click the controls to preview themes, settings and menu sounds. [Download the standalone HTML](docs/theme-studio/index.html) (use GitHub’s download button) to try it offline, or see [Theme Studio documentation](docs/theme-studio/README.md).
 
 ## Features
