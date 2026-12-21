@@ -138,12 +138,30 @@ static void test_audio(const char *tmp){
     fixture(tmp,"pactl","#!/bin/sh\nexit 1\n");g_clear_pointer(&r,json_object_put);r=audio_action(NULL,NULL);assert(r&&!boolean(r,"available"));audio_shutdown();
     puts("PASS native mixer state, volume event publication and audio failure isolation");
 }
+/* No root or hardware is required for these failure paths. */
+static void test_guardrails(void){
+    g_autoptr(J) d=OBJ(),r=NULL;
+    ADD(d,"ms",INT(749));assert(!remote_action("hold",d));
+    ADD(d,"ms",INT(2200));r=remote_action("hold",d);assert(r&&integer(r,"hold")==2200);g_clear_pointer(&r,json_object_put);
+    assert(!remote_action("save",d));
+    ADD(d,"device",STR("missing"));ADD(d,"action",STR("invalid"));assert(!remote_action("learn",d));
+    r=remote_action("clear",d);assert(r);g_clear_pointer(&r,json_object_put);
+    ADD(d,"on",BOOL(true));ADD(d,"password",STR("too-short\n"));
+    assert(!ssh_action("password",d));assert(strstr(last_error(),"one line"));
+    g_autofree char *secret=command(3,(const char*const[]){"sh","-c","cat >&2; exit 1",NULL},"private-fixture");
+    assert(!secret&&!strstr(last_error(),"private-fixture"));
+    double before=now_sec();g_autofree char *timeout=RUN(1,"sleep","10");
+    assert(!timeout&&now_sec()-before<5&&strstr(last_error(),"timed out"));
+    media_publish("http://server:8096/web/index.html");g_autofree char *path=feedback_path("media.json");
+    r=load_json(path);assert(r&&EQ(str(r,"jellyfin"),"http://server:8096")&&LEN(get(r,"profiles"))==0);
+    puts("PASS native remote settings, rejected SSH input, secret redaction, bounded command waits and fail-closed media policy");
+}
 int main(int argc,char **argv){
     if(argc==2&&EQ(argv[1],"--fake-bluez"))return fake_server();
     assert(argc==2);
     g_autofree char *temp=g_dir_make_tmp("hlmo-manager-XXXXXX",NULL);assert(temp);
     g_autofree char *p=g_strdup_printf("%s:%s",temp,g_getenv("PATH"));g_setenv("PATH",p,TRUE);
-    test_config(temp);test_network(temp);test_audio(temp);test_bluetooth(argv[1]);
+    test_config(temp);test_network(temp);test_audio(temp);test_guardrails();test_bluetooth(argv[1]);
     /* Remove only the fixture directory created by this process. */
     assert(CMD(5,"rm","-rf","--",temp));clear_error();return 0;
 }

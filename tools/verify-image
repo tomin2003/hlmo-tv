@@ -11,6 +11,10 @@ ramdisks=("$work"/live/initrd*)
 test "${#kernels[@]}" = 1 && test "${#ramdisks[@]}" = 1 || { echo 'Expected exactly one live kernel and initramfs'; exit 1; }
 image="$work/live/filesystem.squashfs"
 unsquashfs -l "$image" > "$work/squash-files"
+if grep -E '^squashfs-root/opt/hlmo-tv/.*\.(py|pyc)$' "$work/squash-files"; then
+    echo 'Unexpected Python runtime file in appliance image' >&2
+    exit 1
+fi
 kernel=$(file -b "${kernels[0]}" | sed -n 's/.* version \([^ ]*\) .*/\1/p')
 test -n "$kernel"
 grep -Fx "squashfs-root/usr/lib/modules/$kernel/modules.dep" "$work/squash-files" >/dev/null

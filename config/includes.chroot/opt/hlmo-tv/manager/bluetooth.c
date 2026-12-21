@@ -33,21 +33,24 @@ static GDBusConnection *private_bus(void){
     g_autoptr(GError) e=NULL;g_autofree char *address=g_dbus_address_get_for_bus_sync(G_BUS_TYPE_SYSTEM,NULL,&e);
     if(!address)return fail("Bluetooth system bus unavailable"),NULL;
     GDBusConnection *b=g_dbus_connection_new_for_address_sync(address,G_DBUS_CONNECTION_FLAGS_AUTHENTICATION_CLIENT|G_DBUS_CONNECTION_FLAGS_MESSAGE_BUS_CONNECTION,NULL,NULL,&e);
-    if(!b)fail("Bluetooth system bus unavailable");return b;
+    if(!b)fail("Bluetooth system bus unavailable");
+    return b;
 }
 static GVariant *objects(GDBusConnection *bus){
     g_autoptr(GVariant) r=bus_call(bus,BLUEZ,"/",OM,"GetManagedObjects",NULL,G_VARIANT_TYPE("(a{oa{sa{sv}}})"),4000,NULL);
     return r?g_variant_get_child_value(r,0):NULL;
 }
 static char *controller(GVariant *data){
-    if(!data)return NULL;GVariantIter it;const char *path;GVariant *interfaces;char *best=NULL;g_variant_iter_init(&it,data);
+    if(!data)return NULL;
+    GVariantIter it;const char *path;GVariant *interfaces;char *best=NULL;g_variant_iter_init(&it,data);
     while(g_variant_iter_next(&it,"{&o@a{sa{sv}}}",&path,&interfaces)){
         g_autoptr(GVariant) owner=interfaces,adapter=g_variant_lookup_value(interfaces,ADAPTER,G_VARIANT_TYPE_VARDICT);
         if(adapter&&(!best||strcmp(path,best)<0)){g_free(best);best=g_strdup(path);}
     }return best;
 }
 static GVariant *at_interface(GVariant *data,const char *path,const char *iface){
-    if(!data||!path)return NULL;g_autoptr(GVariant) interfaces=g_variant_lookup_value(data,path,G_VARIANT_TYPE("a{sa{sv}}"));return interfaces?g_variant_lookup_value(interfaces,iface,G_VARIANT_TYPE_VARDICT):NULL;
+    if(!data||!path)return NULL;
+    g_autoptr(GVariant) interfaces=g_variant_lookup_value(data,path,G_VARIANT_TYPE("a{sa{sv}}"));return interfaces?g_variant_lookup_value(interfaces,iface,G_VARIANT_TYPE_VARDICT):NULL;
 }
 static char *device_path(GVariant *data,const char *adapter,const char *mac){
     GVariantIter it;const char *path;GVariant *interfaces;g_variant_iter_init(&it,data);
@@ -130,7 +133,8 @@ static void cancel_done(GObject *source,GAsyncResult *r,gpointer ptr){
     p->cancel_pending=false;g_cancellable_cancel(p->io);finish(p,"Bluetooth operation cancelled or timed out");
 }
 static void cancel_pair(Pair *p){
-    if(p->cancelled_at)return;p->cancelled_at=now_sec();reject(p,"Pairing cancelled");
+    if(p->cancelled_at)return;
+    p->cancelled_at=now_sec();reject(p,"Pairing cancelled");
     p->cancel_pending=true;g_dbus_connection_call(p->bus,BLUEZ,p->path,DEVICE,p->connecting?"Disconnect":"CancelPairing",NULL,NULL,G_DBUS_CALL_FLAGS_NONE,4000,NULL,cancel_done,p);
 }
 static void pair_done(GObject *source,GAsyncResult *r,gpointer ptr){
@@ -141,11 +145,11 @@ static void pair_done(GObject *source,GAsyncResult *r,gpointer ptr){
     if(p->connecting){finish(p,NULL);return;}
     reject(p,"Pairing complete");
     g_autoptr(GVariant) paired=property(p->bus,BLUEZ,p->path,DEVICE,"Paired");
-    if(!paired||!g_variant_get_boolean(paired)){finish(p,"Pairing did not complete");return;}
+    if(!paired||!g_variant_is_of_type(paired,G_VARIANT_TYPE_BOOLEAN)||!g_variant_get_boolean(paired)){finish(p,"Pairing did not complete");return;}
     g_autoptr(GVariant) trust=bus_call(p->bus,BLUEZ,p->path,PROPS,"Set",g_variant_new("(ssv)",DEVICE,"Trusted",g_variant_new_boolean(TRUE)),NULL,4000,NULL);
     if(!trust){finish(p,last_error());return;}
     g_autoptr(GVariant) connected=property(p->bus,BLUEZ,p->path,DEVICE,"Connected");
-    if(connected&&g_variant_get_boolean(connected)){finish(p,NULL);return;}
+    if(connected&&g_variant_is_of_type(connected,G_VARIANT_TYPE_BOOLEAN)&&g_variant_get_boolean(connected)){finish(p,NULL);return;}
     p->connecting=true;p->deadline=now_sec()+25;p->reply_pending=true;
     g_dbus_connection_call(p->bus,BLUEZ,p->path,DEVICE,"Connect",NULL,NULL,G_DBUS_CALL_FLAGS_NONE,20000,p->io,pair_done,p);
 }
@@ -184,8 +188,9 @@ static bool pair_device(GDBusConnection *bus,const char *device,GMainContext *ct
         ok=!p.failure;
         if(p.failure){if(!p.connecting&&!p.cancelled_at){g_autoptr(GVariant) cancel=bus_call(bus,BLUEZ,device,DEVICE,"CancelPairing",NULL,NULL,3000,NULL);}fail("%s",p.failure);}
     }
+    g_autofree char *failure=ok?NULL:g_strdup(last_error());
     if(registered){g_autoptr(GVariant) unreg=bus_call(bus,BLUEZ,"/org/bluez",MANAGER,"UnregisterAgent",g_variant_new("(o)",AGENT_PATH),NULL,3000,NULL);}
-    g_dbus_connection_unregister_object(bus,reg);g_free(p.failure);g_free(p.kind);return ok;
+    g_dbus_connection_unregister_object(bus,reg);if(failure)fail("%s",failure);g_free(p.failure);g_free(p.kind);return ok;
 }
 static bool perform(Task t){
     g_autoptr(GMainContext) ctx=g_main_context_new();g_main_context_push_thread_default(ctx);
@@ -207,7 +212,8 @@ static bool perform(Task t){
         else if(t.kind==BT_PAIR)ok=pair_device(bus,device,ctx);
         else{g_autoptr(GVariant) r=bus_call(bus,BLUEZ,t.kind==BT_REMOVE?path:device,t.kind==BT_REMOVE?ADAPTER:DEVICE,t.kind==BT_REMOVE?"RemoveDevice":t.kind==BT_CONNECT?"Connect":"Disconnect",t.kind==BT_REMOVE?g_variant_new("(o)",device):NULL,NULL,t.kind==BT_CONNECT?20000:8000,NULL);ok=r!=NULL;}
     }
-    if(bus)g_dbus_connection_close_sync(bus,NULL,NULL);g_main_context_pop_thread_default(ctx);return ok;
+    if(bus)g_dbus_connection_close_sync(bus,NULL,NULL);
+    g_main_context_pop_thread_default(ctx);return ok;
 }
 static gpointer worker(gpointer unused){
     (void)unused;

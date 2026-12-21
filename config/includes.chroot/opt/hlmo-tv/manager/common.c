@@ -8,7 +8,7 @@ const char *hlmo_base="/opt/hlmo-tv";
 const char *hlmo_state="/var/lib/hlmo-tv";
 const char *user_agent="Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/3.0 Chrome/76.0.3809.146 TV Safari/537.36";
 hlmo_transitions *transitions;
-volatile sig_atomic_t stopping;
+_Atomic sig_atomic_t stopping;
 bool api_test_mode;
 static GPrivate errors=G_PRIVATE_INIT(g_free);
 static GMutex config_lock;
@@ -122,7 +122,9 @@ bool config_save(const char *key,J *value){g_autoptr(J) o=OBJ();ADD(o,key,value)
 GDBusConnection *system_bus(void){
     g_autoptr(GError) e=NULL;
     GDBusConnection *b=g_bus_get_sync(G_BUS_TYPE_SYSTEM,NULL,&e);
-    if(!b)fail("System bus unavailable");return b;
+    if(!b)fail("System bus unavailable");
+    else g_dbus_connection_set_exit_on_close(b,FALSE);
+    return b;
 }
 GVariant *bus_call(GDBusConnection *bus,const char *name,const char *path,const char *iface,const char *method,GVariant *args,const GVariantType *type,int ms,GCancellable *cancel){
     g_autoptr(GError) e=NULL;
@@ -132,7 +134,8 @@ GVariant *bus_call(GDBusConnection *bus,const char *name,const char *path,const 
 }
 GVariant *property(GDBusConnection *bus,const char *name,const char *path,const char *iface,const char *key){
     g_autoptr(GVariant) r=bus_call(bus,name,path,"org.freedesktop.DBus.Properties","Get",g_variant_new("(ss)",iface,key),G_VARIANT_TYPE("(v)"),4000,NULL);
-    if(!r)return NULL;GVariant *v=NULL;g_variant_get(r,"(v)",&v);return v;
+    if(!r)return NULL;
+    GVariant *v=NULL;g_variant_get(r,"(v)",&v);return v;
 }
 const char *vstr(GVariant *props,const char *key){const char *s=NULL;if(props&&!g_variant_lookup(props,key,"&s",&s))g_variant_lookup(props,key,"&o",&s);return s;}
 bool vbool(GVariant *props,const char *key){gboolean b=FALSE;if(props)g_variant_lookup(props,key,"b",&b);return b;}

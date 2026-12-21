@@ -52,7 +52,8 @@ static char *zone(void){
     g_autoptr(J) c=config_read();const char *z=str(c,"zone");
     if(z&&*z)return g_strdup(z);
     char *value=RUN(4,"timedatectl","show","-p","Timezone","--value");
-    if(value&&*value)return value;g_free(value);return g_strdup("Etc/UTC");
+    if(value&&*value)return value;
+    g_free(value);return g_strdup("Etc/UTC");
 }
 char *clock_text(void){
     g_autofree char *z=zone(),*fmt=clock_format();g_autoptr(GTimeZone) tz=g_time_zone_new_identifier(z);
@@ -71,7 +72,8 @@ static J *date_status(void){
     J *o=OBJ();ADD(o,"zone",STR(z));ADD(o,"format",STR(fmt));ADD(o,"osd_clock",BOOL(boolean(c,"osd_clock")));ADD(o,"ntp",BOOL(EQ(ntp,"yes")));ADD(o,"zones",lines(zones));return o;
 }
 J *time_action(const char *action,J *data){
-    if(!action)return date_status();bool ok=false;g_mutex_lock(&time_lock);
+    if(!action)return date_status();
+    bool ok=false;g_mutex_lock(&time_lock);
     if(EQ(action,"zone")){
         const char *z=required(data,"zone");g_autofree char *s=RUN(6,"timedatectl","list-timezones");
         bool valid=false;g_autoptr(J) a=lines(s);EACH(a,i)if(EQ(z,sval(AT(a,i))))valid=true;
@@ -91,7 +93,8 @@ J *time_action(const char *action,J *data){
         if(EQ(f,"12")||EQ(f,"24"))ok=write_data(path,f,0600,true);else fail("Invalid clock format");
     }else if(EQ(action,"osd")&&json_object_is_type(get(data,"on"),json_type_boolean))ok=config_save("osd_clock",BOOL(boolean(data,"on")));
     else fail("Invalid time operation");
-    if(ok)publish_clock();g_mutex_unlock(&time_lock);return ok?date_status():NULL;
+    if(ok)publish_clock();
+    g_mutex_unlock(&time_lock);return ok?date_status():NULL;
 }
 char *check_url(const char *url){
     if(!url||!g_str_has_prefix(url,"http"))return fail("Enter a valid server address"),NULL;

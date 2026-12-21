@@ -10,7 +10,7 @@
 #define VIRTUAL "HLMO TV Remote"
 #define PHYS "hlmo-tv/uinput"
 #define BITS ((HLMO_KEY_COUNT+7)/8)
-#define MAX_INPUT 64
+#define HLMO_MAX_INPUT 64
 
 typedef struct {
     int fd;char *path,*name,*id,*group;bool auto_remote,grabbed,dropped,dead;
@@ -83,7 +83,8 @@ J *remote_action(const char *action,J *data){
 }
 static bool held(Input *d,int *out,size_t *count){
     unsigned char bits[BITS]={0};if(ioctl(d->fd,EVIOCGKEY(sizeof bits),bits)<0)return false;*count=0;
-    for(int i=0;i<HLMO_KEY_COUNT;i++)if(bit(bits,i))out[(*count)++]=i;return true;
+    for(int i=0;i<HLMO_KEY_COUNT;i++)if(bit(bits,i))out[(*count)++]=i;
+    return true;
 }
 static bool any(const bool *b){for(int i=0;i<HLMO_KEY_COUNT;i++)if(b[i])return true;return false;}
 static void quarantine(Input *d){if(d->keys){int raw[HLMO_KEY_COUNT];size_t n=hlmo_keys_active(d->keys,raw,G_N_ELEMENTS(raw));for(size_t i=0;i<n;i++)d->blocked[raw[i]]=true;hlmo_keys_release(d->keys);}}
@@ -99,7 +100,8 @@ static bool capture(Input *d,struct input_event *e,J *mapping){
     }else if(pending&&matches(d,str(pending,"device"))){
         const char *r=str(pending,"raw");
         if(!boolean(pending,"ready")||(r&&!boolean(pending,"released"))){
-            if(e->value==1)d->consumed[raw]=true;ADD(pending,"quiet_until",json_object_new_double(now_sec()+.2));caught=true;
+            if(e->value==1)d->consumed[raw]=true;
+            ADD(pending,"quiet_until",json_object_new_double(now_sec()+.2));caught=true;
         }else if(!r&&e->value==1){
             char key[16];g_snprintf(key,sizeof key,"%d",raw);d->consumed[raw]=true;
             ADD(pending,"raw",STR(key));g_autofree char *label=key_name(raw);ADD(pending,"button",STR(label));ADD(pending,"until",json_object_new_double(now_sec()+30));ADD(pending,"quiet_until",json_object_new_double(now_sec()+.2));
@@ -114,11 +116,13 @@ static bool capture(Input *d,struct input_event *e,J *mapping){
 static bool make_virtual(void){
     if(uinput>=0)return true;
     int fd=open("/dev/uinput",O_WRONLY|O_NONBLOCK|O_CLOEXEC);
-    if(fd<0)fd=open("/dev/input/uinput",O_WRONLY|O_NONBLOCK|O_CLOEXEC);if(fd<0)return false;
+    if(fd<0)fd=open("/dev/input/uinput",O_WRONLY|O_NONBLOCK|O_CLOEXEC);
+    if(fd<0)return false;
     if(ioctl(fd,UI_SET_EVBIT,EV_KEY)<0||ioctl(fd,UI_SET_PHYS,PHYS)<0)goto bad;
     for(int i=1;i<443;i++)if((i<256||i>=352)&&ioctl(fd,UI_SET_KEYBIT,i)<0)goto bad;
     struct uinput_setup setup={.id={.bustype=BUS_VIRTUAL,.vendor=1,.product=1,.version=1}};g_strlcpy(setup.name,VIRTUAL,sizeof setup.name);
-    if(ioctl(fd,UI_DEV_SETUP,&setup)<0||ioctl(fd,UI_DEV_CREATE)<0)goto bad;uinput=fd;return true;
+    if(ioctl(fd,UI_DEV_SETUP,&setup)<0||ioctl(fd,UI_DEV_CREATE)<0)goto bad;
+    uinput=fd;return true;
 bad:close(fd);return false;
 }
 static void transition(const char *name){
@@ -158,7 +162,7 @@ static Input *open_input(const char *path){
 static void scan(GPtrArray *devs){
     for(guint i=0;i<devs->len;){Input *d=g_ptr_array_index(devs,i);if(d->dead||access(d->path,F_OK))g_ptr_array_remove_index(devs,i);else i++;}
     g_autoptr(GDir) dir=g_dir_open("/dev/input",0,NULL);const char *name;
-    while(dir&&(name=g_dir_read_name(dir))&&devs->len<MAX_INPUT)if(g_str_has_prefix(name,"event")){
+    while(dir&&(name=g_dir_read_name(dir))&&devs->len<HLMO_MAX_INPUT)if(g_str_has_prefix(name,"event")){
         g_autofree char *path=g_build_filename("/dev/input",name,NULL);bool found=false;for(guint i=0;i<devs->len;i++)if(EQ(((Input*)g_ptr_array_index(devs,i))->path,path))found=true;
         if(!found){Input *d=open_input(path);if(d)g_ptr_array_add(devs,d);}
     }
@@ -187,7 +191,7 @@ void *input_worker(void *unused){
         }
         if(now>=next_prune){g_hash_table_remove_all(pulses);next_prune=now+1;}
         J *mapping=get(config,"remote");
-        struct pollfd fds[MAX_INPUT];guint n=devs->len;
+        struct pollfd fds[HLMO_MAX_INPUT];guint n=devs->len;
         for(guint i=0;i<n;i++){
             Input *d=g_ptr_array_index(devs,i);fds[i]=(struct pollfd){.fd=d->fd,.events=POLLIN};
             bool auto_group=false;for(guint j=0;j<n;j++){Input *other=g_ptr_array_index(devs,j);if(other->auto_remote&&EQ(other->group,d->group))auto_group=true;}

@@ -13,7 +13,8 @@ static GMutex network_lock;
 
 static J *rows(const char *fields,const char *const *tail,const char *const *keys,size_t n){
     const char *args[16]={"nmcli","-t","-e","yes","-f",fields};size_t argc=6;
-    for(size_t i=0;tail[i]&&argc<15;i++)args[argc++]=tail[i];args[argc]=NULL;
+    for(size_t i=0;tail[i]&&argc<15;i++)args[argc++]=tail[i];
+    args[argc]=NULL;
     g_autofree char *data=command(8,args,NULL);if(!data)return NULL;
     J *a=ARR();g_auto(GStrv) ls=g_strsplit(data,"\n",-1);
     for(char **p=ls;*p;++p){if(!**p)continue;size_t len=hlmo_split_fields(*p);if(len!=n)continue;J *o=OBJ();char *s=*p;
@@ -37,7 +38,8 @@ static J *network_status(void){
     bool enabled=EQ(radio,"enabled"),have=false;EACH(ds,i)if(EQ(str(AT(ds,i),"type"),"wifi"))have=true;
     g_autoptr(J) raw=enabled&&have?aps():ARR();
     g_autoptr(J) all=rows("NAME,UUID,TYPE",(const char*const[]){"connection","show",NULL},(const char*const[]){"name","uuid","type"},3);
-    if(!raw||!all)return NULL;J *saved=ARR();
+    if(!raw||!all)return NULL;
+    J *saved=ARR();
     EACH(all,i){J *o=AT(all,i);if(EQ(str(o,"type"),"wifi")||EQ(str(o,"type"),"802-11-wireless"))APP(saved,copy(o));}
     J *o=OBJ();ADD(o,"devices",g_steal_pointer(&ds));ADD(o,"wifi",BOOL(enabled));ADD(o,"networks",unique_networks(raw));ADD(o,"saved",saved);return o;
 }
@@ -98,7 +100,8 @@ static bool wifi_connect(const char *ssid,const char *password,const char *secur
     g_autofree char *selected_path=NULL;GVariantIter it;const char *path;g_variant_iter_init(&it,all);
     while(g_variant_iter_next(&it,"&o",&path)){
         GVariantIter ci;const char *cp;bool available=false;g_variant_iter_init(&ci,compatible);while(g_variant_iter_next(&ci,"&o",&cp))if(EQ(cp,path))available=true;
-        if(!available)continue;g_autoptr(GVariant) entry=nmcall(bus,path,CONN,"GetSettings",NULL,"(a{sa{sv}})");if(!entry)continue;
+        if(!available)continue;
+        g_autoptr(GVariant) entry=nmcall(bus,path,CONN,"GetSettings",NULL,"(a{sa{sv}})");if(!entry)continue;
         g_autoptr(GVariant) profile=g_variant_get_child_value(entry,0),w=setting(profile,"802-11-wireless"),sec=setting(profile,"802-11-wireless-security");if(!w)continue;
         g_autoptr(GVariant) ssid_val=g_variant_lookup_value(w,"ssid",G_VARIANT_TYPE("ay"));
         const char *key=vstr(sec,"key-mgmt");

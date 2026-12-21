@@ -13,7 +13,8 @@ J *display_list(void){
     for(guint i=0;i<names->len;i++){
         name=g_ptr_array_index(names,i);
         g_autofree char *p=g_build_filename("/sys/class/drm",name,"status",NULL),*s=read_text(p);
-        if(!s)continue;bool connected=EQ(g_strstrip(s),"connected");
+        if(!s)continue;
+        bool connected=EQ(g_strstrip(s),"connected");
         J *o=OBJ();ADD(o,"id",STR(name));ADD(o,"name",STR(strchr(name,'-')+1));ADD(o,"connected",BOOL(connected));
         J *modes=ARR();
         if(connected){g_autofree char *path=g_build_filename("/sys/class/drm",name,"modes",NULL),*data=read_text(path);g_autoptr(J) l=lines(data);g_autoptr(GHashTable) seen=g_hash_table_new(g_str_hash,g_str_equal);
@@ -38,7 +39,8 @@ static J *rates(const char *output){
     for(char **p=l;*p;p++){
         GMatchInfo *m=NULL;
         if(g_regex_match(connector,*p,0,&m)){g_autofree char *n=g_match_info_fetch(m,1);active=EQ(n,name);g_match_info_free(m);continue;}
-        if(m)g_match_info_free(m);m=NULL;
+        if(m)g_match_info_free(m);
+        m=NULL;
         if(active&&g_regex_match(mode,*p,0,&m)){g_autofree char *res=g_match_info_fetch(m,1),*r=g_match_info_fetch(m,2);g_autofree char *value=g_strdup_printf("%s@%d",res,(int)(g_ascii_strtod(r,NULL)+.5));if(!contains(a,value))APP(a,STR(value));}
         if(m)g_match_info_free(m);
     }return a;
@@ -50,7 +52,8 @@ bool validate_display(const char *output,const char *mode){
     EACH(a,i){J *o=AT(a,i);if(boolean(o,"connected")&&(EQ(output,"auto")||EQ(output,str(o,"id")))){found=true;if(!EQ(mode,"auto")&&!contains(get(o,"modes"),mode))valid=false;}}
     if(!found)return fail("Selected display is not connected"),false;
     if(!valid&&!EQ(output,"auto")){g_autoptr(J) r=rates(output);valid=contains(r,mode);}
-    if(!valid)fail("Mode not available on selected display");return valid;
+    if(!valid)fail("Mode not available on selected display");
+    return valid;
 }
 static void clear_preview(void){g_clear_pointer(&preview_output,g_free);g_clear_pointer(&preview_mode,g_free);deadline=0;}
 bool preview_clear(void){g_mutex_lock(&display_lock);bool had=preview_output!=NULL;clear_preview();g_mutex_unlock(&display_lock);return had;}

@@ -17,15 +17,18 @@ static bool frame(const char *sample,const char *parser,const char *factory){
         if(source&&sink){g_object_set(source,"location",sample,NULL);if(gst_element_set_state(pipeline,GST_STATE_PLAYING)!=GST_STATE_CHANGE_FAILURE){
             GstBus *bus=gst_element_get_bus(pipeline);GstMessage *message=bus?gst_bus_timed_pop_filtered(bus,2*GST_SECOND,GST_MESSAGE_ERROR|GST_MESSAGE_EOS):NULL;
             if(message&&GST_MESSAGE_TYPE(message)==GST_MESSAGE_EOS){GstSample *last=NULL;g_object_get(sink,"last-sample",&last,NULL);ok=last!=NULL;if(last)gst_sample_unref(last);}
-            if(message)gst_message_unref(message);if(bus)gst_object_unref(bus);
+            if(message)gst_message_unref(message);
+            if(bus)gst_object_unref(bus);
         }}
-        if(source)gst_object_unref(source);if(sink)gst_object_unref(sink);
+        if(source)gst_object_unref(source);
+        if(sink)gst_object_unref(sink);
     }
     if(pipeline){gst_element_set_state(pipeline,GST_STATE_NULL);gst_object_unref(pipeline);}g_clear_error(&error);return ok;
 }
 static gint rank_order(gconstpointer a,gconstpointer b){
     guint x=gst_plugin_feature_get_rank(GST_PLUGIN_FEATURE(a)),y=gst_plugin_feature_get_rank(GST_PLUGIN_FEATURE(b));
-    if(x!=y)return x>y?-1:1;return g_strcmp0(gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(a)),gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(b)));
+    if(x!=y)return x>y?-1:1;
+    return g_strcmp0(gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(a)),gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(b)));
 }
 int media_probe_main(void){
     gst_init(NULL,NULL);
@@ -50,12 +53,13 @@ static J *gpu_devices(void){
     J *a=ARR();g_autoptr(GDir) dir=g_dir_open("/sys/class/drm",0,NULL);const char *name;
     while(dir&&(name=g_dir_read_name(dir)))if(g_str_has_prefix(name,"renderD")){
         g_autofree char *driver=g_build_filename("/sys/class/drm",name,"device","driver",NULL),*vendor=g_build_filename("/sys/class/drm",name,"device","vendor",NULL),*resolved=realpath(driver,NULL),*v=read_text(vendor);
-        if(!resolved||!v)continue;g_strstrip(v);g_autofree char *base=g_path_get_basename(resolved),*label=g_strdup_printf("%s · %s · %s",EQ(v,"0x8086")?"Intel":EQ(v,"0x1002")?"AMD":EQ(v,"0x10de")?"NVIDIA":v,base,name);APP(a,STR(label));
+        if(!resolved||!v)continue;
+        g_strstrip(v);g_autofree char *base=g_path_get_basename(resolved),*label=g_strdup_printf("%s · %s · %s",EQ(v,"0x8086")?"Intel":EQ(v,"0x1002")?"AMD":EQ(v,"0x10de")?"NVIDIA":v,base,name);APP(a,STR(label));
     }return a;
 }
 void media_configure(void){
     g_setenv("GST_VA_ALL_DRIVERS","1",FALSE);g_setenv("GST_VAAPI_ALL_DRIVERS","1",FALSE);
-    g_autofree char *exe=base_path("native/build/hlmo-tv"),*out=RUN(25,"runuser","-u","hlmo-browser","--","env","HOME=/var/lib/hlmo-tv/data","XDG_DATA_HOME=/var/lib/hlmo-tv/data","XDG_CACHE_HOME=/var/lib/hlmo-tv/cache","XDG_CONFIG_HOME=/var/lib/hlmo-tv/config","XDG_RUNTIME_DIR=/run/hlmo-browser",exe,"--media-probe");
+    g_autofree char *exe=base_path("native/build/hlmo-tv"),*out=RUN(30,"timeout","--kill-after=2s","25s","runuser","-u","hlmo-browser","--","env","HOME=/var/lib/hlmo-tv/data","XDG_DATA_HOME=/var/lib/hlmo-tv/data","XDG_CACHE_HOME=/var/lib/hlmo-tv/cache","XDG_CONFIG_HOME=/var/lib/hlmo-tv/config","XDG_RUNTIME_DIR=/run/hlmo-browser",exe,"--media-probe");
     g_autoptr(J) l=lines(out);J *profiles=OBJ();
     GString *ranks=g_string_new("hlsdemux2:0,hlsdemux:300");g_autoptr(GHashTable) seen=g_hash_table_new_full(g_str_hash,g_str_equal,g_free,NULL);
     EACH(l,i){

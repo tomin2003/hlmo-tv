@@ -1,6 +1,12 @@
 #!/bin/sh
 set -eu
 cd /opt/hlmo-tv
+# A checkout upgraded from the hotfix branch may still have ignored bytecode.
+find . -type d -name __pycache__ -prune -exec rm -rf {} +
+if find . -type f \( -name '*.py' -o -name '*.pyc' \) -print | grep -q .; then
+    echo 'Unexpected Python runtime file under /opt/hlmo-tv' >&2
+    exit 1
+fi
 mkdir -p extensions/feedback
 make -C native clean
 make -C native runtime

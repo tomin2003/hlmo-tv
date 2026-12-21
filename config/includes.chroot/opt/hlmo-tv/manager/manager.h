@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <signal.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 #include <errno.h>
@@ -21,7 +22,7 @@ typedef struct json_object J;
 G_DEFINE_AUTOPTR_CLEANUP_FUNC(J, json_object_put)
 #define OBJ() json_object_new_object()
 #define ARR() json_object_new_array()
-#define STR(s) json_object_new_string((s)?(s):"")
+static inline J *STR(const char *s){return json_object_new_string(s?s:"");}
 #define BOOL(v) json_object_new_boolean(!!(v))
 #define INT(v) json_object_new_int64(v)
 #define ADD(o,k,v) json_object_object_add((o),(k),(v))
@@ -36,7 +37,7 @@ G_DEFINE_AUTOPTR_CLEANUP_FUNC(J, json_object_put)
 extern const char *hlmo_base;
 extern const char *hlmo_state;
 extern hlmo_transitions *transitions;
-extern volatile sig_atomic_t stopping;
+extern _Atomic sig_atomic_t stopping;
 extern const char *user_agent;
 extern bool api_test_mode;
 

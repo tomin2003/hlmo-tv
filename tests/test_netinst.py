@@ -52,6 +52,18 @@ class Netinstall(unittest.TestCase):
                     'root/opt/hlmo-tv/native/files.c', 'root/opt/hlmo-tv/native/media.c',
                     'root/opt/hlmo-tv/native/transitions.c', 'root/opt/hlmo-tv/native/css_literal.c',
                     'root/opt/hlmo-tv/manager/manager.h',
+                    'root/opt/hlmo-tv/manager/audio.c',
+                    'root/opt/hlmo-tv/manager/bluetooth.c',
+                    'root/opt/hlmo-tv/manager/common.c',
+                    'root/opt/hlmo-tv/manager/display.c',
+                    'root/opt/hlmo-tv/manager/http.c',
+                    'root/opt/hlmo-tv/manager/input.c',
+                    'root/opt/hlmo-tv/manager/lifecycle.c',
+                    'root/opt/hlmo-tv/manager/media_probe.c',
+                    'root/opt/hlmo-tv/manager/network.c',
+                    'root/opt/hlmo-tv/manager/storage.c',
+                    'root/opt/hlmo-tv/manager/system.c',
+                    'root/opt/hlmo-tv/manager/api-smoke.sh',
                     'hooks/0880-keyboard.hook.chroot', 'hooks/0900-hlmo-tv.hook.chroot')
         installer = ROOT/'config/netinst/install-target'
         with tempfile.TemporaryDirectory() as tmp:
@@ -62,7 +74,7 @@ class Netinstall(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text('fixture\n')
             subprocess.run(command, check=True, capture_output=True)
-            for name in required[-2:]:
+            for name in required[-14:]:
                 path = payload/name
                 path.unlink()
                 result = subprocess.run(command, capture_output=True, text=True)

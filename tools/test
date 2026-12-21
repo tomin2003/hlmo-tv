@@ -3,6 +3,11 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Prevent accidental reintroduction of HLMO-owned Python runtime files.
+if find config -type f -name '*.py' -print | grep -q .; then
+    echo 'Unexpected Python runtime source in the appliance configuration' >&2
+    exit 1
+fi
 native=config/includes.chroot/opt/hlmo-tv/native
 ./tools/test-native "$@"
 make -C "$native" all

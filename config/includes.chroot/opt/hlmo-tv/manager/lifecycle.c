@@ -48,14 +48,17 @@ static bool spawn(const char *const *argv,GPid *child,int *stderr_fd){
     if(!stderr_fd)flags|=G_SPAWN_STDERR_TO_DEV_NULL;
     bool ok=g_spawn_async_with_pipes(NULL,(char**)argv,browser_env,flags,child_setup,NULL,child,NULL,NULL,stderr_fd,&e);
     if(ok&&stderr_fd){int f=fcntl(*stderr_fd,F_GETFL);if(f>=0)fcntl(*stderr_fd,F_SETFL,f|O_NONBLOCK);}
-    if(!ok)g_warning("Unable to start browser component: %s",argv[0]);return ok;
+    if(!ok)g_warning("Unable to start browser component: %s",argv[0]);
+    return ok;
 }
 static bool exited(GPid *p){
-    if(!*p)return true;int status;pid_t r=waitpid(*p,&status,WNOHANG);
+    if(!*p)return true;
+    int status;pid_t r=waitpid(*p,&status,WNOHANG);
     if(r==*p||(r<0&&errno==ECHILD)){g_spawn_close_pid(*p);*p=0;return true;}return false;
 }
 static void terminate(GPid *p){
-    if(!*p)return;kill(-*p,SIGTERM);kill(*p,SIGTERM);double until=now_sec()+3;
+    if(!*p)return;
+    kill(-*p,SIGTERM);kill(*p,SIGTERM);double until=now_sec()+3;
     while(!exited(p)&&now_sec()<until)g_usleep(50000);
     if(*p){kill(-*p,SIGKILL);kill(*p,SIGKILL);while(waitpid(*p,NULL,0)<0&&errno==EINTR){}g_spawn_close_pid(*p);*p=0;}
 }
@@ -67,7 +70,8 @@ static char *home_query(const char *query){return g_strdup_printf("%s%s",HOME_UR
 static bool start(const char *url,const char *out,const char *mode){
     close_browser();g_autoptr(J) c=config_read();if(!c)return false;
     g_autofree char *hdmi=NULL;const char *output=out?out:str(c,"display");if(!out&&EQ(output,"auto")){hdmi=preferred_hdmi();if(hdmi)output=hdmi;}
-    if(!mode)mode=str(c,"mode");if(!output||!mode)return false;
+    if(!mode)mode=str(c,"mode");
+    if(!output||!mode)return false;
     browser_env=g_environ_unsetenv(browser_env,"COG_PLATFORM_DRM_VIDEO_MODE");
     browser_env=g_environ_unsetenv(browser_env,"WAYLAND_DISPLAY");
     browser_env=g_environ_unsetenv(browser_env,"ALSA_CONFIG_PATH");
@@ -86,9 +90,11 @@ static bool start(const char *url,const char *out,const char *mode){
         unlink("/run/hlmo-browser/hlmo-wayland");g_autofree char *device=g_strdup_printf("--drm-device=%s",card);
         if(!spawn((const char*const[]){"weston","--backend=drm","--shell=kiosk-shell.so","--socket=hlmo-wayland","--config=/run/hlmo-weston.ini",device,"--continue-without-input",NULL},&compositor,NULL))return false;
         for(int i=0;i<40;i++){if(exited(&compositor)||stopping)return false;if(g_file_test("/run/hlmo-browser/hlmo-wayland",G_FILE_TEST_EXISTS)){wl=true;break;}g_usleep(150000);}
-        if(!wl)return false;platform="--platform=wl";
+        if(!wl)return false;
+        platform="--platform=wl";
     }else if(!EQ(mode,"auto")){
-        if(!validate_display(output,mode))return false;browser_env=g_environ_setenv(browser_env,"COG_PLATFORM_DRM_VIDEO_MODE",mode,TRUE);
+        if(!validate_display(output,mode))return false;
+        browser_env=g_environ_setenv(browser_env,"COG_PLATFORM_DRM_VIDEO_MODE",mode,TRUE);
     }
     const char *args[16]={"cog",platform};size_t count=2;if(!wl)args[count++]="--platform-params=renderer=gles";
     g_autofree char *agent=g_strdup_printf("--user-agent=%s",user_agent);
@@ -117,11 +123,13 @@ static bool navigate(const char *name){
     if(EQ(name,"Jellyfin")&&(!url||!*url))return show_error(name,"Set up Jellyfin","Enter your server address in Applications.","apps");
     g_autofree char *s=check_url(url);
     if(!s){g_autofree char *err=g_strdup(last_error());g_autoptr(J) state=network_indicators();bool offline=!boolean(state,"wifi")&&!boolean(state,"ethernet");g_autofree char *title=offline?g_strdup("No network connection"):g_strdup_printf("Cannot connect to %s",name);return show_error(name,title,err,offline?"network":EQ(name,"Jellyfin")?"apps":"network");}
-    if(EQ(name,"Jellyfin"))media_publish(url);set_active(name);g_print("Navigating to %s\n",name);
+    if(EQ(name,"Jellyfin"))media_publish(url);
+    set_active(name);g_print("Navigating to %s\n",name);
     return cogctl(url)||show_error(name,"Could not open application","Browser navigation failed.","network");
 }
 static bool browser_messages(void){
-    if(browser_log<0)return true;char chunk[4096];ssize_t n;
+    if(browser_log<0)return true;
+    char chunk[4096];ssize_t n;
     while((n=read(browser_log,chunk,sizeof chunk))>0){
         g_string_append_len(logbuf,chunk,n);
         char *end;
@@ -174,7 +182,8 @@ int lifecycle_run(void){
             g_autofree char *o=NULL,*m=NULL,*url=home_query("?settings=display");
             if(preview_target(&o,&m)){ok=safe_start(url,o,m);preview_started(ok);}
             else ok=false;
-            if(!ok)ok=safe_start(url,NULL,NULL)||safe_start(url,"auto","auto");set_active("Home");
+            if(!ok)ok=safe_start(url,NULL,NULL)||safe_start(url,"auto","auto");
+            set_active("Home");
         }else if(EQ(name,"Restart")){g_autofree char *url=home_query("?settings=audio");ok=safe_start(url,NULL,NULL)||safe_start(url,"auto","auto");set_active("Home");}
         else ok=navigate(name);
         hlmo_transitions_finish(transitions,name);

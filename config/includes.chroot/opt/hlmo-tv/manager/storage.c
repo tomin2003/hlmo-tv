@@ -19,8 +19,10 @@ static J *mount_info(const char *path){
     J *a=get(o,"filesystems");return a&&LEN(a)?copy(AT(a,0)):fail("Cannot determine root filesystem");
 }
 static bool token_in(const char *text,const char *token,const char *separator){
-    if(!text)return false;g_auto(GStrv) s=g_strsplit(text,separator,-1);
-    for(char **p=s;*p;++p)if(EQ(*p,token))return true;return false;
+    if(!text)return false;
+    g_auto(GStrv) s=g_strsplit(text,separator,-1);
+    for(char **p=s;*p;++p)if(EQ(*p,token))return true;
+    return false;
 }
 static hlmo_partition marshal(J *p){
     bool mounted=false;J *a=get(p,"mountpoints");EACH(a,i){if(sval(AT(a,i))&&*sval(AT(a,i)))mounted=true;}
@@ -146,7 +148,8 @@ static bool prepare_browser(void){
         if(fd<0)return fail("Invalid browser profile directory"),false;
         struct stat st;bool ok=!fstat(fd,&st);
         if(ok&&(migrate||st.st_uid!=uid||st.st_gid!=gid))ok=walk_tree(fd,st.st_dev,false,uid,gid)&&!fchown(fd,uid,gid);
-        if(ok)ok=!fchmod(fd,0700);close(fd);if(!ok)return fail("Browser profile ownership migration failed"),false;
+        if(ok)ok=!fchmod(fd,0700);
+        close(fd);if(!ok)return fail("Browser profile ownership migration failed"),false;
     }
     return !migrate||write_data(marker,stamp,0600,true);
 }
@@ -196,7 +199,8 @@ J *storage_action(const char *action,J *data){
         }
     }else if(state)fail("Unknown storage operation");
     g_mutex_unlock(&storage_lock);
-    if(!ok)return NULL;J *r=storage_status(true);if(r&&EQ(action,"initialize"))ADD(r,"initialized",STR(id));return r;
+    if(!ok)return NULL;
+    J *r=storage_status(true);if(r&&EQ(action,"initialize"))ADD(r,"initialized",STR(id));return r;
 }
 
 static bool writable(J *state){return state&&!EQ(str(state,"mode"),"Read-only");}
@@ -226,7 +230,8 @@ static J *updates_status(void){
     ADD(o,"available",count>=0?INT(count):NULL);return o;
 }
 J *updates_action(const char *action,J *data){
-    if(!action)return updates_status();g_autoptr(J) state=storage_status(false);if(!writable(state))return fail("Package updates require a writable root filesystem.");
+    if(!action)return updates_status();
+    g_autoptr(J) state=storage_status(false);if(!writable(state))return fail("Package updates require a writable root filesystem.");
     g_mutex_lock(&updates_lock);bool ok=false;
     if(EQ(action,"start")&&boolean(data,"confirmed"))ok=update_running()||CMD(10,"systemctl","start","--no-block",MANUAL);
     else if(EQ(action,"automatic")&&json_object_is_type(get(data,"on"),json_type_boolean))ok=CMD(10,"systemctl",boolean(data,"on")?"enable":"disable","--now",TIMER);

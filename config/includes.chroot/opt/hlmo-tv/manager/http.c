@@ -14,7 +14,8 @@ typedef struct {GByteArray *body;bool oversize;} Request;
 const char *http_token(void){return token;}
 static bool random_token(void){
     unsigned char raw[32];size_t used=0;while(used<sizeof raw){ssize_t n=getrandom(raw+used,sizeof raw-used,0);if(n<0){if(errno==EINTR)continue;return false;}used+=(size_t)n;}
-    for(size_t i=0;i<sizeof raw;i++)g_snprintf(token+i*2,3,"%02x",raw[i]);explicit_bzero(raw,sizeof raw);return true;
+    for(size_t i=0;i<sizeof raw;i++)g_snprintf(token+i*2,3,"%02x",raw[i]);
+    explicit_bzero(raw,sizeof raw);return true;
 }
 static bool authorized(const char *candidate){
     if(!candidate||strlen(candidate)!=strlen(token))return false;
@@ -56,7 +57,8 @@ static J *settings_route(const char *category,const char *action,J *data){
         ADD(o,"bt_busy",BOOL(boolean(radio,"busy")||boolean(radio,"discovering")));g_autofree char *clock=clock_text();ADD(o,"clock",STR(clock));return o;
     }
     if(action&&EQ(category,"power")&&(EQ(action,"poweroff")||EQ(action,"reboot")||EQ(action,"suspend"))&&boolean(data,"confirmed")){
-        if(!CMD(5,"systemctl","--no-block",action))return NULL;J *o=OBJ();ADD(o,"ok",BOOL(true));return o;
+        if(!CMD(5,"systemctl","--no-block",action))return NULL;
+        J *o=OBJ();ADD(o,"ok",BOOL(true));return o;
     }
     return fail("Unknown settings operation");
 }

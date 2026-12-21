@@ -17,7 +17,7 @@ export LSAN_OPTIONS=exitcode=23 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
 cflags=($(pkg-config --cflags gio-2.0 json-c libmicrohttpd libevdev gstreamer-1.0))
 # shellcheck disable=SC2207
 libs=($(pkg-config --libs gio-2.0 json-c libmicrohttpd libevdev gstreamer-1.0))
-flags=(-std=c17 -O1 -g -Wall -Wextra -Wpedantic -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -fno-omit-frame-pointer -fno-sanitize-recover=all -fno-pie -no-pie -fsanitize=address,undefined,leak)
+flags=(-std=c17 -O1 -g -Wall -Wextra -Wpedantic -Werror -fno-omit-frame-pointer -fno-sanitize-recover=all -fno-pie -no-pie -fsanitize=address,undefined,leak)
 manager=()
 for f in "$base"/manager/*.c; do [[ "$f" == */main.c ]] || manager+=("$f"); done
 common=("$native"/{core,keys,files,media,transitions}.c)

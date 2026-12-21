@@ -9,7 +9,7 @@ MANAGER = $(filter-out ../manager/main.c,$(wildcard ../manager/*.c))
 PKGS = gio-2.0 json-c libmicrohttpd libevdev gstreamer-1.0
 MANAGER_FLAGS = $(shell pkg-config --cflags $(PKGS))
 MANAGER_LIBS = $(shell pkg-config --libs $(PKGS))
-MANAGER_WARN = -std=c17 -Wall -Wextra -Wpedantic -Wformat=2 -Werror=implicit-function-declaration -Werror=incompatible-pointer-types
+MANAGER_WARN = -std=c17 -Wall -Wextra -Wpedantic -Wformat=2 -Werror
 BUILD ?= build
 .PHONY: all runtime clean
 all: runtime $(BUILD)/media-decision

@@ -73,7 +73,8 @@ static bool configure(const char *choice){
         EACH(sinks,i){J *s=AT(sinks,i);J *idx=get(s,"card");if(idx&&EQ(json_object_get_string(idx),json_object_get_string(get(card,"index")))){sink=str(s,"name");break;}
             const char *n=str(s,"name");if(n&&g_str_has_prefix(fields[0],"alsa_card.")){g_autofree char *prefix=g_strdup_printf("alsa_output.%s.",fields[0]+10);if(g_str_has_prefix(n,prefix)){sink=n;break;}}
         }
-        if(!sink)return fail("The selected audio profile did not expose a playback device"),false;g_free(selected);selected=g_strdup(sink);
+        if(!sink)return fail("The selected audio profile did not expose a playback device"),false;
+        g_free(selected);selected=g_strdup(sink);
     }else if(!find(sinks,"name",selected))return true;
     if(port&&!CMD(8,"pactl","set-sink-port",selected,port))return false;
     if(!CMD(8,"pactl","set-default-sink",selected))return false;
@@ -99,8 +100,8 @@ static J *mixer(const char *action){
     if(end&&mute){
         char *start=end;while(start>volume&&g_ascii_isdigit(start[-1]))start--;
         if(start<end){
-            v.available=1;v.level=(int)CLAMP(strtol(start,NULL,10),0,100);v.muted=strstr(mute,"yes")!=NULL;bool ok=true;
-            if(v.fixed){if(v.level!=100)ok=CMD(8,"pactl","set-sink-volume","@DEFAULT_SINK@","100%");if(ok&&v.muted)ok=CMD(8,"pactl","set-sink-mute","@DEFAULT_SINK@","0");v.level=100;v.muted=0;}
+            long raw_level=strtol(start,NULL,10);v.available=1;v.level=(int)CLAMP(raw_level,0,100);v.muted=strstr(mute,"yes")!=NULL;bool ok=true;
+            if(v.fixed){if(raw_level!=100)ok=CMD(8,"pactl","set-sink-volume","@DEFAULT_SINK@","100%");if(ok&&v.muted)ok=CMD(8,"pactl","set-sink-mute","@DEFAULT_SINK@","0");v.level=100;v.muted=0;}
             else if(EQ(action,"mute")){v.muted=!v.muted;ok=CMD(8,"pactl","set-sink-mute","@DEFAULT_SINK@",v.muted?"1":"0");}
             else if(EQ(action,"up")||EQ(action,"down")){v.level=CLAMP(v.level+(EQ(action,"up")?5:-5),0,100);g_autofree char *s=g_strdup_printf("%d%%",v.level);ok=CMD(8,"pactl","set-sink-volume","@DEFAULT_SINK@",s);}
             if(!ok)v.available=0;
