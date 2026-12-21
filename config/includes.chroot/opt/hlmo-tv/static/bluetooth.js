@@ -11,7 +11,7 @@ function bluetoothMenu(d){
     row(details,'Discover devices','Scan for 10 seconds','↻',()=>action('bluetooth','scan'),'bt-scan');
     if(!d.devices.length)empty('No Bluetooth devices discovered');
     for(const n of d.devices){
-        const state=n.connected?'Connected':n.paired?'Paired':'Available';
+        const state=n.input_ready===false?'Connected · input not detected':n.connected?'Connected':n.paired?'Paired':'Available';
         row(details,n.name,state,'›',()=>{
             if(!n.paired){action('bluetooth','pair',{mac:n.mac});return}
             openPrompt('bt-device',n.name,true);

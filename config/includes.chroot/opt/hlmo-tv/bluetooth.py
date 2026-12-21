@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import re, subprocess
+from bluetooth_input import HID, input_present
 from commands import execute as run
 def bt(*args, **kw): return run('bluetoothctl', *args, **kw)
 
@@ -43,6 +44,10 @@ def bluetooth():
             mac,name=m.groups()
             try: info=bt('info',mac,timeout=4)
             except (RuntimeError,OSError,subprocess.TimeoutExpired): continue
-            devices.append(dict(mac=mac,name=name,paired='Paired: yes' in info,connected='Connected: yes' in info))
+            connected = 'Connected: yes' in info
+            hid = any(uuid in info.lower() for uuid in HID)
+            devices.append(dict(mac=mac, name=name, paired='Paired: yes' in info,
+                                connected=connected,
+                                input_ready=input_present({mac.upper()}) if connected and hid else None))
     return dict(available='Controller ' in show,powered='Powered: yes' in show,devices=devices,error=error)
 

@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """One pairing transaction. Only the BlueZ owner may call the exported agent."""
 import json
-from pathlib import Path
 import socket
 import sys
 import time
 from gi.repository import Gio, GLib
+from bluetooth_input import HID, input_present
 
 DEVICE = 'org.bluez.Device1'
 MANAGER = 'org.bluez.AgentManager1'
 PROPS = 'org.freedesktop.DBus.Properties'
 AGENT = '/hlmo/agent'
-HID = {'00001812-0000-1000-8000-00805f9b34fb', '00001124-0000-1000-8000-00805f9b34fb'}
 METHODS = {
     'Release': ('', ''), 'Cancel': ('', ''),
     'RequestPinCode': ('o', 's'), 'RequestPasskey': ('o', 'u'),
@@ -29,18 +28,6 @@ def interface():
         methods.append(f'<method name="{name}">{args}</method>')
     return Gio.DBusNodeInfo.new_for_xml(
         '<node><interface name="org.bluez.Agent1">' + ''.join(methods) + '</interface></node>')
-
-
-def input_present(addresses, root=Path('/sys/class/input')):
-    for node in root.glob('event*/device'):
-        try:
-            if (int((node/'id/bustype').read_text(), 16) == 5 and
-                    (node/'uniq').read_text().strip().upper() in addresses and
-                    int((node/'capabilities/ev').read_text().split()[-1], 16) & 2):
-                return True
-        except (OSError, ValueError, IndexError):
-            continue
-    return False
 
 
 class Pairing:
@@ -115,7 +102,9 @@ class Pairing:
     def receive(self, *_):
         data = json.loads(self.channel.recv(4096))
         if data.get('cancel'):
-            return self.finish('Pairing cancelled.', True)
+            if self.pairing:
+                return self.finish('Pairing cancelled.', True)
+            return self.finish('Paired. Input check stopped.')
         if self.request and data.get('id') == self.serial:
             value = data.get('value', '')
             if not data.get('accept'):
@@ -147,7 +136,7 @@ class Pairing:
                 input_present(addresses)):
             return self.finish('')
         if time.monotonic() >= self.until:
-            return self.finish('Paired, but input is not ready. Wake the remote and select Connect.')
+            return self.finish('Paired, but no input detected. Wake the remote and reconnect.')
         return True
 
     def paired(self, bus, result):

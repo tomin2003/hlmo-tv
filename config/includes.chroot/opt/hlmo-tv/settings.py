@@ -120,6 +120,11 @@ def change(category,action):
         if d.get('confirmed') is not True: abort(400)
         run('systemctl','--no-block',action,timeout=5)
         return {'ok':True}
+    # A pending agent request must not wait behind network activation.
+    if category=='bluetooth' and action=='reply':
+        from pairing import reply
+        reply(d)
+        return {'ok':True}
     with lock:
         if category=='network':
             if action=='radio': nm('radio','wifi','on' if d.get('on') is True else 'off')
@@ -153,7 +158,7 @@ def change(category,action):
             return network()
         if category=='bluetooth':
             from pairing import status as pairing_status
-            if action!='reply' and pairing_status()['busy']:
+            if pairing_status()['busy']:
                 raise RuntimeError('Pairing in progress. Wait for it to finish before changing Bluetooth settings.')
             if action=='radio': set_power(d.get('on') is True)
             elif action=='scan': discover()
@@ -164,10 +169,6 @@ def change(category,action):
                     from pairing import pair
                     return {'attempt':pair(mac)}
                 else: bt(action,mac,timeout=30)
-            elif action=='reply':
-                from pairing import reply
-                reply(d)
-                return {'ok':True}
             else: abort(404)
             return bluetooth()
         if category=='time':

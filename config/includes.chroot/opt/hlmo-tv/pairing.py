@@ -79,7 +79,7 @@ def worker(mac, parent, child):
                             break
                         with lock:
                             pending = msg['prompt']
-                    elif proc.poll() is not None:
+                    elif proc.poll() is not None and not select.select([parent], [], [], 0)[0]:
                         logging.warning('Bluetooth pairing agent exited with status %s', proc.returncode)
                         break
                 else:

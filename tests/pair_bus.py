@@ -64,7 +64,9 @@ export(path, agent.DEVICE, [('Pair', '', ''), ('CancelPairing', '', '')])
 export(path, agent.PROPS, [('GetAll', 's', ['a{sv}']), ('Set', 'ssv', '')])
 bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
               'RequestName', GLib.Variant('(su)', ('org.bluez', 0)), None, Gio.DBusCallFlags.NONE, 2000, None)
-for mode in ('accept', 'cancel', 'restart'):
+for mode in ('accept', 'cancel', 'hid', 'restart'):
+    if mode == 'hid':
+        props['UUIDs'] = GLib.Variant('as', list(agent.HID))
     calls.clear()
     attempt = pairing.pair(mac)
     wait(lambda: pairing.status()['prompt'] or not pairing.status()['busy'])
@@ -77,10 +79,16 @@ for mode in ('accept', 'cancel', 'restart'):
                       'ReleaseName', GLib.Variant('(s)', ('org.bluez',)), None, Gio.DBusCallFlags.NONE, 2000, None)
     else:
         pairing.reply(dict(attempt=attempt, id=prompt['id'], accept=True, cancel=mode == 'cancel'))
+    if mode == 'hid':
+        wait(lambda: calls.count('GetAll') >= 2 or not pairing.status()['busy'])
+        assert pairing.status()['busy'], 'HID was accepted without a matching input interface'
+        pairing.reply(dict(attempt=attempt, cancel=True))
     wait(lambda: not pairing.status()['busy'])
     error = pairing.status()['error']
     if mode == 'accept':
         assert not error and 'Set' in calls, (error, calls)
+    elif mode == 'hid':
+        assert 'Input check stopped' in error and 'CancelPairing' not in calls
     elif mode == 'cancel':
         assert 'cancelled' in error and 'CancelPairing' in calls, (error, calls)
     else:
