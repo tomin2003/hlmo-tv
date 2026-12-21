@@ -1,0 +1,42 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="silk" x2="1" y2=".15">
+      <stop stop-color="#297bef" stop-opacity=".04"/>
+      <stop offset=".24" stop-color="#65f4ff" stop-opacity=".38"/>
+      <stop offset=".49" stop-color="#8ec2ff" stop-opacity=".05"/>
+      <stop offset=".73" stop-color="#c5beff" stop-opacity=".46"/>
+      <stop offset="1" stop-color="#676aff" stop-opacity=".02"/>
+    </linearGradient>
+    <linearGradient id="rim">
+      <stop stop-color="#56dbff" stop-opacity=".05"/>
+      <stop offset=".31" stop-color="#aaffff"/>
+      <stop offset=".52" stop-color="#958eff" stop-opacity=".16"/>
+      <stop offset=".81" stop-color="#f8eeff"/>
+      <stop offset="1" stop-color="#58aeff" stop-opacity=".25"/>
+    </linearGradient>
+    <path id="crest" d="M-50 560 C410 98 695 890 1090 459 S1430 102 1660 284"/>
+    <g id="threads" fill="none" stroke="url(#rim)" stroke-width="1.2">
+      <use xlink:href="#crest"/><use xlink:href="#crest" y="5" opacity=".6"/>
+      <use xlink:href="#crest" y="11" opacity=".35"/><use xlink:href="#crest" y="18" opacity=".22"/>
+    </g>
+    <circle id="dust" r="2" fill="#c7edff"/>
+  </defs>
+  <g fill="url(#silk)">
+    <path d="M-50 560 C410 98 695 890 1090 459 S1430 102 1660 284
+             C1270 -55 1220 597 763 550 S263 171 -50 560"/>
+    <path d="M-50 706 C475 885 780 18 1150 337 S1550 585 1660 399
+             C1320 860 1280 118 885 332 S311 860 -50 706" opacity=".63"/>
+    <path d="M-50 464 Q230 899 825 511 T1660 268 Q1340 47 850 464 T-50 464" opacity=".48"/>
+  </g>
+  <use xlink:href="#threads"/>
+  <use xlink:href="#threads" transform="translate(0 22) skewY(-2)" opacity=".34"/>
+  <use xlink:href="#threads" transform="translate(0 1050) scale(1 -1)" opacity=".38"/>
+  <g opacity=".62">
+    <use xlink:href="#dust" x="146" y="358"/><use xlink:href="#dust" x="276" y="413"/>
+    <use xlink:href="#dust" x="507" y="605"/><use xlink:href="#dust" x="533" y="620"/>
+    <use xlink:href="#dust" x="949" y="340"/><use xlink:href="#dust" x="1066" y="529"/>
+    <use xlink:href="#dust" x="1184" y="227"/><use xlink:href="#dust" x="1206" y="216"/>
+    <use xlink:href="#dust" x="1375" y="306"/><use xlink:href="#dust" x="1512" y="118"/>
+  </g>
+</svg>

@@ -24,6 +24,7 @@ assert.deepEqual(keys(),['↑ ↓ ← →','OK','↩','⌂']);
 ctx.appearanceMenu({theme:'aqua',hints:'remote'});
 rows[0].onclick();
 assert.equal(rows.length,9);
+assert.ok(rows.some(r=>r.title==='Mistral'));
 rows.find(r=>r.title==='Sakura').onfocus();
 assert.equal(root.dataset.theme,'sakura');
 ctx.promptCancel();

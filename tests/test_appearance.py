@@ -13,6 +13,7 @@ from appearance import preferences
 
 class AppearanceTests(unittest.TestCase):
     def test_defaults_and_persistence(self):
+        self.assertEqual(preferences({"theme":"showa"})["theme"], "mistral")
         self.assertEqual(preferences({'theme':'../other','hints':None}),
                          dict(theme='classic', hints='auto', mapped={}))
         with tempfile.TemporaryDirectory() as state, patch.object(config_store,'STATE',Path(state)):

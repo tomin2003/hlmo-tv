@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const themes={classic:'HLMO Classic',aqua:'Aqua',cinema:'Cinema',sakura:'Sakura',
-    midnight:'Midnight',showa:'Shōwa',aero:'Frutiger Aero'};
+    midnight:'Midnight',mistral:'Mistral',aero:'Frutiger Aero'};
 const hintModes={auto:'Automatic',remote:'Remote',keyboard:'Keyboard',off:'Off'};
 const keyNames={UP:'↑',DOWN:'↓',LEFT:'←',RIGHT:'→',OK:'OK',ENTER:'Enter',SELECT:'Select',
     ESC:'Esc',BACK:'↩',HOME:'⌂',HOMEPAGE:'⌂',VOLUMEUP:'Vol +',VOLUMEDOWN:'Vol −',

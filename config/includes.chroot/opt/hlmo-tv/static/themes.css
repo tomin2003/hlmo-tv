@@ -30,12 +30,15 @@
     --bg:#000;--panel:#0d0e11;--surface:#151619;--muted:#bcbfc8;--accent:#d2c2ff;
     --selected:#252233;--focus:#d5c7ff;--edge:#33343a;--radius:.45em;
 }
-[data-theme=showa]{
-    --bg:#1d211e;--panel:#212621;--surface:#353933;--text:#fff3d4;--muted:#dfd3b9;
-    --accent:#ffc066;--focus:#ffbd57;--edge:#bba68188;--radius:.18em;--selected:#174a47;
-    --tile:linear-gradient(#484940,#30332d);--glow:inset 0 -.22em #ffb44c;
-    --wall:repeating-linear-gradient(0deg,#0002 0 1px,transparent 1px 4px),
-        radial-gradient(ellipse at center,#36372f,#141b19);
+[data-theme=mistral]{
+    --bg:#05091a;--panel:#101d39;--surface:#1a3055;--muted:#c0d2f3;--accent:#a9eaff;
+    --edge:#dcf5ff48;--focus:#cefbff;--radius:.55em;--glow:0 0 .85em #75dcff80;
+    --tile:linear-gradient(145deg,#97ceff36,#16244988 56%,#4c488755);
+    --selected:linear-gradient(125deg,#2c7394e8,#263e7cda 60%,#514689cc);
+    --wall:url("mistral.svg") center/100% 100% no-repeat,
+        radial-gradient(ellipse at 75% 38%,#5445a3aa,transparent 48%),
+        radial-gradient(ellipse at 19% 62%,#026891,transparent 49%),
+        linear-gradient(155deg,#090b1e,#0c214f 53%,#040919);
 }
 [data-theme=aero]{
     --bg:#00689c;--panel:#0e4260;--surface:#10557a;--muted:#e3f7ff;--accent:#bcffcd;
@@ -68,8 +71,6 @@
         radial-gradient(ellipse 4% 8% at 88% 31%,#fff7 98%,transparent),
         radial-gradient(ellipse 5% 7% at 81% 29%,#fff8 98%,transparent),
         radial-gradient(ellipse 6% 5% at 79% 20%,#fff9 98%,transparent)}
-:root[data-theme=showa] :is(.brand,#clock,h1){color:var(--accent);font-family:monospace;letter-spacing:.1em;text-transform:uppercase}
-:root[data-theme=showa] #apps{border:.3em ridge #b9aa89;padding:1vw;background:#131918}
 :root[data-theme=cinema] #apps button{flex-direction:row;gap:1.2em;min-height:12vw}
 :root[data-theme=cinema] #apps img{width:4vw;height:4vw}
 :root[data-theme=cinema] h1{font-weight:300;border-bottom:1px solid #fff4;padding-bottom:.3em}
@@ -82,3 +83,34 @@
     background:radial-gradient(circle at 30% 16%,#fffe,transparent 18%,transparent 59%,#ffffff77 79%,#fff9);
     border:1px solid #fff9;box-shadow:inset .4em .5em 1em #fff5}
 :root[data-theme=aero] body:after{width:5vw;height:5vw;left:21vw;bottom:17vh}
+
+:root[data-theme=mistral] :is(h1,.brand,#clock){font-weight:300;letter-spacing:.08em;text-shadow:0 0 .7em #94dbff99}
+:root[data-theme=mistral] #apps img{filter:drop-shadow(0 .18em .45em #061434aa)}
+:root[data-theme=mistral] #apps button{font-weight:400;letter-spacing:.05em}
+
+/* Keep the halo inside each scrollport, including when focus scrolls to an edge.
+   Negative margins give the extra space back to the grid and dialog. */
+:root:is([data-theme=aqua],[data-theme=aero],[data-theme=mistral]) :is(#categories,#details,#prompt .dialog-list){
+    margin:-.5em -.65em;padding:.95em;scroll-padding:.95em;
+}
+:root:is([data-theme=aqua],[data-theme=aero],[data-theme=mistral]) :is(#categories,#details,.dialog-list) :is(button,input,.row[tabindex]):focus{
+    position:relative;z-index:1;
+    box-shadow:0 0 0 2px var(--focus),0 0 .56em var(--halo),inset 0 0 .45em #ffffff38;
+}
+:root[data-theme=aqua]{--halo:#55edffbf}
+:root[data-theme=aero]{--halo:#c7ff9a}
+:root[data-theme=mistral]{--halo:#75dcffa8}
+
+/* Keep the original dark panel as the fallback for older TV browsers. */
+@supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
+    :root:is([data-theme=aqua],[data-theme=aero],[data-theme=mistral]) :is(#apps button,#prompt),
+    :root[data-theme=aero] :is(header,footer,#settings){
+        -webkit-backdrop-filter:blur(.68em) saturate(135%);
+        backdrop-filter:blur(.68em) saturate(135%);
+    }
+    :root:is([data-theme=aqua],[data-theme=aero],[data-theme=mistral]) #prompt[role=dialog]{
+        background:linear-gradient(150deg,#ffffff16,transparent 52%),color-mix(in srgb,var(--panel) 82%,transparent);
+        box-shadow:inset 0 1px #ffffff42,0 1em 3em #0007;
+    }
+    :root[data-theme=aero] :is(header,footer,#settings){background:#003e62bd}
+}

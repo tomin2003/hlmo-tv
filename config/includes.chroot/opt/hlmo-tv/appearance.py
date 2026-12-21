@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Launcher preferences. Never expose device identities or arbitrary CSS paths."""
-THEMES = ('classic', 'aqua', 'cinema', 'sakura', 'midnight', 'showa', 'aero')
+THEMES = ('classic', 'aqua', 'cinema', 'sakura', 'midnight', 'mistral', 'aero')
 HINTS = ('auto', 'remote', 'keyboard', 'off')
 
 
 def preferences(config):
     theme = config.get('theme')
+    if theme == "showa":  # Earlier preview builds
+        theme = "mistral"
     hints = config.get('hints')
     mapping = config.get('remote', {})
     keys = mapping.get('keys', {})
