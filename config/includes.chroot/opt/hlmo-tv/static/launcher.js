@@ -3,14 +3,18 @@ function home() {
     generation++;closePrompt(true);$('#settings').hidden=true;$('#home').hidden=false;
     message('');focus($('#settings-button'));
 }
-async function load(name,enter=false) {
+async function load(name,enter=false,audible=false) {
     category=name;selectCategory(name);const g=++generation;
     details.scrollTop=0;details.textContent='Loading…';message('');
     try{
         const result=await api(endpoint(name));
         if(g!==generation)return;
         render(name,result);
-        if(enter)focus(controls(details)[0]||$('[data-category="'+name+'"]'));
+        if(enter){
+            const before=document.activeElement;
+            focus(controls(details)[0]||$('[data-category="'+name+'"]'));
+            if(audible&&document.activeElement!==before)playUISound('move');
+        }
     }catch(e){if(g===generation)details.textContent=e.message}
 }
 async function action(c,a,data={}) {

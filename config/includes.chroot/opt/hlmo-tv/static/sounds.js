@@ -130,10 +130,6 @@ const playUISound=(()=>{
     };
 })();
 
-document.addEventListener('keydown',e=>{
-    if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))playUISound('move');
-    else if(['Escape','BrowserBack','GoBack'].includes(e.key))playUISound('back');
-});
 document.addEventListener('click',e=>{
     const button=e.target.closest('button');
     if(button)playUISound(button.id==='back'?'back':'select');
