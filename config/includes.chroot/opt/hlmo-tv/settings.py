@@ -162,11 +162,7 @@ def change(category,action):
                 if not re.fullmatch(r'(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}',mac): abort(400)
                 if action=='pair':
                     from pairing import pair
-                    # Return the current device list before the agent begins
-                    # waiting for a PIN/confirmation; allow replies promptly.
-                    snapshot=bluetooth()
-                    pair(mac)
-                    return snapshot
+                    return {'attempt':pair(mac)}
                 else: bt(action,mac,timeout=30)
             elif action=='reply':
                 from pairing import reply

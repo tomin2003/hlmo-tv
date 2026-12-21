@@ -26,3 +26,9 @@ bash -n tools/test
 for path in config/hooks/live/*.hook.chroot; do
     bash -n "$path"
 done
+
+if command -v dbus-run-session >/dev/null && /usr/bin/python3 -c 'from gi.repository import Gio, GLib' 2>/dev/null; then
+    dbus-run-session -- /usr/bin/python3 tests/pair_bus.py
+else
+    echo 'SKIP private D-Bus tests (requires dbus-daemon and python3-gi)'
+fi

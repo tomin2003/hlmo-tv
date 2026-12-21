@@ -54,4 +54,13 @@ app.config['HLMO_DISPLAY']=display_state.control
 
 if __name__=='__main__':
     from lifecycle import run
-    run(app,commands,recovery,display_state,APPS,UA)
+    import faulthandler
+    import traceback
+    faulthandler.enable()
+    try:
+        run(app,commands,recovery,display_state,APPS,UA)
+    except Exception as exc:
+        frames = traceback.extract_tb(exc.__traceback__)
+        where = ' > '.join(f'{Path(f.filename).name}:{f.lineno} {f.name}' for f in frames[-5:])
+        print(f'<3>Launcher exit: {type(exc).__name__} at {where}', flush=True)
+        raise

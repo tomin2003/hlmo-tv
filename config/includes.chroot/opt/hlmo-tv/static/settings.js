@@ -26,34 +26,48 @@ function render(c,d){
         row(details,'Refresh audio settings','','↻',()=>load('audio',true),'audio-refresh');
     }
 }
-async function watchPairing(){
-    if(pairingTimer)return;
-    let last='';
-    pairingTimer=setInterval(async()=>{
+function watchPairing(attempt){
+    const send=data=>api(endpoint('bluetooth','reply'),{attempt,...data}).catch(e=>message(e.message));
+    let last=null;
+    async function poll(){
+        if(pairingTimer!==poll)return;
         try{
             const d=await api('/api/settings/pairing');
-            if(!d.busy){
-                clearInterval(pairingTimer);pairingTimer=null;
+            if(pairingTimer!==poll)return;
+            if(d.attempt!==attempt||!d.busy){
+                pairingTimer=null;
                 if(promptKind.startsWith('pair'))closePrompt();
                 if(category==='bluetooth'&&!$('#settings').hidden)load('bluetooth');
-                message(d.error||'Pairing complete');return;
+                message(d.attempt!==attempt?'Pairing interrupted':d.error||'Pairing complete');
+                indicators();
+                return;
             }
-            if(!d.prompt)return;
-            const key=JSON.stringify(d.prompt);if(key===last)return;last=key;
             const p=d.prompt;
-            const reply=(accept,value='')=>api(endpoint('bluetooth','reply'),{accept,value}).catch(e=>message(e.message));
-            if(p.kind==='pin'){
-                ask(p.message,false,v=>reply(true,v),()=>reply(false));
-                promptKind='pair-pin';return;
+            const key=p?p.id:0;
+            if(last!==key){
+                last=key;
+                const cancel=()=>send({cancel:true});
+                if(!p||p.kind==='display'){
+                    openPrompt('pair',p?p.message:'Pairing…',true);
+                    promptCancel=cancel;
+                    focus(button(prompt,'Cancel',()=>closePrompt(true)));
+                }else{
+                    const reply=(accept,value='')=>send({id:p.id,accept,value});
+                    if(p.kind==='pin'){
+                        ask(p.message,false,v=>reply(true,v),()=>reply(false));
+                        promptKind='pair-pin';
+                    }else{
+                        openPrompt('pair',p.message,true);
+                        promptCancel=()=>reply(false);
+                        const a=dialogActions();
+                        focus(button(a,'Reject',()=>closePrompt(true)));
+                        button(a,'Confirm',()=>{closePrompt();reply(true)});
+                    }
+                }
             }
-            openPrompt('pair',p.message,true);promptCancel=()=>reply(false);
-            if(p.kind==='confirm'){
-                const a=dialogActions();
-                focus(button(a,'Reject',()=>{closePrompt();reply(false)}));
-                button(a,'Confirm',()=>{closePrompt();reply(true)});
-            }else focus(button(prompt,'Close',()=>closePrompt()));
         }catch(e){message(e.message)}
-    },700);
+        if(pairingTimer===poll)setTimeout(poll,500);
+    }
+    pairingTimer=poll;
+    poll();
 }
-// Four-way navigation: rank candidates by directional alignment, then distance.
-// The settings sidebar stays independent from the scrolling detail pane.
