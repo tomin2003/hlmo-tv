@@ -47,11 +47,9 @@
     --tile:linear-gradient(165deg,#cfffff62,#006e9985 48%,#004770ac 49%,#0076979c);
     --active-tile:linear-gradient(165deg,#bcfffa82,#006a85a0 48%,#004366bf 49%,#00888db0);
     --selected:linear-gradient(165deg,#88dbd8,#007b91 48%,#005379 49%,#048696);
-    --wall:url("aero.svg") center/100% 100% no-repeat,
-        radial-gradient(ellipse 96% 35% at 92% 111%,#177035 25%,#72bb1d 90%,#bbeb56 99%,transparent 100%),
-        radial-gradient(ellipse 92% 35% at 7% 104%,#479412 30%,#a2dc35 97%,transparent 98%),
-        radial-gradient(circle at 79% 24%,white 0 2%,#ffffff66 4%,transparent 18%),
-        linear-gradient(#0073cd,#3fc3ff 45%,#e0fffc 75%,#1d91b7);
+    --wall:url("aero.svg") center 3.5vh/100% 100% no-repeat,
+        url("landscape.webp") center/100% 100% no-repeat,
+        linear-gradient(#0073cd,#3fc3ff 55%,#e0fffc 75%,#73be29 79%);
 }
 :root[data-theme]:not([data-theme=classic]) body{background:var(--wall,var(--bg));isolation:isolate}
 :root[data-theme]:not([data-theme=classic]) button{border-radius:var(--radius)}
@@ -77,9 +75,28 @@
 :root[data-theme=cinema] #apps button{flex-direction:row;gap:1.2em;min-height:12vw}
 :root[data-theme=cinema] #apps img{width:4vw;height:4vw}
 :root[data-theme=cinema] h1{font-weight:300;border-bottom:1px solid #fff4;padding-bottom:.3em}
-:root[data-theme=aero] :is(#settings,footer,header){background:#003e62db;border-radius:.8em;padding:.35em .8em}
+:root[data-theme=aero] :is(#settings,footer){background:#003e62db;border-radius:.8em;padding:.35em .8em}
 :root[data-theme=aero] footer{align-self:flex-start}
-:root[data-theme=aero] h1{text-shadow:0 2px .3em #00364e}
+/* Keep the skyline below the launcher tiles. */
+:root[data-theme=aero] #home{transform:translateY(-3.5vh)}
+:root[data-theme=aero] header{
+    padding:.35em .8em;color:white;--muted:white;text-shadow:0 1px 3px #001427;
+    border:1px solid #071c33b3;border-radius:.58em;
+    background:
+        linear-gradient(116deg,transparent 11%,#eeffff17 14%,transparent 24%,transparent 61%,#eaffff12 65%,transparent 69%),
+        linear-gradient(#557990c9,#233e58cc 47%,#04172bcf 51%,#0a3551d9);
+    box-shadow:inset 0 1px 0 #ffffffa6,inset 0 0 0 1px #bdefff42,0 .16em .5em #00213e66;
+    -webkit-backdrop-filter:blur(.85em) saturate(155%);
+    backdrop-filter:blur(.85em) saturate(155%);
+}
+:root[data-theme=aero] header .quick:not(:focus){
+    border:1px solid #defaff4d;border-radius:.45em;
+    background:linear-gradient(#c6eaff24,#06162954);
+    box-shadow:inset 0 1px #ffffff38;
+}
+:root[data-theme=aero] #indicators img{filter:drop-shadow(0 1px 1px #001728)}
+
+:root[data-theme=aero] h1{text-shadow:0 1px 3px #002648,0 2px .4em #00364e}
 :root[data-theme=mistral] :is(h1,.brand,#clock){font-weight:300;letter-spacing:.08em;text-shadow:0 0 .7em #94dbff99}
 :root[data-theme=mistral] #apps button{font-weight:400;letter-spacing:.05em}
 
@@ -99,7 +116,7 @@
 /* Keep the original dark panel as the fallback for older TV browsers. */
 @supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
     :root:is([data-theme=aqua],[data-theme=aero],[data-theme=mistral]) :is(#apps button,#prompt),
-    :root[data-theme=aero] :is(header,footer,#settings){
+    :root[data-theme=aero] :is(footer,#settings){
         -webkit-backdrop-filter:blur(.68em) saturate(135%);
         backdrop-filter:blur(.68em) saturate(135%);
     }
@@ -107,7 +124,7 @@
         background:linear-gradient(150deg,#ffffff16,transparent 52%),color-mix(in srgb,var(--panel) 82%,transparent);
         box-shadow:inset 0 1px #ffffff42,0 1em 3em #0007;
     }
-    :root[data-theme=aero] :is(header,footer,#settings){background:#003e62bd}
+    :root[data-theme=aero] :is(footer,#settings){background:#003e62bd}
 }
 
 /* Keep the specular edge in place while focus changes the glass tint. */
@@ -126,7 +143,10 @@
     background:var(--glass-icon) center/contain no-repeat;
     filter:drop-shadow(0 .18em .3em #00214288);
 }
-:root[data-theme=aero] #apps [data-app="Jellyfin"] img{filter:drop-shadow(0 .1em .2em #00265580)}
+:root:is([data-theme=aero],[data-theme=aqua]) #apps [data-app="Jellyfin"] img{
+    filter:drop-shadow(0 0 .65px white) drop-shadow(0 0 .7px #e6faff)
+           drop-shadow(0 .09em .13em #002553e6);
+}
 @supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
     :root[data-theme=aqua] #scrim{
         background:#00133255;
