@@ -18,6 +18,7 @@ for(const hints of ['keyboard','auto']){
 }
 ctx.applyAppearance({hints:'off'});
 assert.ok(footer.hidden);
+assert.equal(footer.childElementCount,4);
 ctx.applyAppearance({theme:'aqua',hints:'remote',mapped:{home:''}});
 assert.ok(!footer.hidden);
 assert.deepEqual(keys(),['↑ ↓ ← →','OK','↩','⌂']);

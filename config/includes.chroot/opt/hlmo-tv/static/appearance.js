@@ -26,12 +26,12 @@ function applyAppearance(d){
     document.documentElement.dataset.theme=Object.hasOwn(themes,d.theme)?d.theme:'classic';
     const footer=$('#hints');
     footer.replaceChildren();
-    for(const [keys,actionName] of hintGroups(d.hints,d.mapped)){
+    for(const [keys,actionName] of hintGroups(d.hints==='off'?'auto':d.hints,d.mapped)){
         const group=el('span',undefined,footer);
         el('kbd',keys,group);
         el('span',actionName,group);
     }
-    footer.hidden=!footer.childElementCount;
+    footer.hidden=d.hints==='off'||!footer.childElementCount;
 }
 async function refreshAppearance(){
     const revision=++appearanceRevision;
