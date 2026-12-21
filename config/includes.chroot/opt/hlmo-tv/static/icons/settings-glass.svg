@@ -1,0 +1,15 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="silver" x2=".28" y2="1">
+      <stop stop-color="#92dfff"/><stop offset=".32" stop-color="white"/>
+      <stop offset=".49" stop-color="#ddf8ff"/><stop offset=".51" stop-color="#68a7ce"/>
+      <stop offset=".84" stop-color="#ebffff"/><stop offset="1" stop-color="#7edfff"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#silver)" stroke="#fff" stroke-width="1.5" fill-rule="evenodd"
+    d="M42 5H58L61 16L70 20L80 14L90 26L84 36L87 43L97 46V60L86 62L82 71L87 81L76 91L66 85L58 88L55 97H41L38 86L30 82L20 87L10 76L16 66L13 58L3 55V41L14 38L18 29L13 19L24 9L34 15L40 13Z
+       M50 30a20 20 0 1 0 .1 0Z"/>
+  <circle cx="50" cy="50" r="24" stroke="#416c92" stroke-width="3" fill="none"/>
+  <path d="M27 41Q35 18 59 25" stroke="white" stroke-width="4" stroke-linecap="round" fill="none"/>
+</svg>

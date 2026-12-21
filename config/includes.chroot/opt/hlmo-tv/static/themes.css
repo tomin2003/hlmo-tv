@@ -9,7 +9,9 @@
     --bg:#053360;--panel:#08294b;--surface:#124d80;--muted:#d0eeff;--accent:#86efff;
     --wall:radial-gradient(ellipse at 82% 120%,#00ccef 0%,transparent 55%),
         radial-gradient(ellipse at 15% -20%,#368abf,transparent 58%),linear-gradient(145deg,#00183e,#044282);
-    --tile:linear-gradient(#64b3df99,#3772b799 48%,#104884aa 49%,#067cabbb);
+    --shine:linear-gradient(159deg,#d9ffff61,#82ceff21 44%,#e0ffff66 45%,transparent 46%);
+    --tile:var(--shine),linear-gradient(159deg,#5196db99,#2964afad 45%,#103983cf 46%,#078dc4cc);
+    --active-tile:var(--shine),linear-gradient(159deg,#65bcee,#2877c7 45%,#004795 46%,#039bd6);
     --selected:linear-gradient(#94e4ff,#2188ce 48%,#0052a2 49%,#078dc4);
     --edge:#97eaff85;--radius:1.1em;--glow:0 0 1.1em #55edff99;
 }
@@ -44,8 +46,9 @@
     --bg:#00689c;--panel:#0e4260;--surface:#10557a;--muted:#e3f7ff;--accent:#bcffcd;
     --edge:#ebffffa8;--focus:white;--radius:1em;--glow:0 0 1em #c7ff9a;
     --tile:linear-gradient(165deg,#cfffff77,#007baacc 48%,#005587dd 49%,#098daaee);
-    --selected:linear-gradient(#55bcbd,#006e85 52%,#005379 53%,#048696);
-    --wall:radial-gradient(ellipse 96% 35% at 92% 111%,#177035 25%,#72bb1d 90%,#bbeb56 99%,transparent 100%),
+    --selected:linear-gradient(165deg,#88dbd8,#007b91 48%,#005379 49%,#048696);
+    --wall:url("aero.svg") center/100% 100% no-repeat,
+        radial-gradient(ellipse 96% 35% at 92% 111%,#177035 25%,#72bb1d 90%,#bbeb56 99%,transparent 100%),
         radial-gradient(ellipse 92% 35% at 7% 104%,#479412 30%,#a2dc35 97%,transparent 98%),
         radial-gradient(circle at 79% 24%,white 0 2%,#ffffff66 4%,transparent 18%),
         linear-gradient(#0073cd,#3fc3ff 45%,#e0fffc 75%,#1d91b7);
@@ -74,18 +77,10 @@
 :root[data-theme=cinema] #apps button{flex-direction:row;gap:1.2em;min-height:12vw}
 :root[data-theme=cinema] #apps img{width:4vw;height:4vw}
 :root[data-theme=cinema] h1{font-weight:300;border-bottom:1px solid #fff4;padding-bottom:.3em}
-:root[data-theme=aqua] #apps img,:root[data-theme=aero] #apps img{filter:drop-shadow(0 .2em .2em #00214266)}
 :root[data-theme=aero] :is(#settings,footer,header){background:#003e62db;border-radius:.8em;padding:.35em .8em}
 :root[data-theme=aero] footer{align-self:flex-start}
 :root[data-theme=aero] h1{text-shadow:0 2px .3em #00364e}
-:root[data-theme=aero] body:before,:root[data-theme=aero] body:after{
-    content:"";position:fixed;z-index:-1;border-radius:50%;width:11vw;height:11vw;left:8vw;bottom:5vh;
-    background:radial-gradient(circle at 30% 16%,#fffe,transparent 18%,transparent 59%,#ffffff77 79%,#fff9);
-    border:1px solid #fff9;box-shadow:inset .4em .5em 1em #fff5}
-:root[data-theme=aero] body:after{width:5vw;height:5vw;left:21vw;bottom:17vh}
-
 :root[data-theme=mistral] :is(h1,.brand,#clock){font-weight:300;letter-spacing:.08em;text-shadow:0 0 .7em #94dbff99}
-:root[data-theme=mistral] #apps img{filter:drop-shadow(0 .18em .45em #061434aa)}
 :root[data-theme=mistral] #apps button{font-weight:400;letter-spacing:.05em}
 
 /* Keep the halo inside each scrollport, including when focus scrolls to an edge.
@@ -113,4 +108,37 @@
         box-shadow:inset 0 1px #ffffff42,0 1em 3em #0007;
     }
     :root[data-theme=aero] :is(header,footer,#settings){background:#003e62bd}
+}
+
+/* Keep the specular edge in place while focus changes the glass tint. */
+:root[data-theme=aqua] #apps button{--selected:var(--active-tile)}
+:root:is([data-theme=aqua],[data-theme=aero],[data-theme=mistral]) #apps button{
+    text-shadow:0 1px .24em #002744;
+}
+[data-app="YouTube"]{--glass-icon:url("icons/youtube-glass.svg")}
+[data-app="Jellyfin"]{--glass-icon:url("icons/jellyfin-glass.svg")}
+#settings-button{--glass-icon:url("icons/settings-glass.svg")}
+:root[data-theme=aero] #apps [data-app="YouTube"]{
+    --glass-icon:url("icons/youtube-retro.svg");--icon-width:12vw;
+}
+:root:is([data-theme=aqua],[data-theme=aero],[data-theme=mistral])
+    #apps :is([data-app="YouTube"],[data-app="Jellyfin"],#settings-button) img{display:none}
+:root:is([data-theme=aqua],[data-theme=aero],[data-theme=mistral])
+    #apps :is([data-app="YouTube"],[data-app="Jellyfin"],#settings-button)::before{
+    content:"";width:var(--icon-width,6.5vw);height:6.5vw;
+    background:var(--glass-icon) center/contain no-repeat;
+    filter:drop-shadow(0 .18em .3em #00214288);
+}
+@supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
+    :root[data-theme=aqua] #scrim{
+        background:#00133255;
+        -webkit-backdrop-filter:blur(.56em) saturate(135%);
+        backdrop-filter:blur(.56em) saturate(135%);
+    }
+    :root[data-theme=aqua] #prompt[role=dialog]{
+        background:linear-gradient(150deg,#86dfff47,#0c488580 38%,#032850b8),#02244970;
+        border-color:#c5f6ffa6;
+        box-shadow:inset 0 1px #ffffff80,inset 0 0 1.35em #8adfff30,0 1em 3em #00143399;
+    }
+    :root[data-theme=aqua] #prompt button.row:not(:focus){background:#115386ad}
 }
