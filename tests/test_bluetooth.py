@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-import importlib.util
 import subprocess
 import sys
 import unittest
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, call, patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'config/includes.chroot/opt/hlmo-tv'))
@@ -82,34 +80,22 @@ class Bluetooth(unittest.TestCase):
         self.assertTrue(recovery.poll())
         self.assertEqual(recovery.last_headsets,())
 
-    def test_pairing_state_released_even_when_bluez_cleanup_fails(self):
-        dbus=ModuleType('dbus')
-        dbus.service=ModuleType('dbus.service')
-        dbus.service.Object=object
-        dbus.service.method=lambda *args,**kwargs: lambda func: func
-        dbus.DBusException=RuntimeError
-        dbus.mainloop=ModuleType('dbus.mainloop')
-        dbus.mainloop.glib=ModuleType('dbus.mainloop.glib')
-        dbus.mainloop.glib.DBusGMainLoop=Mock()
-        bus=Mock()
-        manager=Mock()
-        manager.RegisterAgent.side_effect=RuntimeError('BlueZ restarted')
-        manager.UnregisterAgent.side_effect=RuntimeError('Agent disappeared')
-        bus.close.side_effect=RuntimeError('Bus disconnected')
-        dbus.SystemBus=lambda **kwargs: bus
-        dbus.Interface=lambda *args: manager
-        gi=ModuleType('gi')
-        gi.repository=ModuleType('gi.repository')
-        gi.repository.GLib=SimpleNamespace(MainLoop=Mock())
-        modules={'dbus':dbus,'dbus.service':dbus.service,'dbus.mainloop':dbus.mainloop,
-                 'dbus.mainloop.glib':dbus.mainloop.glib,'gi':gi,'gi.repository':gi.repository}
-        spec=importlib.util.spec_from_file_location('pairing_test_module',Path(bluetooth.__file__).with_name('pairing.py'))
-        pairing=importlib.util.module_from_spec(spec)
-        with patch.dict(sys.modules,modules):
-            spec.loader.exec_module(pairing)
-            pairing.Agent=Mock()
-            pairing.busy=True
-            with self.assertLogs('pairing_test_module',level='WARNING'):
-                pairing.worker('00:11:22:33:44:55')
-            self.assertFalse(pairing.status()['busy'])
-            self.assertEqual(pairing.status()['error'],'BlueZ restarted')
+    def test_agent_crash_and_hang_release_launcher(self):
+        import pairing
+        import tempfile
+        import time
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp)/'helper.py'
+            with patch.object(pairing, 'helper', script), patch.object(pairing, 'deadline_seconds', .5):
+                for code, expected in [('raise SystemExit(13)', 'stopped'),
+                                       ('import time; time.sleep(20)', 'timed out')]:
+                    script.write_text(code)
+                    pairing.pair('00:11:22:33:44:55')
+                    with self.assertRaises(RuntimeError):
+                        pairing.pair('00:11:22:33:44:55')
+                    deadline = time.monotonic() + 4
+                    while pairing.status()['busy'] and time.monotonic() < deadline:
+                        time.sleep(.02)
+                    self.assertFalse(pairing.status()['busy'])
+                    self.assertIn(expected, pairing.status()['error'])
+                    self.assertIsNone(pairing.status()['prompt'])

@@ -200,6 +200,8 @@ def run(app,commands,recovery,display_state,apps,user_agent):
                 if was_preview:
                     if not safe_start(HOME+'?settings=display') and not safe_start(HOME,'auto','auto'): raise RuntimeError('Display rollback failed')
                     active='Home';continue
+                print(f'<4>Launcher child stopped: Cog={proc.poll() if proc else None}, '
+                      f'Weston={compositor.poll() if compositor else None}',flush=True)
                 failed=active
                 recovery.update(app=failed,title='Application stopped',detail='The browser stopped unexpectedly. You can retry or return home.',category='network')
                 if not safe_start(HOME+'?recovery=1') and not safe_start(HOME+'?recovery=1','auto','auto'):

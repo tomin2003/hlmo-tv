@@ -19,6 +19,11 @@ async function action(c,a,data={}) {
     message('Working…',true);
     try{
         const r=await api(endpoint(c,a),data);
+        if(c==='bluetooth'&&a==='pair'){
+            message('Pairing…',true);
+            watchPairing(r.attempt);
+            return;
+        }
         if(g===generation&&!$('#settings').hidden&&category===c){
             const active=document.activeElement;
             const restore=details.contains(active)||active===before&&details.contains(before);
@@ -31,7 +36,6 @@ async function action(c,a,data={}) {
             }
         }
         message('');
-        if(c==='bluetooth'&&a==='pair')watchPairing();
         indicators();
     }catch(e){showFailure(e.message)}finally{busy=false}
 }
