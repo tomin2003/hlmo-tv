@@ -46,6 +46,7 @@ xkb-data
 pulseaudio
 pulseaudio-utils
 pulseaudio-module-bluetooth
+upower
 gstreamer1.0-pulseaudio
 libasound2-plugins
 make

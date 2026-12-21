@@ -95,7 +95,7 @@ J *command_json(int seconds,const char *const *argv){g_autofree char *s=command(
 J *config_defaults(void){
     J *o=OBJ();ADD(o,"schema",INT(1));ADD(o,"jellyfin",STR(""));ADD(o,"fixed",BOOL(false));
     ADD(o,"audio",STR("auto"));ADD(o,"display",STR("auto"));ADD(o,"mode",STR("auto"));
-    ADD(o,"osd_clock",BOOL(false));ADD(o,"ssh",BOOL(false));ADD(o,"remote",OBJ());ADD(o,"back_hold_ms",INT(1500));return o;
+    ADD(o,"ssh",BOOL(false));ADD(o,"remote",OBJ());ADD(o,"back_hold_ms",INT(1500));return o;
 }
 static J *config_unlocked(void){
     g_autofree char *path=state_path("device.json");
@@ -104,9 +104,8 @@ static J *config_unlocked(void){
     g_autoptr(J) o=load_json(path);
     if(!o||!json_object_is_type(o,json_type_object))return fail("Invalid settings JSON. Restore device.json from backup.");
     if((get(o,"schema")&&integer(o,"schema")!=1)||(get(o,"remote")&&!json_object_is_type(get(o,"remote"),json_type_object))||
-        (get(o,"osd_clock")&&!json_object_is_type(get(o,"osd_clock"),json_type_boolean))||
         (get(o,"back_hold_ms")&&(integer(o,"back_hold_ms")<750||integer(o,"back_hold_ms")>4000)))return fail("Invalid or unsupported settings");
-    json_object_object_foreach(o,key,value){ADD(defaults,key,copy(value));}
+    json_object_object_foreach(o,key,value){if(!EQ(key,"osd_clock"))ADD(defaults,key,copy(value));}
     const char *fields[]={"jellyfin","audio","display","mode"};
     for(size_t i=0;i<G_N_ELEMENTS(fields);i++)if(!str(defaults,fields[i]))return fail("Invalid setting: %s",fields[i]);
     ADD(defaults,"schema",INT(1));return g_steal_pointer(&defaults);

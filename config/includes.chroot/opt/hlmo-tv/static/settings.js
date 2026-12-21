@@ -13,7 +13,6 @@ function render(c,d){
         heading('Date & time');
         row(details,'Automatic date & time','Synchronize with internet time',d.ntp?'On':'Off',()=>action(c,'ntp',{on:!d.ntp}),'ntp');
         row(details,'Time zone',prettyZone(d.zone),'›',()=>zonePicker(d),'timezone');
-        row(details,'OSD clock','Always show a broadcast-style clock in the upper-left corner',d.osd_clock?'On':'Off',()=>action(c,'osd',{on:!d.osd_clock}),'osd-clock');
         row(details,'24-hour format','Clock display',d.format==='24'?'On':'Off',()=>action(c,'format',{format:d.format==='24'?'12':'24'}),'clock-format');
     }else if(c==='system')systemMenu(d);
     else if(c==='audio'){
@@ -65,6 +64,7 @@ async function watchBluetooth(){
         if(!prompt.hidden)return;
         const data=await api(endpoint('bluetooth'));
         if(g!==generation||busy||!prompt.hidden)return;
+        if(data.error){message(data.error);return;}
         const signature=JSON.stringify(data);
         if(signature===bluetoothSnapshot)return;
         bluetoothSnapshot=signature;

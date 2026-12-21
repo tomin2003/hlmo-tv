@@ -8,7 +8,7 @@
 | Hardware | C modules use GDBus for Bluetooth and NetworkManager secrets, bounded system commands for hardware/status operations, and native GStreamer media probing. |
 | Input | Linux evdev devices, grouping, learning, controlled grabs, native repeat/Back state, uinput, asynchronous volume keys. |
 | Maintenance | Native update runner serializes APT operations and preserves operating-mode protections. |
-| Feedback | C writes bounded read-only feedback JSON; the isolated WPE extension renders volume and clock OSDs. |
+| Feedback | C writes bounded read-only feedback JSON; the isolated WPE extension renders volume feedback. |
 | UI | HTML, CSS and JavaScript for DOM rendering and navigation; no privileged system API is available to external web pages. |
 
 See [native migration](c-migration.md) and [validation](validation.md).

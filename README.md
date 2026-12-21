@@ -63,7 +63,7 @@ Select the normal live entry. Open Settings → Storage to see the actual operat
 
 Arrow keys navigate, Enter selects and Esc goes back. F12 goes Home. A managed remote can map Back, hold it to restart the launcher, and map F8 for the application keyboard. Sound automatically prefers connected Bluetooth headphones and offers HDMI and speaker outputs. Display changes retain the confirmation timer. SSH is off initially. Configure its key or password login under System.
 
-Bluetooth discovery runs in the background, updates the device list while scanning, and can be cancelled. Pairing prompts have deadlines; switching Bluetooth off cancels the current operation before powering the adapter down. The status bar distinguishes Wi-Fi association and signal strength, Ethernet connectivity, and Bluetooth off/on/connected/busy states. Under **Date & time**, enable **OSD clock** for a persistent white, black-outlined broadcast-style clock over the launcher and supported WebKit page/fullscreen playback. It respects the configured timezone and 12/24-hour preference. Native video surfaces and some non-DOM fullscreen modes may not show WebKit overlays.
+Bluetooth discovery runs in the background, updates the device list while scanning, and can be cancelled. Pairing prompts have deadlines; switching Bluetooth off cancels the current operation before powering the adapter down. The status bar distinguishes Wi-Fi association and signal strength, Ethernet connectivity, and Bluetooth off/on/connected/busy states.
 
 
 ## Source layout

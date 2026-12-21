@@ -13,10 +13,10 @@ function bluetoothMenu(d){
     }
     if(!d.powered)return;
     heading('Devices');
-    row(details,d.discovering||d.operation==='scan'?'Discovering devices…':'Discover devices','Scan for 10 seconds','↻',()=>action('bluetooth','scan'),'bt-scan');
+    row(details,d.discovering||d.operation==='scan'?'Discovering devices…':'Discover devices',d.busy&&d.operation!=='scan'?'Cancel current operation and scan':'Scan for 20 seconds','↻',()=>action('bluetooth','scan'),'bt-scan');
     if(!d.devices.length)empty('No Bluetooth devices discovered');
     for(const n of d.devices){
-        const state=n.connected?'Connected':n.paired?'Paired':'Available';
+        const state=n.connected?'Connected':n.paired?'Paired':n.stale?'Previously seen · rediscover':'Available';
         row(details,n.name,state,'›',()=>{
             if(!n.paired){action('bluetooth','pair',{mac:n.mac});return}
             openPrompt('bt-device',n.name,true);

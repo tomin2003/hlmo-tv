@@ -1,0 +1,45 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Run only in the disposable Debian CI container, not on the host appliance.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+test "$(id -u)" = 0
+work=$(mktemp -d)
+pid=
+cleanup(){
+    if [[ -n "$pid" ]]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
+    rm -rf "$work"
+}
+trap cleanup EXIT
+chmod 0755 "$work"
+mkdir "$work/runtime" "$work/state"
+chown pulse:pulse "$work/runtime" "$work/state"
+chmod 0700 "$work/state"
+cp /etc/pulse/system.pa "$work/system.pa"
+config/includes.chroot/usr/lib/hlmo-tv/configure-audio "$work/system.pa"
+cp "$work/system.pa" "$work/once"
+config/includes.chroot/usr/lib/hlmo-tv/configure-audio "$work/system.pa"
+# Idempotent active module definitions, one owner of BlueZ.
+test "$(grep -c '^load-module module-bluetooth-discover ' "$work/system.pa")" = 1
+test "$(grep -c '^load-module module-native-protocol-unix ' "$work/system.pa")" = 1
+test "$(grep -c '^load-module module-bluetooth-policy ' "$work/system.pa")" = 1
+# Exercise real protocol authentication independently of unavailable CI hardware.
+grep '^load-module module-native-protocol-unix ' "$work/system.pa" |
+    sed "s@/run/pulse/native@$work/runtime/native@" > "$work/test.pa"
+echo 'load-module module-null-sink sink_name=ci_test' >> "$work/test.pa"
+chmod 0644 "$work/test.pa"
+useradd -M -g pulse-access -s /usr/sbin/nologin hlmo-ci-audio
+useradd -M -s /usr/sbin/nologin hlmo-ci-denied
+runuser -u pulse -- env HOME="$work/state" PULSE_RUNTIME_PATH="$work/runtime" PULSE_STATE_PATH="$work/state" \
+    pulseaudio -n --file="$work/test.pa" --daemonize=no --disallow-exit --exit-idle-time=-1 --log-target=stderr >"$work/log" 2>&1 &
+pid=$!
+for i in {1..50}; do
+    if runuser -u hlmo-ci-audio -- env PULSE_SERVER="unix:$work/runtime/native" pactl info >"$work/info" 2>/dev/null; then break; fi
+    sleep .1
+done
+if ! grep -q 'Default Sink: ci_test' "$work/info"; then cat "$work/log"; exit 1; fi
+runuser -u hlmo-ci-audio -- env PULSE_SERVER="unix:$work/runtime/native" pactl set-sink-volume ci_test 45%
+runuser -u hlmo-ci-audio -- env PULSE_SERVER="unix:$work/runtime/native" pactl get-sink-volume ci_test | grep -q '45%'
+if runuser -u hlmo-ci-denied -- env PULSE_SERVER="unix:$work/runtime/native" pactl info; then echo 'Unauthorized client connected' >&2; exit 1; fi
+if grep -Ei 'running in system mode|failed to open cookie file|failed to load authentication key' "$work/log"; then exit 1; fi
+echo 'PASS real PulseAudio non-system daemon, group authentication, denied foreign user and volume control'

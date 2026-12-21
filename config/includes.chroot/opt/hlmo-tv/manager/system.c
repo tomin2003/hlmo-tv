@@ -60,16 +60,11 @@ char *clock_text(void){
     if(!tz)tz=g_time_zone_new_utc();
     g_autoptr(GDateTime) now=g_date_time_new_now(tz);return g_date_time_format(now,EQ(fmt,"24")?"%H:%M":"%I:%M %p");
 }
-void publish_clock(void){
-    g_autoptr(J) c=config_read();g_autofree char *z=zone(),*fmt=clock_format(),*path=feedback_path("clock.json");
-    g_autoptr(J) o=OBJ();ADD(o,"enabled",BOOL(boolean(c,"osd_clock")));ADD(o,"zone",STR(z));ADD(o,"format",STR(fmt));
-    if(!write_json(path,o,0644,false))g_warning("Clock feedback: %s",last_error());
-}
 static J *date_status(void){
     g_autoptr(J) c=config_read();if(!c)return NULL;
     g_autofree char *z=zone(),*fmt=clock_format(),*ntp=RUN(4,"timedatectl","show","-p","NTP","--value"),*zones=RUN(6,"timedatectl","list-timezones");
     if(!ntp||!zones)return fail("Date and time service unavailable");
-    J *o=OBJ();ADD(o,"zone",STR(z));ADD(o,"format",STR(fmt));ADD(o,"osd_clock",BOOL(boolean(c,"osd_clock")));ADD(o,"ntp",BOOL(EQ(ntp,"yes")));ADD(o,"zones",lines(zones));return o;
+    J *o=OBJ();ADD(o,"zone",STR(z));ADD(o,"format",STR(fmt));ADD(o,"ntp",BOOL(EQ(ntp,"yes")));ADD(o,"zones",lines(zones));return o;
 }
 J *time_action(const char *action,J *data){
     if(!action)return date_status();
@@ -91,9 +86,8 @@ J *time_action(const char *action,J *data){
     else if(EQ(action,"format")){
         const char *f=required(data,"format");g_autofree char *path=state_path("time-format");
         if(EQ(f,"12")||EQ(f,"24"))ok=write_data(path,f,0600,true);else fail("Invalid clock format");
-    }else if(EQ(action,"osd")&&json_object_is_type(get(data,"on"),json_type_boolean))ok=config_save("osd_clock",BOOL(boolean(data,"on")));
+    }
     else fail("Invalid time operation");
-    if(ok)publish_clock();
     g_mutex_unlock(&time_lock);return ok?date_status():NULL;
 }
 char *check_url(const char *url){

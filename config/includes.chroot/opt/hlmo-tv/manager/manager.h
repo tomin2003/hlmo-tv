@@ -83,7 +83,6 @@ J *updates_action(const char *action,J *data);
 J *ssh_action(const char *action,J *data);
 J *time_action(const char *action,J *data);
 char *clock_text(void);
-void publish_clock(void);
 
 J *network_action(const char *action,J *data);
 J *network_indicators(void);

@@ -152,7 +152,7 @@ int lifecycle_run(void){
     g_strfreev(browser_env);browser_env=NULL;g_free(groups);groups=NULL;media_configure();
     if(!browser_env_init())return 1;
     g_autoptr(J) cfg=config_read();if(!cfg){g_warning("%s",last_error());g_strfreev(browser_env);g_free(groups);return 1;}
-    publish_clock();media_publish(str(cfg,"jellyfin"));
+    media_publish(str(cfg,"jellyfin"));
     g_autoptr(J) ssh_data=OBJ();ADD(ssh_data,"on",BOOL(boolean(cfg,"ssh")));g_autoptr(J) ssh=ssh_action("toggle",ssh_data);if(!ssh)g_warning("SSH startup failed: %s",last_error());
     if(http_start(8080)!=0){g_warning("Cannot start local API server");g_strfreev(browser_env);g_free(groups);media_shutdown();return 1;}
     GThread *input=g_thread_new("input",input_worker,NULL);audio_thread=g_thread_new("audio-monitor",audio_monitor,NULL);

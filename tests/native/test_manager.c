@@ -15,7 +15,8 @@
 #define DP AP "/dev_00_11_22_33_44_55"
 static GMainLoop *fake_loop;
 static bool powered=true,discovering,paired,connected,trusted;
-static char *agent_owner,*agent_path;
+static char *agent_owner,*agent_path,*scan_owner;
+static unsigned pairs;
 static GDBusMethodInvocation *pair_inv;
 static const char xml[]="<node>"
  "<interface name='org.freedesktop.DBus.ObjectManager'><method name='GetManagedObjects'><arg type='a{oa{sa{sv}}}' direction='out'/></method></interface>"
@@ -33,6 +34,7 @@ static GVariant *managed(void){
     GVariantBuilder data,interfaces,p;g_variant_builder_init(&data,G_VARIANT_TYPE("a{oa{sa{sv}}}"));
     g_variant_builder_init(&interfaces,G_VARIANT_TYPE("a{sa{sv}}"));g_variant_builder_init(&p,G_VARIANT_TYPE_VARDICT);g_variant_builder_add(&p,"{sv}","Powered",g_variant_new_boolean(powered));g_variant_builder_add(&p,"{sv}","Discovering",g_variant_new_boolean(discovering));
     g_variant_builder_add(&interfaces,"{s@a{sv}}",AD,g_variant_builder_end(&p));g_variant_builder_add(&data,"{o@a{sa{sv}}}",AP,g_variant_builder_end(&interfaces));
+    if(!discovering&&!paired&&!pair_inv)return g_variant_new("(@a{oa{sa{sv}}})",g_variant_builder_end(&data));
     g_variant_builder_init(&interfaces,G_VARIANT_TYPE("a{sa{sv}}"));g_variant_builder_init(&p,G_VARIANT_TYPE_VARDICT);
     g_variant_builder_add(&p,"{sv}","Adapter",g_variant_new_object_path(AP));g_variant_builder_add(&p,"{sv}","Address",g_variant_new_string("00:11:22:33:44:55"));g_variant_builder_add(&p,"{sv}","Alias",g_variant_new_string("Test accessory"));g_variant_builder_add(&p,"{sv}","Paired",g_variant_new_boolean(paired));g_variant_builder_add(&p,"{sv}","Connected",g_variant_new_boolean(connected));
     g_variant_builder_add(&interfaces,"{s@a{sv}}",DV,g_variant_builder_end(&p));g_variant_builder_add(&data,"{o@a{sa{sv}}}",DP,g_variant_builder_end(&interfaces));
@@ -43,10 +45,16 @@ static void fake_method(GDBusConnection *bus,const char *sender,const char *path
     if(EQ(method,"GetManagedObjects")){g_dbus_method_invocation_return_value(inv,managed());return;}
     if(EQ(method,"RegisterAgent")){const char *p,*cap;g_variant_get(args,"(&o&s)",&p,&cap);g_free(agent_owner);g_free(agent_path);agent_owner=g_strdup(sender);agent_path=g_strdup(p);}
     else if(EQ(method,"UnregisterAgent")){g_clear_pointer(&agent_owner,g_free);g_clear_pointer(&agent_path,g_free);}
-    else if(EQ(method,"StartDiscovery")){assert(powered);discovering=true;}
-    else if(EQ(method,"StopDiscovery"))discovering=false;
+    else if(EQ(method,"StartDiscovery")){assert(powered&&!discovering);discovering=true;g_free(scan_owner);scan_owner=g_strdup(sender);}
+    else if(EQ(method,"StopDiscovery")){assert(EQ(scan_owner,sender));discovering=false;g_clear_pointer(&scan_owner,g_free);}
     else if(EQ(method,"Pair")){
-        assert(powered&&!discovering&&agent_owner&&!pair_inv);pair_inv=inv;
+        assert(powered&&discovering&&EQ(scan_owner,sender)&&EQ(agent_owner,sender)&&!pair_inv);pair_inv=inv;
+        if(++pairs==2){
+            /* BlueZ cancels the agent, but deliberately never completes Pair.
+             * The appliance must actively cancel the outstanding transaction. */
+            g_dbus_connection_call(bus,agent_owner,agent_path,AG,"Cancel",NULL,NULL,G_DBUS_CALL_FLAGS_NONE,3000,NULL,NULL,NULL);
+            return;
+        }
         g_dbus_connection_call(bus,agent_owner,agent_path,AG,"RequestConfirmation",g_variant_new("(ou)",DP,123456u),NULL,G_DBUS_CALL_FLAGS_NONE,10000,NULL,pair_reply,g_object_ref(inv));return;
     }else if(EQ(method,"CancelPairing")){
         if(pair_inv){g_dbus_method_invocation_return_dbus_error(pair_inv,BZ ".Error.AuthenticationCanceled","Cancelled");pair_inv=NULL;}
@@ -80,7 +88,7 @@ static int fake_server(void){
     if(g_main_context_find_source_by_id(NULL,timer))g_source_remove(timer);
     if(g_main_context_find_source_by_id(NULL,sig))g_source_remove(sig);
     for(size_t i=0;i<6;i++)g_dbus_connection_unregister_object(b,ids[i]);
-    g_main_loop_unref(fake_loop);g_free(agent_owner);g_free(agent_path);return 0;
+    g_main_loop_unref(fake_loop);g_free(agent_owner);g_free(agent_path);g_free(scan_owner);return 0;
 }
 static bool wait_state(const char *field,bool value,bool pairing){
     double deadline=now_sec()+12;
@@ -98,33 +106,46 @@ static void test_bluetooth(const char *exe){
     assert(wait_state("powered",true,false));
     g_autoptr(J) d=OBJ(),r=bluetooth_action("scan",d);assert(r&&wait_state("discovering",true,false));g_clear_pointer(&r,json_object_put);
     ADD(d,"mac",STR("00:11:22:33:44:55"));r=bluetooth_action("pair",d);assert(r);g_clear_pointer(&r,json_object_put);
-    g_autoptr(J) first=wait_prompt();assert(first&&EQ(str(first,"kind"),"confirm"));assert(wait_state("discovering",false,false));
+    g_autoptr(J) first=wait_prompt();assert(first&&EQ(str(first,"kind"),"confirm"));assert(wait_state("discovering",true,false));
     ADD(d,"on",BOOL(false));r=bluetooth_action("radio",d);assert(r);g_clear_pointer(&r,json_object_put);
     assert(wait_state("busy",false,true)&&wait_state("powered",false,false));
     ADD(d,"on",BOOL(true));r=bluetooth_action("radio",d);assert(r);g_clear_pointer(&r,json_object_put);assert(wait_state("busy",false,true));
+    r=bluetooth_action("scan",d);assert(r);g_clear_pointer(&r,json_object_put);
+    assert(wait_state("discovering",true,false));
+    r=bluetooth_status();assert(LEN(get(r,"devices"))==1);g_clear_pointer(&r,json_object_put);
+    r=bluetooth_action("cancel",d);assert(r);g_clear_pointer(&r,json_object_put);
+    assert(wait_state("busy",false,true)&&wait_state("discovering",false,false));
+    r=bluetooth_status();assert(LEN(get(r,"devices"))==1&&boolean(AT(get(r,"devices"),0),"stale"));g_clear_pointer(&r,json_object_put);
+    /* Pair rediscovery finds the temporary device again. Mock cancels this attempt. */
+    r=bluetooth_action("pair",d);assert(r);g_clear_pointer(&r,json_object_put);
+    assert(wait_state("busy",false,true)&&wait_state("discovering",false,false));
+    g_autoptr(J) failed=pairing_status();assert(*str(failed,"error"));
     r=bluetooth_action("pair",d);assert(r);g_clear_pointer(&r,json_object_put);
     g_autoptr(J) second=wait_prompt();assert(second&&integer(first,"id")!=integer(second,"id"));
     ADD(d,"id",copy(get(first,"id")));ADD(d,"accept",BOOL(true));r=bluetooth_action("reply",d);assert(r);g_clear_pointer(&r,json_object_put);
     g_usleep(200000);g_autoptr(J) still=pairing_status();assert(get(still,"prompt")!=NULL);
     ADD(d,"id",copy(get(second,"id")));r=bluetooth_action("reply",d);assert(r);g_clear_pointer(&r,json_object_put);
     assert(wait_state("busy",false,true)&&wait_state("connected",true,false));
+    r=bluetooth_action("disconnect",d);assert(r);g_clear_pointer(&r,json_object_put);
+    assert(wait_state("busy",false,true)&&wait_state("connected",false,false));
+    r=bluetooth_action("connect",d);assert(r);g_clear_pointer(&r,json_object_put);
+    assert(wait_state("busy",false,true)&&wait_state("connected",true,false));
     bluetooth_shutdown();g_subprocess_send_signal(child,SIGTERM);assert(g_subprocess_wait_check(child,NULL,NULL));
-    puts("PASS native BlueZ discovery, cancel-before-power-off, retry, stale reply guard, trust and connection");
+    puts("PASS native BlueZ same-owner scan-to-pair, expiry cache, rediscovery, remote cancellation, power-off, stale reply guard and reconnect");
 }
 static void fixture(const char *dir,const char *name,const char *script){
     g_autofree char *path=g_build_filename(dir,name,NULL);assert(g_file_set_contents(path,script,-1,NULL));assert(!chmod(path,0700));
 }
 static void test_config(const char *tmp){
     hlmo_base=hlmo_state=tmp;
-    g_autoptr(J) c=config_read();assert(c&&integer(c,"schema")==1&&!boolean(c,"osd_clock"));
-    assert(config_save("jellyfin",STR("http://server:8096/web/")));assert(config_save("zone",STR("Asia/Tokyo")));assert(config_save("osd_clock",BOOL(true)));
+    g_autoptr(J) c=config_read();assert(c&&integer(c,"schema")==1&&!get(c,"osd_clock"));
+    assert(config_save("jellyfin",STR("http://server:8096/web/")));assert(config_save("zone",STR("Asia/Tokyo")));
     g_autofree char *file=state_path("device.json");struct stat st;assert(!stat(file,&st)&&(st.st_mode&0777)==0600);
-    g_clear_pointer(&c,json_object_put);c=config_read();assert(EQ(str(c,"zone"),"Asia/Tokyo")&&boolean(c,"osd_clock"));
-    publish_clock();g_autofree char *p=feedback_path("clock.json");g_autoptr(J) clock=load_json(p);assert(boolean(clock,"enabled")&&EQ(str(clock,"zone"),"Asia/Tokyo"));assert(!stat(p,&st)&&(st.st_mode&0777)==0644);
+    g_clear_pointer(&c,json_object_put);c=config_read();assert(EQ(str(c,"zone"),"Asia/Tokyo")&&!get(c,"osd_clock"));
     assert(write_data(file,"{",0600,true));g_clear_pointer(&c,json_object_put);c=config_read();assert(!c);assert(unlink(file)==0);
-    assert(write_data(file,"{\"jellyfin\":\"http://test/\"}",0600,true));assert(config_save("fixed",BOOL(true)));c=config_read();assert(integer(c,"schema")==1&&EQ(str(c,"jellyfin"),"http://test/"));
+    assert(write_data(file,"{\"jellyfin\":\"http://test/\",\"osd_clock\":true}",0600,true));assert(config_save("fixed",BOOL(true)));c=config_read();assert(integer(c,"schema")==1&&EQ(str(c,"jellyfin"),"http://test/")&&!get(c,"osd_clock"));
     assert(!parse("{\"bad\":1}junk"));assert(!parse("[1,]"));
-    puts("PASS native persistent settings, migration, permissions, strict JSON and clock publication");
+    puts("PASS native persistent settings, migration, permissions and strict JSON");
 }
 static void test_network(const char *tmp){
     fixture(tmp,"nmcli","#!/bin/sh\ncase \"$*\" in\n*'radio wifi'*) echo enabled;;\n*'DEVICE,TYPE,STATE,CONNECTION'*) printf 'wlan0:wifi:connected:home\\neth0:ethernet:disconnected:\\n';;\n*'IN-USE,SSID,BSSID,SIGNAL,SECURITY'*) printf '*:日本:01\\\\:02\\\\:03\\\\:04\\\\:05\\\\:06:44:WPA2\\n:日本:11\\\\:12\\\\:13\\\\:14\\\\:15\\\\:16:99:WPA2\\n';;\n*'IN-USE,SIGNAL'*) printf ':90\\n*:44\\n';;\n*'NAME,UUID,TYPE'*) printf 'home:uuid:wifi\\n';;\n*) exit 1;;\nesac\n");

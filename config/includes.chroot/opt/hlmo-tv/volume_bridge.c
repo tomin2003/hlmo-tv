@@ -20,21 +20,11 @@ static gchar *read_volume(gpointer unused)
     return read_feedback("/opt/hlmo-tv/extensions/feedback/volume.json");
 }
 
-static gchar *read_clock(gpointer unused)
-{
-    (void)unused;
-    return read_feedback("/opt/hlmo-tv/extensions/feedback/clock.json");
-}
-
 void hlmo_volume_bridge(JSCContext *ctx)
 {
     JSCValue *fn = jsc_value_new_function(ctx, "__hlmoReadVolume",
                                          G_CALLBACK(read_volume), NULL, NULL,
                                          G_TYPE_STRING, 0);
     jsc_context_set_value(ctx, "__hlmoReadVolume", fn);
-    g_object_unref(fn);
-    fn = jsc_value_new_function(ctx, "__hlmoReadClock", G_CALLBACK(read_clock),
-                                NULL, NULL, G_TYPE_STRING, 0);
-    jsc_context_set_value(ctx, "__hlmoReadClock", fn);
     g_object_unref(fn);
 }

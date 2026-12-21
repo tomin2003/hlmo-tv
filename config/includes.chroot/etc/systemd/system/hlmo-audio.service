@@ -1,11 +1,21 @@
 [Unit]
 Description=HLMO TV audio server
-After=sound.target bluetooth.service
+After=sound.target bluetooth.service hlmo-storage.service dbus.service
 Wants=bluetooth.service
 
 [Service]
 Type=notify
-ExecStart=/usr/bin/pulseaudio --system --daemonize=no --disallow-exit --exit-idle-time=-1 --log-target=journal
+User=pulse
+Group=pulse
+RuntimeDirectory=pulse
+RuntimeDirectoryMode=0755
+StateDirectory=pulse
+StateDirectoryMode=0700
+Environment=PULSE_RUNTIME_PATH=/run/pulse
+Environment=PULSE_STATE_PATH=/var/lib/pulse
+Environment=HOME=/var/lib/pulse
+NoNewPrivileges=yes
+ExecStart=/usr/bin/pulseaudio -n --file=/etc/pulse/system.pa --daemonize=no --disallow-exit --exit-idle-time=-1 --log-target=journal
 Restart=on-failure
 
 [Install]

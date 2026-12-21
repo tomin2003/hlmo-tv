@@ -13,15 +13,17 @@ systemctl disable ssh.socket 2>/dev/null || true
 systemctl enable hlmo-ssh-keygen.service
 systemctl enable bluetooth.service
 usermod -aG pulse-access root
+usermod -aG audio pulse
 if getent group bluetooth >/dev/null; then usermod -aG bluetooth pulse; fi
-# The appliance has one system PulseAudio server. Do not start a second
+# The appliance has one dedicated PulseAudio server. Do not start a second
 # per-user server or a PipeWire session manager claiming BlueZ profiles.
 systemctl --global mask pulseaudio.service pulseaudio.socket pipewire-pulse.service pipewire-pulse.socket wireplumber.service pipewire-media-session.service
 mkdir -p /etc/pulse/client.conf.d
 printf '%s\n' 'autospawn = no' 'default-server = unix:/run/pulse/native' > /etc/pulse/client.conf.d/90-hlmo.conf
-# Normalize active direct Bluetooth discovery entries to exactly one.
-sed -i -E '/^[[:space:]]*load-module[[:space:]]+module-(bluetooth|bluez5)-discover([[:space:]]|$)/d' /etc/pulse/system.pa
-printf '\nload-module module-bluetooth-discover\n' >> /etc/pulse/system.pa
+# Dedicated unprivileged appliance daemon; authenticate local peers by group,
+# not by a missing per-user cookie. Keep dynamic module loading for hotplug.
+# Start exactly one BlueZ discovery module, with native headset support.
+/usr/lib/hlmo-tv/configure-audio /etc/pulse/system.pa
 systemctl enable hlmo-audio.service
 systemctl enable systemd-timesyncd.service
 systemctl mask getty@tty1.service
