@@ -9,6 +9,7 @@ node tests/volume.cjs
 node tests/media.cjs
 node tests/indicators.cjs
 node tests/pairing.cjs
+node tests/appearance.cjs
 
 for path in config/includes.chroot/opt/hlmo-tv/static/*.js tests/*.cjs; do
     node --check "$path"

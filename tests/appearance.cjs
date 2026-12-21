@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
+const footer={children:[],replaceChildren(){this.children=[]},get childElementCount(){return this.children.length}};
+const rows=[], root={dataset:{}};
+const ctx=vm.createContext({document:{documentElement:root},$:()=>footer,
+    api:()=>new Promise(()=>{}),endpoint:()=>'',details:{},prompt:{},heading(){},
+    row(parent,title,sub,value,onclick){const r={title,onclick};rows.push(r);return r},
+    el(tag,text,parent){const item={text,children:[],dataset:{}};parent.children?.push(item);return item},
+    openPrompt(){},dialogActions(){},button:()=>({}),focus:item=>item.onfocus()});
+vm.runInContext(fs.readFileSync('config/includes.chroot/opt/hlmo-tv/static/appearance.js','utf8'),ctx);
+const keys=()=>footer.children.map(g=>g.children[0].text);
+const mapped={up:'KEY_W',ok:'KEY_SELECT',back:'KEY_BACK',home:'KEY_F3'};
+ctx.applyAppearance({theme:'aqua',hints:'auto',mapped});
+assert.deepEqual(keys(),['W ↓ ← →','Select','↩','F3']);
+for(const hints of ['keyboard','auto']){
+    ctx.applyAppearance({hints,mapped:hints==='auto'?{}:mapped});
+    assert.deepEqual(keys(),['↑ ↓ ← →','Enter','Esc','F12']);
+}
+ctx.applyAppearance({hints:'off'});
+assert.ok(footer.hidden);
+ctx.applyAppearance({theme:'aqua',hints:'remote',mapped:{home:''}});
+assert.ok(!footer.hidden);
+assert.deepEqual(keys(),['↑ ↓ ← →','OK','↩','⌂']);
+ctx.appearanceMenu({theme:'aqua',hints:'remote'});
+rows[0].onclick();
+assert.equal(rows.length,9);
+rows.find(r=>r.title==='Sakura').onfocus();
+assert.equal(root.dataset.theme,'sakura');
+ctx.promptCancel();
+assert.equal(root.dataset.theme,'aqua');
+console.log('PASS mapped, keyboard, remote and hidden hints and theme preview rollback');

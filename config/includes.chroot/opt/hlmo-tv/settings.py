@@ -3,6 +3,7 @@ import subprocess, re, threading, time
 from pathlib import Path
 from flask import Blueprint, request, abort, current_app
 import device, storage, updates, volumes
+from appearance import preferences, THEMES, HINTS
 settings = Blueprint('settings', __name__)
 lock = threading.Lock()
 
@@ -26,6 +27,7 @@ def failure(e): return {'error':str(e) if not isinstance(e,subprocess.TimeoutExp
 
 @settings.get('/api/settings/<category>')
 def status(category):
+    if category=='appearance': return preferences(device.read())
     if category=='storage': return volumes.status()
     if category=='updates': return updates.status()
     if category=='network': return network()
@@ -57,6 +59,10 @@ def change(category,action):
         v=d.get(k)
         if not isinstance(v,str) or not v or '\0' in v or len(v)>256: abort(400)
         return v
+    if category=='appearance':
+        options = {'theme': THEMES, 'hints': HINTS}
+        if action not in options or d.get('value') not in options[action]: abort(400)
+        return preferences(device.save(**{action:d['value']}))
     if category=='storage':
         if d.get('confirmed') is not True: abort(400)
         if action=='initialize':return volumes.initialize(val('identity'))

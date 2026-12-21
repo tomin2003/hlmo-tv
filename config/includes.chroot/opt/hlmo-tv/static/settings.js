@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 function render(c,d){
     details.replaceChildren();
-    if(c==='storage')storageMenu(d);
+    if(c==='appearance')appearanceMenu(d);
+    else if(c==='storage')storageMenu(d);
     else if(c==='updates')updatesMenu(d);
     else if(c==='network')networkMenu(d);
     else if(c==='bluetooth')bluetoothMenu(d);

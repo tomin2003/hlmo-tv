@@ -6,6 +6,7 @@
   <title>HLMO TV</title>
   <link rel="stylesheet" href="/static/keyboard.css">
   <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/themes.css">
 </head>
 <body>
   <header>
@@ -35,6 +36,7 @@
           <button data-category="network">Network &amp; Internet</button>
           <button data-category="bluetooth">Bluetooth</button>
           <button data-category="display">Display</button>
+          <button data-category="appearance">Appearance</button>
           <button data-category="audio">Sound</button>
           <button data-category="remote">Remote &amp; input</button>
           <button data-category="apps">Applications</button>
@@ -50,7 +52,7 @@
     </div>
     <p id="status" role="status" aria-live="polite"></p>
   </main>
-  <footer>↑ ↓ ← → &nbsp; Navigate &nbsp; · &nbsp; Enter &nbsp; Select &nbsp; · &nbsp; Esc &nbsp; Back &nbsp; · &nbsp; F12 &nbsp; Home</footer>
+  <footer id="hints" hidden></footer>
   <div id="scrim" hidden></div>
   <section id="prompt" role="dialog" aria-modal="true" hidden></section>
   <script src="/static/storage.js"></script>
@@ -59,6 +61,7 @@
   <script src="/static/keyboard-layout.js"></script>
   <script src="/static/framework.js"></script>
   <script src="/static/dialogs.js"></script>
+  <script src="/static/appearance.js"></script>
   <script src="/static/launcher.js"></script>
   <script src="/static/applications.js"></script>
   <script src="/static/display.js"></script>
