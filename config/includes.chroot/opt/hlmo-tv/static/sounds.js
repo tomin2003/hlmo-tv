@@ -50,7 +50,7 @@ const soundBanks = {
                  [64,225,1109,.059,1109,10],[67,238,554.5,.029,554.5,9],
                  [126,257,1319,.036,1319,13],[126,306,659.5,.041,659.5,12]],
         back:   [[0,147,988,.066,988,8],[0,151,494,.03,494,8],
-                 [72,224,740,.078,740,10],[75,125,1509,.005,1509,8]]
+                 [72,224,740,.078,740,10],[72,245,370,.039,370,10]]
     }
 };
 
@@ -136,5 +136,5 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('click',e=>{
     const button=e.target.closest('button');
-    if(button)playUISound(button.id==='back'?'back':'select');
+    if(button)playUISound((button.id==='back'||button.dataset?.cue==='back')?'back':'select');
 },true);

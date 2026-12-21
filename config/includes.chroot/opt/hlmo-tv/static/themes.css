@@ -84,7 +84,7 @@
 :root[data-theme=sakura] body:before{
     content:"";position:fixed;inset:0;z-index:-1;
     background:url("sakura.svg") right 3vw top 4vh/22vw auto no-repeat;opacity:.82}
-:root[data-theme=aqua] #home::before{
+:root[data-theme=aqua] body::before{
     content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
     background:url("aqua.svg") center/100% 100% no-repeat;
 }
@@ -95,18 +95,21 @@
 :root[data-theme=aero] footer{align-self:flex-start}
 /* Keep the skyline below the launcher tiles. */
 :root[data-theme=aero] #home{transform:translateY(-3.5vh)}
-:root[data-theme=aero] header{
-    padding:.35em .8em;color:white;--muted:white;text-shadow:0 1px 3px #001427;
+:root[data-theme=aero] :is(header,#settings){
+    --reflection:linear-gradient(116deg,transparent 11%,#eeffff17 14%,transparent 24%,transparent 61%,#eaffff12 65%,transparent 69%);
+    text-shadow:0 1px 3px #001427;
     border:1px solid #071c33b3;border-radius:.58em;
-    background:
-        linear-gradient(116deg,transparent 11%,#eeffff17 14%,transparent 24%,transparent 61%,#eaffff12 65%,transparent 69%),
-        linear-gradient(#557990b1,#233e58b4 47%,#04172bb7 51%,#0a3551c1);
     box-shadow:inset 0 1px 0 #ffffffa6,inset 0 0 0 1px #bdefff42,0 .16em .5em #00213e66;
+}
+:root[data-theme=aero] header{
+    padding:.35em .8em;color:white;--muted:white;
+    background:var(--reflection),linear-gradient(#557990b1,#233e58b4 47%,#04172bb7 51%,#0a3551c1);
     -webkit-backdrop-filter:blur(.85em) saturate(155%);
     backdrop-filter:blur(.85em) saturate(155%);
 }
+:root[data-theme=aero] header .quick{border-width:1px;border-radius:.45em}
 :root[data-theme=aero] header .quick:not(:focus){
-    border:1px solid #defaff4d;border-radius:.45em;
+    border-color:#defaff4d;
     background:linear-gradient(#c6eaff24,#06162954);
     box-shadow:inset 0 1px #ffffff38;
 }
@@ -144,7 +147,20 @@
         background:linear-gradient(150deg,#ffffff16,transparent 52%),color-mix(in srgb,var(--panel) 82%,transparent);
         box-shadow:inset 0 1px #ffffff42,0 1em 3em #0007;
     }
-    :root[data-theme=aero] :is(footer,#settings){background:#003e62bd}
+    :root[data-theme=aero] footer{background:#003e62bd}
+    :root[data-theme=aero] #settings{
+        background:var(--reflection),linear-gradient(#55799094,#1539599e 12%,#04172b99 58%,#07365491);
+        -webkit-backdrop-filter:blur(.38em) saturate(125%);
+        backdrop-filter:blur(.38em) saturate(125%);
+    }
+    :root[data-theme=mistral] #scrim{background:#04092155}
+    :root[data-theme=mistral] body #prompt[role=dialog]{
+        background:linear-gradient(125deg,#194769ba,#101b42c9 52%,#393366ae);
+        border-color:#c5efff75;
+        box-shadow:inset 0 1px #edffff70,inset 0 0 1.6em #9bdfff15,0 1em 3em #03082288;
+        -webkit-backdrop-filter:blur(1em) saturate(135%);
+        backdrop-filter:blur(1em) saturate(135%);
+    }
 }
 
 /* Keep the specular edge in place while focus changes the glass tint. */
@@ -178,5 +194,31 @@
         border-color:#c5f6ffa6;
         box-shadow:inset 0 1px #ffffff80,inset 0 0 1.35em #8adfff30,0 1em 3em #00143399;
     }
-    :root[data-theme=aqua] #prompt button.row:not(:focus){background:#115386ad}
 }
+
+/* Quiet reflections for idle controls. Reserve the bright rim and glow for focus. */
+:root[data-theme=aero]{
+    --idle:linear-gradient(165deg,#b3faff35,#50ced71c 46%,#00294330 49%,#00999e35),#00375199;
+    --rim:#beffff42;
+}
+:root[data-theme=aqua]{
+    --idle:linear-gradient(#78ccff55,#3b9bea30 46%,#05265455 50%,#08bcef26),#07396cb3;
+    --rim:#9eeaff50;
+}
+:root[data-theme=mistral]{
+    --idle:linear-gradient(125deg,#427da75c,#1b305259 56%,#7166b33d),#0b193475;
+    --rim:#b9daff30;
+}
+:root[data-theme=sakura]{
+    --idle:linear-gradient(115deg,#fff9f3bc,#ffdee9a6),#fff1f45c;
+    --rim:#bd627e33;
+    --shade:#a54e6b16;
+}
+:root:is([data-theme=aero],[data-theme=aqua],[data-theme=mistral],[data-theme=sakura])
+:is(#categories button,#details button.row,#prompt button.row,#prompt .dialog-actions button,#prompt>button,.actions button):not(:focus){
+    background:var(--idle);
+    border-color:var(--rim);
+    box-shadow:inset 0 1px #ffffff38,0 .12em .32em var(--shade,#00163226);
+}
+:root:is([data-theme=aero],[data-theme=aqua],[data-theme=mistral],[data-theme=sakura])
+#categories button[aria-current=true]:not(:focus){border-color:var(--accent)}
