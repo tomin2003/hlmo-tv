@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-#hints[hidden]{display:flex!important;visibility:hidden}
+#hints[aria-hidden="true"]{visibility:hidden}
 #hints{display:flex;flex-wrap:wrap;gap:.45em 1.65em;align-items:center}
 #hints>span{display:flex;gap:.55em;align-items:center}
 #hints kbd{font:inherit;font-weight:650;color:var(--text)}

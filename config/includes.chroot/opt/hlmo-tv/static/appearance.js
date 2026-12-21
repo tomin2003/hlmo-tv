@@ -8,7 +8,6 @@ const keyNames={UP:'↑',DOWN:'↓',LEFT:'←',RIGHT:'→',OK:'OK',ENTER:'Enter'
     PLAYPAUSE:'▶Ⅱ',PREVIOUSSONG:'Prev',NEXTSONG:'Next',FASTFORWARD:'⏩',REWIND:'⏪'};
 
 function hintGroups(mode,mapped={}){
-    if(mode==='off')return [];
     const remote=mode==='remote'||(mode==='auto'&&Object.keys(mapped).length>0);
     function key(action,fallback){
         const name=(mapped[action]||'').replace(/^(KEY|BTN)_/,'');
@@ -25,13 +24,16 @@ function applyAppearance(d){
     document.documentElement.dataset.sounds=d.sounds||'normal';
     document.documentElement.dataset.theme=Object.hasOwn(themes,d.theme)?d.theme:'classic';
     const footer=$('#hints');
+    const off=d.hints==='off';
+    footer.setAttribute('aria-hidden',String(off));
+    // Keep the exact line breaks and font metrics, even for custom mappings.
+    if(off&&footer.childElementCount)return;
     footer.replaceChildren();
-    for(const [keys,actionName] of hintGroups(d.hints==='off'?'auto':d.hints,d.mapped)){
+    for(const [keys,actionName] of hintGroups(off?'auto':d.hints,d.mapped)){
         const group=el('span',undefined,footer);
         el('kbd',keys,group);
         el('span',actionName,group);
     }
-    footer.hidden=d.hints==='off'||!footer.childElementCount;
 }
 async function refreshAppearance(){
     const revision=++appearanceRevision;

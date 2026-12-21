@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const vm=require('node:vm'),fs=require('node:fs'),assert=require('node:assert/strict');
-const footer={children:[],replaceChildren(){this.children=[]},get childElementCount(){return this.children.length}};
+const footer={children:[],setAttribute(name,value){this[name]=value},replaceChildren(){this.children=[]},get childElementCount(){return this.children.length}};
 const rows=[], root={dataset:{}};
 const ctx=vm.createContext({document:{documentElement:root},$:()=>footer,
     api:()=>new Promise(()=>{}),endpoint:()=>'',details:{},prompt:{},heading(){},
@@ -17,10 +17,10 @@ for(const hints of ['keyboard','auto']){
     assert.deepEqual(keys(),['↑ ↓ ← →','Enter','Esc','F12']);
 }
 ctx.applyAppearance({hints:'off'});
-assert.ok(footer.hidden);
-assert.equal(footer.childElementCount,4);
+assert.equal(footer['aria-hidden'],'true');
+assert.deepEqual(keys(),['↑ ↓ ← →','Enter','Esc','F12']);
 ctx.applyAppearance({theme:'aqua',hints:'remote',mapped:{home:''}});
-assert.ok(!footer.hidden);
+assert.equal(footer['aria-hidden'],'false');
 assert.deepEqual(keys(),['↑ ↓ ← →','OK','↩','⌂']);
 ctx.appearanceMenu({theme:'aqua',hints:'remote'});
 rows[0].onclick();
