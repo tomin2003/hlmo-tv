@@ -7,12 +7,12 @@ settings = Blueprint('settings', __name__)
 lock = threading.Lock()
 
 from commands import execute as run
-from network import nm,rows,network
-from bluetooth import bt,bluetooth,set_power,discover
-from time_settings import date
+from network import nm,network
+import bluetooth as bt
+from time_settings import date, publish_clock
 from mixer import audio_lock,audio_status,mixer_state
 def system_status():
-    logs=run('journalctl','-b','-u','hlmo-tv.service','-u','NetworkManager.service','-u','bluetooth.service','-p','warning','-n','16','-o','short-monotonic','--no-pager')
+    logs=run('journalctl','-b','-u','hlmo-tv.service','-u','NetworkManager.service','-u','bluetooth.service','-u','hlmo-audio.service','-p','warning','-n','16','-o','short-monotonic','--no-pager')
     return dict(media=current_app.config.get('HLMO_MEDIA'),version=Path(__file__).with_name('VERSION').read_text().strip(),ssh=device.ssh_status(),interfaces=[{'name':p.parent.name,'mac':p.read_text().strip()} for p in sorted(Path('/sys/class/net').glob('*/address')) if p.parent.name!='lo'],kernel=run('uname','-sr'),uptime=run('uptime','-p'),persistence=storage.status()['mode'],logs=[] if logs=='-- No entries --' else logs.splitlines())
 
 @settings.before_request
@@ -29,7 +29,7 @@ def status(category):
     if category=='storage': return volumes.status()
     if category=='updates': return updates.status()
     if category=='network': return network()
-    if category=='bluetooth': return bluetooth()
+    if category=='bluetooth': return bt.bluetooth()
     if category=='time': return date()
     if category=='system': return system_status()
     if category=='audio': return audio_status()
@@ -43,11 +43,13 @@ def status(category):
         import remote
         return remote.status()
     if category=='indicators':
-        ds=rows('-f','TYPE,STATE','device','status')
-        try: powered='Powered: yes' in bt('show',timeout=3)
-        except (RuntimeError,OSError,subprocess.TimeoutExpired): powered=False
-        fmt=Path('/var/lib/hlmo-tv/time-format')
-        return dict(wifi=any(r==['wifi','connected'] for r in ds),ethernet=any(r==['ethernet','connected'] for r in ds),bluetooth=powered,format=fmt.read_text().strip() if fmt.exists() else '24',clock=time.strftime('%H:%M' if not fmt.exists() or fmt.read_text().strip()=='24' else '%I:%M %p'))
+        from network import indicators as network_indicators
+        from time_settings import clock_text
+        info=network_indicators()
+        radio=bt.bluetooth()
+        return dict(**info,bluetooth=radio['powered'],bt_available=radio['available'],
+                    bt_connected=radio['connected'],bt_busy=radio['busy'] or radio['discovering'],
+                    clock=clock_text())
     abort(404)
 
 @settings.post('/api/settings/<category>/<action>')
@@ -121,6 +123,23 @@ def change(category,action):
         if d.get('confirmed') is not True: abort(400)
         run('systemctl','--no-block',action,timeout=5)
         return {'ok':True}
+    # Bluetooth must not hold the global network/time settings lock or
+    # prevent agent replies and cancellation while other commands run.
+    if category=='bluetooth':
+        if action=='reply':
+            bt.reply(d)
+            return {'ok':True}
+        if action=='cancel': bt.cancel()
+        elif action=='radio':
+            if type(d.get('on')) is not bool: abort(400)
+            bt.submit('radio',d['on'])
+        elif action=='scan': bt.submit('scan')
+        elif action in ('pair','connect','disconnect','remove'):
+            mac=val('mac')
+            if not re.fullmatch(r'(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}',mac): abort(400)
+            bt.submit(action,mac)
+        else: abort(404)
+        return bt.bluetooth()
     with lock:
         if category=='network':
             if action=='radio': nm('radio','wifi','on' if d.get('on') is True else 'off')
@@ -152,29 +171,6 @@ def change(category,action):
                 nm('device','disconnect',dev)
             else: abort(404)
             return network()
-        if category=='bluetooth':
-            from pairing import status as pairing_status
-            if action!='reply' and pairing_status()['busy']:
-                raise RuntimeError('Pairing in progress. Wait for it to finish before changing Bluetooth settings.')
-            if action=='radio': set_power(d.get('on') is True)
-            elif action=='scan': discover()
-            elif action in ('pair','connect','disconnect','remove'):
-                mac=val('mac')
-                if not re.fullmatch(r'(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}',mac): abort(400)
-                if action=='pair':
-                    from pairing import pair
-                    # Return the current device list before the agent begins
-                    # waiting for a PIN/confirmation; allow replies promptly.
-                    snapshot=bluetooth()
-                    pair(mac)
-                    return snapshot
-                else: bt(action,mac,timeout=30)
-            elif action=='reply':
-                from pairing import reply
-                reply(d)
-                return {'ok':True}
-            else: abort(404)
-            return bluetooth()
         if category=='time':
             if action=='zone':
                 zone=val('zone')
@@ -192,11 +188,14 @@ def change(category,action):
                 fmt=val('format')
                 if fmt not in ('12','24'): abort(400)
                 Path('/var/lib/hlmo-tv').mkdir(parents=True,exist_ok=True); Path('/var/lib/hlmo-tv/time-format').write_text(fmt)
+            elif action=='osd':
+                if type(d.get('on')) is not bool: abort(400)
+                device.save(osd_clock=d['on'])
             else: abort(404)
+            publish_clock()
             return date()
         abort(404)
 
 @settings.get('/api/settings/pairing')
 def pairing_status():
-    from pairing import status
-    return status()
+    return bt.status()

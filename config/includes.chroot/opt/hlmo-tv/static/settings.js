@@ -13,6 +13,7 @@ function render(c,d){
         heading('Date & time');
         row(details,'Automatic date & time','Synchronize with internet time',d.ntp?'On':'Off',()=>action(c,'ntp',{on:!d.ntp}),'ntp');
         row(details,'Time zone',prettyZone(d.zone),'›',()=>zonePicker(d),'timezone');
+        row(details,'OSD clock','Always show a broadcast-style clock in the upper-left corner',d.osd_clock?'On':'Off',()=>action(c,'osd',{on:!d.osd_clock}),'osd-clock');
         row(details,'24-hour format','Clock display',d.format==='24'?'On':'Off',()=>action(c,'format',{format:d.format==='24'?'12':'24'}),'clock-format');
     }else if(c==='system')systemMenu(d);
     else if(c==='audio'){
@@ -26,34 +27,55 @@ function render(c,d){
         row(details,'Refresh audio settings','','↻',()=>load('audio',true),'audio-refresh');
     }
 }
-async function watchPairing(){
-    if(pairingTimer)return;
-    let last='';
-    pairingTimer=setInterval(async()=>{
-        try{
-            const d=await api('/api/settings/pairing');
-            if(!d.busy){
-                clearInterval(pairingTimer);pairingTimer=null;
-                if(promptKind.startsWith('pair'))closePrompt();
-                if(category==='bluetooth'&&!$('#settings').hidden)load('bluetooth');
-                message(d.error||'Pairing complete');return;
-            }
-            if(!d.prompt)return;
-            const key=JSON.stringify(d.prompt);if(key===last)return;last=key;
-            const p=d.prompt;
-            const reply=(accept,value='')=>api(endpoint('bluetooth','reply'),{accept,value}).catch(e=>message(e.message));
+// Poll only while viewing Bluetooth (or while an operation is pending).
+let bluetoothPolling=false, bluetoothActive=false, bluetoothSnapshot='', lastPairPrompt=null;
+async function watchBluetooth(){
+    if(bluetoothPolling||busy)return;
+    const visible=category==='bluetooth'&&!$('#settings').hidden;
+    if(!visible&&!bluetoothActive)return;
+    const g=generation;
+    bluetoothPolling=true;
+    try{
+        const state=await api('/api/settings/pairing');
+        bluetoothActive=state.busy;
+        if(g!==generation||busy)return;
+        if(!visible)return;
+        const p=state.prompt;
+        if(!p){
+            if(promptKind.startsWith('pair'))closePrompt();
+            lastPairPrompt=null;
+        }else if(p.id!==lastPairPrompt&&(prompt.hidden||promptKind.startsWith('pair'))){
+            lastPairPrompt=p.id;
+            const reply=(accept,value='')=>api(endpoint('bluetooth','reply'),{id:p.id,accept,value}).catch(e=>message(e.message));
+            const cancel=()=>api(endpoint('bluetooth','cancel'),{}).catch(e=>message(e.message));
             if(p.kind==='pin'){
                 ask(p.message,false,v=>reply(true,v),()=>reply(false));
-                promptKind='pair-pin';return;
+                promptKind='pair-pin';
+            }else{
+                openPrompt('pair',p.message,true);promptCancel=p.kind==='display'?cancel:()=>reply(false);
+                if(p.kind==='confirm'){
+                    const a=dialogActions();
+                    focus(button(a,'Reject',()=>{closePrompt();reply(false)}));
+                    button(a,'Confirm',()=>{closePrompt();reply(true)});
+                }else focus(button(prompt,'Cancel pairing',()=>{closePrompt();cancel()}));
             }
-            openPrompt('pair',p.message,true);promptCancel=()=>reply(false);
-            if(p.kind==='confirm'){
-                const a=dialogActions();
-                focus(button(a,'Reject',()=>{closePrompt();reply(false)}));
-                button(a,'Confirm',()=>{closePrompt();reply(true)});
-            }else focus(button(prompt,'Close',()=>closePrompt()));
-        }catch(e){message(e.message)}
-    },700);
+        }
+        // Do not destroy an open dialog's return focus. Results become
+        // visible immediately after the user closes it.
+        if(!prompt.hidden)return;
+        const data=await api(endpoint('bluetooth'));
+        if(g!==generation||busy||!prompt.hidden)return;
+        const signature=JSON.stringify(data);
+        if(signature===bluetoothSnapshot)return;
+        bluetoothSnapshot=signature;
+        const active=document.activeElement, key=active.dataset.focus;
+        const index=controls(details).indexOf(active), scroll=details.scrollTop;
+        render('bluetooth',data);details.scrollTop=scroll;
+        if(index>=0){
+            const all=controls(details);
+            focus(all.find(b=>key&&b.dataset.focus===key)||all[Math.min(index,all.length-1)]||$('[data-category="bluetooth"]'));
+        }
+    }catch(e){if(visible)message(e.message)}
+    finally{bluetoothPolling=false}
 }
-// Four-way navigation: rank candidates by directional alignment, then distance.
-// The settings sidebar stays independent from the scrolling detail pane.
+setInterval(watchBluetooth,1000);

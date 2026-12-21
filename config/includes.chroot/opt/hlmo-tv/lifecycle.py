@@ -16,6 +16,8 @@ class ApplianceRequestHandler(WSGIRequestHandler):
 
 def run(app,commands,recovery,display_state,apps,user_agent):
     import diagnostics
+    from bluetooth import initialize
+    initialize()
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
@@ -30,6 +32,8 @@ def run(app,commands,recovery,display_state,apps,user_agent):
     errors=queue.Queue(maxsize=16)
     zone=device.read().get('zone')
     if zone: os.environ['TZ']=zone;time.tzset()
+    from time_settings import publish_clock
+    publish_clock()
     audio_recovery=AudioRecovery(device)
     audio_recovery.startup()
     def monitor_volume():
@@ -130,7 +134,7 @@ def run(app,commands,recovery,display_state,apps,user_agent):
         return proc.poll() is None
     def safe_start(url=HOME,output=None,mode=None):
         try: return start(url,output,mode)
-        except (OSError,RuntimeError,StopIteration) as exc:
+        except (OSError,RuntimeError,StopIteration,subprocess.TimeoutExpired) as exc:
             print(f'Display startup: {exc}',flush=True);return False
     def show_error(name,title,detail,category='network'):
         nonlocal active

@@ -75,3 +75,8 @@ footer{color:var(--muted);font-size:.7em;flex:none;white-space:nowrap}
 .ipv4-octets button{font-size:1.35em;font-variant-numeric:tabular-nums}
 .ipv4-octets button[aria-pressed=true],.ipv4-weights button[aria-pressed=true]{background:#456773;color:#fff}
 .ipv4-port{display:grid;gap:.5em}
+
+/* Indicate an active discovery/pairing operation without stealing focus. */
+@keyframes radio-pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.radio-busy{animation:radio-pulse 1.2s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.radio-busy{animation:none;filter:drop-shadow(0 0 3px #8cc9ff)}}

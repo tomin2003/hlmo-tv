@@ -10,6 +10,7 @@ async function load(name,enter=false) {
         const result=await api(endpoint(name));
         if(g!==generation)return;
         render(name,result);
+        if(name==='bluetooth'){bluetoothSnapshot=JSON.stringify(result);bluetoothActive=result.busy;watchBluetooth()}
         if(enter)focus(controls(details)[0]||$('[data-category="'+name+'"]'));
     }catch(e){if(g===generation)details.textContent=e.message}
 }
@@ -31,7 +32,7 @@ async function action(c,a,data={}) {
             }
         }
         message('');
-        if(c==='bluetooth'&&a==='pair')watchPairing();
+        if(c==='bluetooth'){bluetoothActive=r.busy;bluetoothSnapshot=JSON.stringify(r)}
         indicators();
     }catch(e){showFailure(e.message)}finally{busy=false}
 }

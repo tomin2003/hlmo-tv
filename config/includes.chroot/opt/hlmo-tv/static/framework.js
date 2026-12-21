@@ -2,7 +2,7 @@
 const $ = s => document.querySelector(s);
 const $$ = (s, root=document) => Array.from(root.querySelectorAll(s));
 const details = $('#details'), prompt = $('#prompt');
-let category='network', generation=0, pairingTimer=null, promptKind='', returnFocus=null;
+let category='network', generation=0, promptKind='', returnFocus=null;
 let busy=false, noticeTimer=null, tokenPromise=null, promptCancel=null;
 
 function controls(root=prompt.hidden?document:prompt) {

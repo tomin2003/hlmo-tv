@@ -20,7 +20,7 @@ jobs:
       - name: Install target development dependencies
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends git ca-certificates gcc libc6-dev make pkgconf libwpewebkit-2.0-dev python3-flask
+          apt-get install -y --no-install-recommends git ca-certificates gcc libc6-dev make pkgconf libwpewebkit-2.0-dev python3-flask python3-dbus python3-gi dbus-daemon
       - uses: actions/checkout@v4
       - name: Compile WPE extension and test API boundary
         shell: bash
@@ -30,3 +30,4 @@ jobs:
           mkdir -p extensions/feedback
           cc -O2 -g -fstack-protector-strong -D_FORTIFY_SOURCE=2 -Wl,-z,relro,-z,now,-z,noexecstack -fPIC -shared -o extensions/keyboard.so extension.c volume_bridge.c native/media.c $(pkg-config --cflags --libs wpe-web-process-extension-2.0)
           python3 api_smoke.py
+          timeout 45s dbus-run-session -- python3 ../../../../tests/bluez_bus.py

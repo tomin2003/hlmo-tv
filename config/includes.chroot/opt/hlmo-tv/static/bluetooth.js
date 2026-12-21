@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 function bluetoothMenu(d){
+    if(d.operation_error)empty(d.operation_error);
     if(d.error){
         empty(d.error);
         row(details,'Refresh Bluetooth','','↻',()=>load('bluetooth',true),'bt-refresh');
     }
     if(!d.available){empty('No Bluetooth controller available');return}
     row(details,'Bluetooth','Connect wireless accessories',d.powered?'On':'Off',()=>action('bluetooth','radio',{on:!d.powered}),'bt-radio');
+    if(d.busy){
+        const labels={scan:'Scanning for devices…',pair:'Pairing and connecting…',connect:'Connecting…',disconnect:'Disconnecting…',remove:'Forgetting device…',radio:'Changing Bluetooth power…'};
+        row(details,labels[d.operation]||'Bluetooth operation…','', 'Cancel',()=>action('bluetooth','cancel'),'bt-cancel');
+    }
     if(!d.powered)return;
     heading('Devices');
-    row(details,'Discover devices','Scan for 10 seconds','↻',()=>action('bluetooth','scan'),'bt-scan');
+    row(details,d.discovering||d.operation==='scan'?'Discovering devices…':'Discover devices','Scan for 10 seconds','↻',()=>action('bluetooth','scan'),'bt-scan');
     if(!d.devices.length)empty('No Bluetooth devices discovered');
     for(const n of d.devices){
         const state=n.connected?'Connected':n.paired?'Paired':'Available';

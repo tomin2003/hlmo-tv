@@ -107,11 +107,25 @@ document.addEventListener('keydown',e=>{
         }
     }
 });
+let indicatorPolling=false;
 async function indicators(){
+    if(indicatorPolling)return;
+    indicatorPolling=true;
     try{
         const d=await api(endpoint('indicators'));
-        $('#wifi-icon').hidden=!d.wifi;$('#ethernet-icon').hidden=!d.ethernet;$('#bt-icon').hidden=!d.bluetooth;$('#clock').textContent=d.clock;
+        const wifi=$('#wifi-icon'), bt=$('#bt-icon');
+        wifi.hidden=!d.wifi_available;
+        const strength=d.wifi_signal==null?'unknown':d.wifi_signal>=75?3:d.wifi_signal>=45?2:1;
+        wifi.src='/static/icons/wifi-'+(d.wifi?strength:d.wifi_enabled?'idle':'off')+'.svg';
+        wifi.alt=wifi.title=d.wifi?'Wi-Fi connected'+(d.wifi_signal==null?'':' ('+d.wifi_signal+'%)'):d.wifi_enabled?'Wi-Fi disconnected':'Wi-Fi off';
+        $('#ethernet-icon').hidden=!d.ethernet;
+        bt.hidden=!d.bt_available;
+        bt.src='/static/icons/bluetooth-'+(d.bt_connected?'connected':d.bluetooth?'idle':'off')+'.svg';
+        bt.classList.toggle('radio-busy',!!d.bt_busy);
+        bt.alt=bt.title=d.bt_busy?'Bluetooth operation in progress':d.bt_connected?'Bluetooth connected':d.bluetooth?'Bluetooth on':'Bluetooth off';
+        $('#clock').textContent=d.clock;
     }catch(e){}
+    finally{indicatorPolling=false}
 }
 let volumePolling=false,nativeVolume=false,lastVolumePoll=0,volumeRevision=0;
 async function updateVolume(){
@@ -122,7 +136,7 @@ async function updateVolume(){
     try{const state=await api(endpoint('volume'));if(revision===volumeRevision){updateAudioButton(state);window.dispatchEvent(new CustomEvent('hlmo-launcher-volume',{detail:JSON.stringify(state)}))}}catch(e){}
     finally{volumePolling=false}
 }
-indicators();updateVolume();setInterval(indicators,5000);
+indicators();updateVolume();setInterval(indicators,2500);
 window.addEventListener('hlmo-volume-state',e=>{
     try{updateAudioButton(JSON.parse(e.detail));window.dispatchEvent(new CustomEvent('hlmo-launcher-volume',{detail:e.detail}));nativeVolume=true;volumeRevision++;lastVolumePoll=performance.now()}catch(error){}
 });

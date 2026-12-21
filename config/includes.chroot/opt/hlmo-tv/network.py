@@ -31,3 +31,24 @@ def network():
     saved=[dict(zip(('name','uuid','type'),r)) for r in rows('-f','NAME,UUID,TYPE','connection','show') if len(r)==3 and r[2] in ('wifi','802-11-wireless')]
     return dict(devices=devices,wifi=wifi,networks=unique_networks(nets),saved=saved)
 
+
+
+def indicators():
+    """Never infer connection from radio power or a nearby access point."""
+    result = dict(wifi=False, wifi_available=False, wifi_enabled=False, wifi_signal=None,
+                  ethernet=False)
+    try:
+        # --rescan no reads the current AP cache, without triggering a scan.
+        ds = rows('-f','TYPE,STATE','device','status')
+        result['wifi_available'] = any(r[0]=='wifi' for r in ds if len(r)==2)
+        result['wifi'] = any(r[0]=='wifi' and r[1] in ('connected','connected (externally)') for r in ds if len(r)==2)
+        result['ethernet'] = any(r[0]=='ethernet' and r[1] in ('connected','connected (externally)') for r in ds if len(r)==2)
+        result['wifi_enabled'] = result['wifi_available'] and nm('radio','wifi',timeout=3)=='enabled'
+        if result['wifi']:
+            strengths = [int(r[1]) for r in rows('-f','IN-USE,SIGNAL','device','wifi','list','--rescan','no')
+                         if len(r)==2 and r[0]=='*' and r[1].isascii() and r[1].isdecimal()]
+            if strengths: result['wifi_signal'] = max(0,min(100,max(strengths)))
+    except Exception:
+        # Preserve whichever independent facts we obtained, not stale UI state.
+        pass
+    return result
