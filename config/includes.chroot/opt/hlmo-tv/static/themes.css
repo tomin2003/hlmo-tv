@@ -9,9 +9,8 @@
     --bg:#053360;--panel:#08294b;--surface:#124d80;--muted:#d0eeff;--accent:#86efff;
     --wall:radial-gradient(ellipse at 82% 120%,#00ccef 0%,transparent 55%),
         radial-gradient(ellipse at 15% -20%,#368abf,transparent 58%),linear-gradient(145deg,#00183e,#044282);
-    --shine:linear-gradient(159deg,#d9ffff61,#82ceff21 44%,#e0ffff66 45%,transparent 46%);
-    --tile:var(--shine),linear-gradient(159deg,#5196db99,#2964afad 45%,#103983cf 46%,#078dc4cc);
-    --active-tile:var(--shine),linear-gradient(159deg,#65bcee,#2877c7 45%,#004795 46%,#039bd6);
+    --tile:linear-gradient(165deg,#b3eaff68,#4190ce65 48%,#072c748f 49%,#048bc472);
+    --active-tile:linear-gradient(165deg,#c8faff91,#439feb88 48%,#083988a8 49%,#02a7e790);
     --selected:linear-gradient(#94e4ff,#2188ce 48%,#0052a2 49%,#078dc4);
     --edge:#97eaff85;--radius:1.1em;--glow:0 0 1.1em #55edff99;
 }
@@ -45,7 +44,8 @@
 [data-theme=aero]{
     --bg:#00689c;--panel:#0e4260;--surface:#10557a;--muted:#e3f7ff;--accent:#bcffcd;
     --edge:#ebffffa8;--focus:white;--radius:1em;--glow:0 0 1em #c7ff9a;
-    --tile:linear-gradient(165deg,#cfffff77,#007baacc 48%,#005587dd 49%,#098daaee);
+    --tile:linear-gradient(165deg,#cfffff62,#006e9985 48%,#004770ac 49%,#0076979c);
+    --active-tile:linear-gradient(165deg,#bcfffa82,#006a85a0 48%,#004366bf 49%,#00888db0);
     --selected:linear-gradient(165deg,#88dbd8,#007b91 48%,#005379 49%,#048696);
     --wall:url("aero.svg") center/100% 100% no-repeat,
         radial-gradient(ellipse 96% 35% at 92% 111%,#177035 25%,#72bb1d 90%,#bbeb56 99%,transparent 100%),
@@ -69,11 +69,11 @@
 :root[data-theme=sakura] h1{font-family:Georgia,serif;font-weight:400}
 :root[data-theme=sakura] body:before{
     content:"";position:fixed;inset:0;z-index:-1;
-    background:radial-gradient(ellipse 4% 9% at 86% 16%,#fff8 98%,transparent),
-        radial-gradient(ellipse 6% 6% at 93% 22%,#fff9 98%,transparent),
-        radial-gradient(ellipse 4% 8% at 88% 31%,#fff7 98%,transparent),
-        radial-gradient(ellipse 5% 7% at 81% 29%,#fff8 98%,transparent),
-        radial-gradient(ellipse 6% 5% at 79% 20%,#fff9 98%,transparent)}
+    background:url("sakura.svg") right 3vw top 4vh/22vw auto no-repeat;opacity:.82}
+:root[data-theme=aqua] #home::before{
+    content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;
+    background:url("aqua.svg") center/100% 100% no-repeat;
+}
 :root[data-theme=cinema] #apps button{flex-direction:row;gap:1.2em;min-height:12vw}
 :root[data-theme=cinema] #apps img{width:4vw;height:4vw}
 :root[data-theme=cinema] h1{font-weight:300;border-bottom:1px solid #fff4;padding-bottom:.3em}
@@ -111,24 +111,22 @@
 }
 
 /* Keep the specular edge in place while focus changes the glass tint. */
-:root[data-theme=aqua] #apps button{--selected:var(--active-tile)}
+:root:is([data-theme=aqua],[data-theme=aero]) #apps button{--selected:var(--active-tile)}
 :root:is([data-theme=aqua],[data-theme=aero],[data-theme=mistral]) #apps button{
     text-shadow:0 1px .24em #002744;
 }
-[data-app="YouTube"]{--glass-icon:url("icons/youtube-glass.svg")}
-[data-app="Jellyfin"]{--glass-icon:url("icons/jellyfin-glass.svg")}
-#settings-button{--glass-icon:url("icons/settings-glass.svg")}
+/* Use stock icons except for the two retro Aero replacements. */
 :root[data-theme=aero] #apps [data-app="YouTube"]{
     --glass-icon:url("icons/youtube-retro.svg");--icon-width:12vw;
 }
-:root:is([data-theme=aqua],[data-theme=aero],[data-theme=mistral])
-    #apps :is([data-app="YouTube"],[data-app="Jellyfin"],#settings-button) img{display:none}
-:root:is([data-theme=aqua],[data-theme=aero],[data-theme=mistral])
-    #apps :is([data-app="YouTube"],[data-app="Jellyfin"],#settings-button)::before{
+:root[data-theme=aero] #settings-button{--glass-icon:url("icons/settings-glass.svg")}
+:root[data-theme=aero] #apps :is([data-app="YouTube"],#settings-button) img{display:none}
+:root[data-theme=aero] #apps :is([data-app="YouTube"],#settings-button)::before{
     content:"";width:var(--icon-width,6.5vw);height:6.5vw;
     background:var(--glass-icon) center/contain no-repeat;
     filter:drop-shadow(0 .18em .3em #00214288);
 }
+:root[data-theme=aero] #apps [data-app="Jellyfin"] img{filter:drop-shadow(0 .1em .2em #00265580)}
 @supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
     :root[data-theme=aqua] #scrim{
         background:#00133255;
