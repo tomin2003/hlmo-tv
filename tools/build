@@ -2,14 +2,91 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+usage() {
+    cat <<'HELP'
+Usage: sudo ./tools/build [--resume | --purge] [--apt-proxy http://HOST:PORT]
+
+By default, start with clean live-build stages, retaining downloaded packages
+and the bootstrap cache. An existing output ISO may be replaced by a rebuild.
+
+  --resume     Retry an interrupted build with the same configuration.
+  --purge      Discard caches as well (e.g. after changing suite/architecture).
+  --apt-proxy  Use a trusted HTTP cache proxy for this build only.
+  --help       Show this help.
+
+Example: sudo ./tools/build --apt-proxy http://127.0.0.1:3142
+HELP
+}
+
+clean_mode=normal
+proxy=''
+while (($#)); do
+    case "$1" in
+        --help|-h) usage; exit 0 ;;
+        --resume|--purge)
+            if [[ "$clean_mode" != normal ]]; then
+                echo 'Choose only one of --resume and --purge.' >&2
+                exit 2
+            fi
+            clean_mode=${1#--}
+            shift
+            ;;
+        --apt-proxy)
+            if (($# < 2)) || [[ ! "$2" =~ ^http://([[:alnum:].-]+|\[[0-9a-fA-F:]+\])(:[0-9]{1,5})?/?$ ]]; then
+                echo '--apt-proxy requires a trusted HTTP URL without credentials or shell characters.' >&2
+                exit 2
+            fi
+            proxy=$2
+            shift 2
+            ;;
+        *) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
+    esac
+done
+
+# live-build recommends using http_proxy for build-time acquisition. Do not
+# write a proxy into the persistent host or appliance APT configuration.
+if [[ -n "$proxy" ]]; then
+    export http_proxy="$proxy"
+fi
+
+for command in lb chroot xorriso unsquashfs file lsinitramfs gzip cpio; do
+    if ! command -v "$command" >/dev/null; then
+        echo "Missing build dependency: $command" >&2
+        exit 1
+    fi
+done
+
+stage() {
+    local name=$1 start=$SECONDS
+    shift
+    printf '\n== %s ==\n' "$name"
+    "$@"
+    printf '== %s finished in %ss ==\n' "$name" "$((SECONDS-start))"
+}
+
+# Clean build stages before opening build.log: lb clean can remove old logs.
+# Never use --purge for routine rebuilds, since that deletes the .deb cache.
+case "$clean_mode" in
+    purge) stage 'Purge build and cache' lb clean --purge ;;
+    resume) echo 'Resuming existing stages; use only with unchanged build inputs.' ;;
+    normal)
+        if [[ -d .build || -d chroot || -d binary || -d source || -e live-image-amd64.hybrid.iso ]]; then
+            stage 'Clean previous stages (preserve package cache)' lb clean --all
+        fi
+        ;;
+esac
+
 {
-    lb config
-    lb bootstrap
-    lb chroot
-    lb installer
+    start=$SECONDS
+    stage 'Configure build' lb config
+    stage 'Bootstrap' lb bootstrap
+    stage 'Install packages and provision chroot' lb chroot
+    stage 'Prepare installer' lb installer
     # live-build generates package sources during its own setup.
-    chroot chroot /usr/lib/hlmo-tv/image-sources
-    lb binary
-    lb source
+    stage 'Restore factory APT sources' chroot chroot /usr/lib/hlmo-tv/image-sources
+    stage 'Create binary ISO' lb binary
+    stage 'Source image (if enabled)' lb source
+    stage 'Verify ISO' tools/verify-image live-image-amd64.hybrid.iso
+    printf '\nBuild and verification finished in %ss.\n' "$((SECONDS-start))"
 } 2>&1 | tee build.log
-tools/verify-image live-image-amd64.hybrid.iso

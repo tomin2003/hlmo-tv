@@ -18,8 +18,8 @@ LB_APT_RECOMMENDS="true"
 # Set apt/aptitude security
 LB_APT_SECURE="true"
 
-# Set apt/aptitude source entries in sources.list
-LB_APT_SOURCE_ARCHIVES="true"
+# Build binary images only; enable source archives if building a corresponding source image.
+LB_APT_SOURCE_ARCHIVES="false"
 
 # Control cache
 LB_CACHE="true"
@@ -58,10 +58,10 @@ LB_SYSTEM="live"
 LB_IMAGE_NAME="live-image"
 
 # Set options to use with apt
-APT_OPTIONS="--yes -o Acquire::Retries=5"
+APT_OPTIONS="--yes -o Acquire::Retries=5 -o Acquire::Languages=none"
 
 # Set options to use with aptitude
-APTITUDE_OPTIONS="--assume-yes -o Acquire::Retries=5"
+APTITUDE_OPTIONS="--assume-yes -o Acquire::Retries=5 -o Acquire::Languages=none"
 
 # Set options to use with debootstrap
 DEBOOTSTRAP_OPTIONS=""

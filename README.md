@@ -28,7 +28,21 @@ sudo apt install live-build debootstrap xorriso squashfs-tools initramfs-tools-c
 sudo ./tools/build
 ```
 
-The expected output is `live-image-amd64.hybrid.iso` alongside `build.log`. The script runs the live-build stages, installs the factory APT sources and verifies the ISO. For a repeat build, start with a clean checkout or run `sudo lb clean --purge` from the repository root first. Debian mirrors supply the packages and installer components, so package versions may change between builds.
+The expected output is `live-image-amd64.hybrid.iso` alongside `build.log`. The script reports the time spent in each live-build stage, installs the factory APT sources and verifies the ISO. Routine rebuilds automatically clean the previous build stages while retaining the bootstrap and downloaded package caches under `cache/`. Move an existing ISO elsewhere if you want to retain it. Keep the same checkout (on WSL, use the Linux filesystem rather than `/mnt/c`). Binary builds refresh signed package indexes, but skip source-package indexes and package-description translations. Package versions may change between builds.
+
+```bash
+sudo ./tools/build                          # routine rebuild, preserve package cache
+sudo ./tools/build --resume                 # retry an interrupted, unchanged build
+sudo ./tools/build --purge                  # discard cache after changing suite/architecture
+```
+
+For frequent rebuilds, or multiple build worktrees on the same host, an optional [apt-cacher-ng](https://wiki.debian.org/AptCacherNg) proxy keeps downloaded packages even across live-build cache purges. Install it on the **build host**, restrict its listener to localhost (or a trusted private network), and start it. Then use:
+
+```bash
+sudo ./tools/build --apt-proxy http://127.0.0.1:3142
+```
+
+The proxy is optional, not part of the ISO; the first uncached download still takes time. The default Debian CDN remains the upstream and APT signature checks stay enabled. APT build options do not configure the installed appliance's proxy. For distributing an accompanying source image, separately enable the source archive and source image settings in `config/common` and `config/source`, and consult the licensing notice.
 
 ### Netinstall ISO
 
