@@ -18,6 +18,7 @@ for path in config/includes.chroot/usr/lib/hlmo-tv/* config/includes.chroot/etc/
     sh -n "$path"
 done
 bash -n tools/build
+bash -n tools/build-common
 bash -n tools/build-netinst
 sh -n config/netinst/install-target
 bash -n tools/verify-image

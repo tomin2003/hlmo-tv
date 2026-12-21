@@ -24,11 +24,13 @@ This branch contains the **0.18 source candidate**. Build on a Debian 13 amd64 s
 
 ```bash
 sudo apt update
-sudo apt install live-build debootstrap xorriso squashfs-tools initramfs-tools-core file cpio
+sudo apt install live-build debootstrap xorriso squashfs-tools initramfs-tools-core file cpio git util-linux
 sudo ./tools/build
 ```
 
-The expected output is `live-image-amd64.hybrid.iso` alongside `build.log`. The script runs the live-build stages, installs the factory APT sources and verifies the ISO. For a repeat build, start with a clean checkout or run `sudo lb clean --purge` from the repository root first. Debian mirrors supply the packages and installer components, so package versions may change between builds.
+The expected output is `live-image-amd64.hybrid.iso` alongside `build.log`. Each run starts with clean stages in `.hlmo-build/live/` and retains compatible live-build caches (including downloaded packages and the bootstrap), even after switching branches. It runs the image checks before replacing an existing ISO. There is no need to run `lb clean` manually. Use `sudo ./tools/build --purge` to discard caches, or optionally `sudo ./tools/build --apt-proxy http://127.0.0.1:3142` with an existing trusted APT caching proxy. Package indices remain fresh and archive signatures are still checked. Bootstrap, package installation, firmware and installer acquisition are distinct live-build stages; they cannot safely be reduced to a single APT download. Old root-level build directories from previous versions are ignored and may be cleaned separately with the old live-build configuration.
+
+Both builders take a snapshot of Git-tracked files (including local edits) under `config/`, `tools/` and `auto/`. Git-add new input files before building; ignored/generated files are not included. Each successful output has adjacent `.sha256` and `.build-info` files recording its checksum, source commit, and input snapshot digest. Run `sha256sum -c live-image-amd64.hybrid.iso.sha256` to check the published image. The source commit alone does not identify local edits; the snapshot digest covers them. Debian mirrors may supply updated package versions between runs.
 
 ### Netinstall ISO
 
@@ -39,7 +41,7 @@ sudo apt install xorriso cpio
 ./tools/build-netinst /path/to/debian-13-amd64-netinst.iso
 ```
 
-The output is `hlmo-tv-netinst-amd64.iso`. The installer retains Debian's network firmware, BIOS/UEFI loaders and interactive disk confirmation. It downloads the shared package list and detects graphics hardware at installation time.
+The output is `hlmo-tv-netinst-amd64.iso` (or an optional second path argument). Each run uses a temporary workspace on the output filesystem, verifies the embedded payload and both text/graphical installer initrds, and replaces the previous output only after verification. Its build-info also records the base ISO checksum. The installer retains Debian's network firmware, BIOS/UEFI loaders and interactive disk confirmation. It downloads packages and detects graphics hardware at installation time, not during ISO remastering, so there is no build-time APT cache to share with the live build. Keep the verified Debian base ISO to reuse it.
 
 The generated ISO is not part of this source repository.
 

@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Shared by the two ISO builders. The caller uses bash with pipefail.
+
+require_commands() {
+    local command
+    for command in "$@"; do
+        if ! command -v "$command" >/dev/null; then
+            echo "Missing build dependency: $command" >&2
+            return 1
+        fi
+    done
+}
+
+stage() {
+    local name=$1 start=$SECONDS
+    shift
+    printf '\n== %s ==\n' "$name"
+    "$@" || return
+    printf '== %s finished in %ss ==\n' "$name" "$((SECONDS-start))"
+}
+
+# Snapshot tracked build inputs, including local edits. New files must be
+# git-added first; ignored/generated live-build files never enter the image.
+snapshot() {
+    git -C "$repo" ls-files -z -- config tools auto |
+        (cd "$repo"
+         while IFS= read -r -d '' path; do
+             if [[ -e "$path" || -L "$path" ]]; then printf '%s\0' "$path"; fi
+         done) |
+        tar -C "$repo" --null --no-recursion --owner=0 --group=0 --mtime=@0 -cf "$1" -T -
+}
+
+digest() {
+    sha256sum -- "$1" | cut -d ' ' -f1
+}
+
+# The image and its metadata are prepared on the destination filesystem.
+# Publish only after all image checks pass. The manifest is the final marker.
+publish_iso() {
+    local image=$1 output=$2 kind=$3 base_sha=${4:-none}
+    local checksum
+    checksum=$(digest "$image") || return
+    printf '%s  %s\n' "$checksum" "${output##*/}" > "$image.sha256" || return
+    printf 'kind=%s\nrevision=%s\ninput_sha256=%s\nbase_sha256=%s\niso_sha256=%s\n' \
+        "$kind" "$revision" "$input_sha" "$base_sha" "$checksum" > "$image.build-info" || return
+    mv -fT -- "$image" "$output" || return
+    mv -fT -- "$image.sha256" "$output.sha256" || return
+    mv -fT -- "$image.build-info" "$output.build-info" || return
+    printf 'Verified ISO: %s\nSHA256: %s\n' "$output" "$checksum"
+}

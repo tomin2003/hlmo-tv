@@ -32,3 +32,8 @@ test-results/
 *.key
 *.swp
 .DS_Store
+
+# Isolated ISO builds and provenance
+/.hlmo-build/
+*.iso.build-info
+*.iso.build-lock
