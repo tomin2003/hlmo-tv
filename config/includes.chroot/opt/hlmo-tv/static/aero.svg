@@ -1,0 +1,99 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1600 900" preserveAspectRatio="none">
+  <defs>
+    <radialGradient id="film" cx=".46" cy=".44" r=".58">
+      <stop stop-color="#cdffff" stop-opacity=".04"/><stop offset=".62" stop-color="#109eb4" stop-opacity=".09"/>
+      <stop offset=".82" stop-color="#dfffff" stop-opacity=".34"/><stop offset=".94" stop-color="white" stop-opacity=".86"/>
+      <stop offset="1" stop-color="#009fda" stop-opacity=".55"/>
+    </radialGradient>
+    <linearGradient id="glint" x2=".28" y2="1">
+      <stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="surf" x2=".12" y2="1">
+      <stop stop-color="#ecffff"/><stop offset=".16" stop-color="#65efff" stop-opacity=".8"/>
+      <stop offset=".45" stop-color="#00b6d6" stop-opacity=".45"/><stop offset="1" stop-color="#008cd4" stop-opacity=".93"/>
+    </linearGradient>
+    <g id="bubble">
+      <circle r="50" fill="url(#film)" stroke="#efffff" stroke-width=".8"/>
+      <ellipse cx="-5" cy="-31" rx="27" ry="12" transform="rotate(-29)" fill="url(#glint)"/>
+      <path d="M8 43Q36 38 41 13Q30 34 8 43" fill="white" opacity=".87"/>
+      <circle cx="-35" cy="-6" r="3" fill="white"/>
+    </g>
+    <path id="star" d="M0-22Q1-1 16 0Q1 1 0 22Q-1 1-16 0Q-1-1 0-22" fill="white"/>
+  </defs>
+  <g fill="url(#glint)" opacity=".55">
+    <path d="M0 158Q225 202 441 69Q266 217 0 195Z"/>
+    <path d="M1600 121Q1309 28 873 274Q1310 79 1600 197Z"/>
+    <path d="M1600 228Q1275 80 716 306Q1285 115 1600 269Z"/>
+  </g>
+  <g fill="url(#surf)" stroke="#eaffff" stroke-width="3">
+    <path d="M-20 558Q198 846 627 815T1228 779Q1489 735 1630 508V939H-20Z"/>
+    <path d="M-20 754Q246 921 830 799T1620 810V960H-20Z"/>
+  </g>
+  <g fill="none" stroke="#fff" opacity=".78">
+    <path d="M0 642Q410 960 984 760T1600 492" stroke-width="5"/>
+    <path d="M0 660Q435 959 983 767T1600 540" stroke-width="2"/>
+    <path d="M0 685Q589 968 1122 815T1600 775" stroke-width="8" opacity=".38"/>
+    <path d="M0 814Q336 908 800 831T1600 894" stroke-width="3"/>
+  </g>
+  <use xlink:href="#bubble" transform="translate(121 732) scale(1.72)"/>
+  <use xlink:href="#bubble" transform="translate(241 663) scale(0.64)"/>
+  <use xlink:href="#bubble" transform="translate(272 702) scale(0.24)"/>
+  <use xlink:href="#bubble" transform="translate(62 618) scale(0.38)"/>
+  <use xlink:href="#bubble" transform="translate(1524 646) scale(2.2)"/>
+  <use xlink:href="#bubble" transform="translate(1370 721) scale(0.86)"/>
+  <use xlink:href="#bubble" transform="translate(1193 802) scale(0.5)"/>
+  <use xlink:href="#bubble" transform="translate(1468 245) scale(1.16)"/>
+  <use xlink:href="#bubble" transform="translate(1541 167) scale(0.38)"/>
+  <use xlink:href="#bubble" transform="translate(1085 166) scale(0.56)"/>
+  <use xlink:href="#bubble" transform="translate(559 195) scale(0.8)"/>
+  <use xlink:href="#bubble" transform="translate(488 139) scale(0.28)"/>
+  <use xlink:href="#bubble" transform="translate(338 812) scale(0.72)"/>
+  <use xlink:href="#bubble" transform="translate(296 795) scale(0.2)"/>
+  <use xlink:href="#bubble" transform="translate(1034 792) scale(0.3)"/>
+  <use xlink:href="#bubble" transform="translate(367 817) scale(0.1)"/>
+  <use xlink:href="#bubble" transform="translate(1392 702) scale(0.1)"/>
+  <use xlink:href="#bubble" transform="translate(1562 607) scale(0.18)"/>
+  <use xlink:href="#bubble" transform="translate(965 837) scale(0.08)"/>
+  <use xlink:href="#bubble" transform="translate(405 764) scale(0.22)"/>
+  <use xlink:href="#bubble" transform="translate(276 706) scale(0.2)"/>
+  <use xlink:href="#bubble" transform="translate(174 737) scale(0.15)"/>
+  <use xlink:href="#bubble" transform="translate(715 866) scale(0.2)"/>
+  <use xlink:href="#bubble" transform="translate(178 721) scale(0.1)"/>
+  <use xlink:href="#bubble" transform="translate(3 617) scale(0.16)"/>
+  <use xlink:href="#bubble" transform="translate(1444 689) scale(0.05)"/>
+  <use xlink:href="#bubble" transform="translate(1103 791) scale(0.22)"/>
+  <use xlink:href="#bubble" transform="translate(1465 747) scale(0.19)"/>
+  <use xlink:href="#bubble" transform="translate(852 819) scale(0.14)"/>
+  <use xlink:href="#bubble" transform="translate(1323 741) scale(0.26)"/>
+  <use xlink:href="#bubble" transform="translate(518 751) scale(0.16)"/>
+  <use xlink:href="#bubble" transform="translate(612 774) scale(0.27)"/>
+  <use xlink:href="#bubble" transform="translate(501 783) scale(0.06)"/>
+  <use xlink:href="#bubble" transform="translate(436 835) scale(0.05)"/>
+  <use xlink:href="#bubble" transform="translate(729 784) scale(0.26)"/>
+  <use xlink:href="#bubble" transform="translate(147 724) scale(0.27)"/>
+  <use xlink:href="#bubble" transform="translate(690 770) scale(0.17)"/>
+  <use xlink:href="#bubble" transform="translate(1355 760) scale(0.18)"/>
+  <use xlink:href="#bubble" transform="translate(5 626) scale(0.16)"/>
+  <use xlink:href="#bubble" transform="translate(1149 837) scale(0.11)"/>
+  <use xlink:href="#bubble" transform="translate(1375 775) scale(0.26)"/>
+  <use xlink:href="#bubble" transform="translate(191 752) scale(0.19)"/>
+  <use xlink:href="#bubble" transform="translate(875 772) scale(0.08)"/>
+  <use xlink:href="#bubble" transform="translate(1065 802) scale(0.28)"/>
+  <use xlink:href="#bubble" transform="translate(757 834) scale(0.2)"/>
+  <use xlink:href="#bubble" transform="translate(158 758) scale(0.15)"/>
+  <use xlink:href="#bubble" transform="translate(153 735) scale(0.18)"/>
+  <use xlink:href="#bubble" transform="translate(913 817) scale(0.17)"/>
+  <use xlink:href="#bubble" transform="translate(721 847) scale(0.06)"/>
+  <use xlink:href="#bubble" transform="translate(1429 737) scale(0.25)"/>
+  <use xlink:href="#bubble" transform="translate(1336 751) scale(0.2)"/>
+  <use xlink:href="#star" x="86" y="660"/>
+  <use xlink:href="#star" x="245" y="634"/>
+  <use xlink:href="#star" x="1378" y="685"/>
+  <use xlink:href="#star" x="1481" y="545"/>
+  <use xlink:href="#star" x="1176" y="781"/>
+  <use xlink:href="#star" x="536" y="162"/>
+  <use xlink:href="#star" x="1452" y="194"/>
+  <use xlink:href="#star" x="1022" y="747"/>
+  <use xlink:href="#star" x="393" y="769"/>
+</svg>

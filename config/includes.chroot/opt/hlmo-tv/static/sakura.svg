@@ -1,0 +1,30 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-150 -150 300 300">
+  <defs>
+    <linearGradient id="blush" x2=".2" y2="1">
+      <stop stop-color="#fff"/><stop offset=".55" stop-color="#fff5f5"/>
+      <stop offset="1" stop-color="#f396b3"/>
+    </linearGradient>
+    <g id="petal">
+      <path d="M0 5C-52-19-83-110-19-128Q-4-132 1-112Q10-134 24-128C78-111 58-26 0 5Z"
+            fill="url(#blush)" stroke="#fffbf6" stroke-width="2"/>
+      <path d="M0 0Q-3-50-27-99M0 0Q-31-48-40-72M0 0Q15-54 9-96M0 0Q33-57 37-83"
+            fill="none" stroke="#ef9cb6" opacity=".37"/>
+    </g>
+    <g id="filament" fill="#ecaa5f" stroke="#dc7995" stroke-width=".9">
+      <path d="M0 0Q-5-14 1-32M0 0Q11-13 12-24" fill="none"/>
+      <ellipse cx="1" cy="-32" rx="2.2" ry="3"/><circle cx="12" cy="-24" r="2.3"/>
+    </g>
+    <g id="pair"><use xlink:href="#filament"/><use xlink:href="#filament" transform="rotate(36) scale(.8)"/></g>
+  </defs>
+  <g transform="rotate(17)">
+    <use xlink:href="#petal"/><use xlink:href="#petal" transform="rotate(72)"/>
+    <use xlink:href="#petal" transform="rotate(144) scale(.97)"/>
+    <use xlink:href="#petal" transform="rotate(216)"/>
+    <use xlink:href="#petal" transform="rotate(288) scale(1.02)"/>
+    <use xlink:href="#pair"/><use xlink:href="#pair" transform="rotate(72)"/>
+    <use xlink:href="#pair" transform="rotate(144)"/><use xlink:href="#pair" transform="rotate(216)"/>
+    <use xlink:href="#pair" transform="rotate(288)"/>
+    <circle r="5" fill="#ffdd9c"/>
+  </g>
+</svg>

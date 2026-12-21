@@ -19,6 +19,8 @@ async function action(c,a,data={}) {
     message('Working…',true);
     try{
         const r=await api(endpoint(c,a),data);
+        if(c==='appearance')applyAppearance(r);
+        if(c==='remote'&&['save','reset','clear'].includes(a))refreshAppearance();
         if(c==='bluetooth'&&a==='pair'){
             message('Pairing…',true);
             watchPairing(r.attempt);

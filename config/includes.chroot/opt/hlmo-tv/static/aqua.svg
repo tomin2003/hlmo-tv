@@ -1,0 +1,49 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1600 900" preserveAspectRatio="none">
+  <defs>
+    <radialGradient id="light">
+      <stop stop-color="#bffcff" stop-opacity=".85"/><stop offset="1" stop-color="#14d5ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ray" x2="0" y2="1">
+      <stop stop-color="#adfbff" stop-opacity=".33"/><stop offset="1" stop-color="#86daff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="bell" x2=".2" y2="1">
+      <stop stop-color="#eafeff"/><stop offset=".38" stop-color="#83faff" stop-opacity=".53"/>
+      <stop offset="1" stop-color="#9681ff" stop-opacity=".24"/>
+    </linearGradient>
+    <g id="jelly" fill="none" stroke="#adfaff" stroke-linecap="round">
+      <circle r="126" fill="url(#light)" stroke="none" opacity=".48"/>
+      <g stroke-width="2" opacity=".68">
+        <path d="M-52 2C-69 69-2 86-47 166M-35 2C-66 78 34 137-19 207M33 8C67 54-19 104 26 181M53 7C72 57 17 95 59 128"/>
+        <path d="M-16 7C-42 45 21 65-10 97S9 138-3 171M12 5C29 46-9 68 14 95S-2 128 15 145" stroke-width="7" opacity=".46"/>
+      </g>
+      <path d="M-73 7C-69-91 63-93 73 7Q56 24 39 12Q18 32 0 15Q-22 33-38 12Q-56 26-73 7Z" fill="url(#bell)" stroke-width="2"/>
+      <path d="M-72 7Q0-26 72 7M-38 12Q-42-43 0-67Q41-40 39 12M0-67Q-11-34 0 15" opacity=".6"/>
+      <path d="M-48-34Q-37-51-17-55" stroke="white" stroke-width="5"/>
+    </g>
+    <g id="motes" fill="#caffff">
+      <circle r="3"/><circle cx="23" cy="-19" r="1.5"/><circle cx="67" cy="8" r="2"/>
+      <circle cx="96" cy="-47" r="4" opacity=".4"/><circle cx="134" cy="-80" r="1.7"/>
+      <circle cx="171" cy="-31" r="2.6"/><circle cx="40" cy="-91" r="1.5"/>
+    </g>
+  </defs>
+  <ellipse cx="530" cy="-70" rx="705" ry="355" fill="url(#light)"/>
+  <g fill="url(#ray)">
+    <path d="M300 0H415L-70 528H-200Z" opacity=".44"/>
+    <path d="M448 0H489L103 603H-8Z"/>
+    <path d="M502 0H638L446 751H66Z" opacity=".62"/>
+    <path d="M659 0H695L836 580H647Z" opacity=".44"/>
+    <path d="M721 0H800L1346 687H985Z" opacity=".35"/>
+  </g>
+  <path d="M0 748Q327 627 832 771T1600 612V900H0Z" fill="#053474" opacity=".29"/>
+  <path d="M0 678Q362 901 1032 729T1600 715V900H0Z" fill="#021e58" opacity=".32"/>
+  <use xlink:href="#jelly" transform="translate(1296 645) rotate(24) scale(1.13)" opacity=".83"/>
+  <use xlink:href="#jelly" transform="translate(1470 679) rotate(11) scale(.52)" opacity=".63"/>
+  <use xlink:href="#jelly" transform="translate(1051 193) rotate(-23) scale(.59)" opacity=".58"/>
+  <use xlink:href="#jelly" transform="translate(926 208) rotate(-16) scale(.29)" opacity=".45"/>
+  <g opacity=".63">
+    <use xlink:href="#motes" x="290" y="185"/><use xlink:href="#motes" x="1112" y="202"/>
+    <use xlink:href="#motes" x="1386" y="629"/><use xlink:href="#motes" x="943" y="766"/>
+    <use xlink:href="#motes" x="472" y="712"/><use xlink:href="#motes" x="138" y="638"/>
+  </g>
+</svg>
