@@ -3,4 +3,4 @@
 set -eu
 : "${1:?PulseAudio configuration path required}"
 sed -i -E '/^[[:space:]]*load-module[[:space:]]+module-(bluetooth|bluez5)-(discover|policy)([[:space:]]|$)/d; /^[[:space:]]*load-module[[:space:]]+module-native-protocol-unix([[:space:]]|$)/d' "$1"
-printf '\nload-module module-native-protocol-unix socket=/run/pulse/native auth-group=pulse-access auth-group-enable=yes auth-cookie-enabled=no auth-anonymous=no\nload-module module-bluetooth-discover headset=native\nload-module module-bluetooth-policy auto_switch=0 a2dp_source=false hfgw=false\n' >> "$1"
+printf '\nload-module module-native-protocol-unix socket=/run/pulse/native auth-group=pulse-access auth-group-enable=yes auth-cookie-enabled=no auth-anonymous=no\nload-module module-bluetooth-discover headset=native\nload-module module-bluetooth-policy auto_switch=0 a2dp_source=false ag=false\n' >> "$1"

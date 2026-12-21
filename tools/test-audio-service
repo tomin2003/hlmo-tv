@@ -29,7 +29,7 @@ test "$(grep -c '^load-module module-bluetooth-policy ' "$work/system.pa")" = 1
 # Exercise real protocol authentication independently of unavailable CI hardware.
 grep '^load-module module-native-protocol-unix ' "$work/system.pa" |
     sed "s@/run/pulse/native@$work/runtime/native@" > "$work/test.pa"
-grep -Fx 'load-module module-bluetooth-policy auto_switch=0 a2dp_source=false hfgw=false' "$work/system.pa" >> "$work/test.pa"
+grep -Fx 'load-module module-bluetooth-policy auto_switch=0 a2dp_source=false ag=false' "$work/system.pa" >> "$work/test.pa"
 echo 'load-module module-null-sink sink_name=ci_test' >> "$work/test.pa"
 chmod 0644 "$work/test.pa"
 useradd -M -g pulse-access -s /usr/sbin/nologin hlmo-ci-audio
@@ -55,6 +55,8 @@ if ! grep -q 'Default Sink: ci_test' "$work/info"; then cat "$work/log" "$work/c
 runuser -u hlmo-ci-audio -- env PULSE_SERVER="unix:$work/runtime/native" pactl set-sink-volume ci_test 45%
 runuser -u hlmo-ci-audio -- env PULSE_SERVER="unix:$work/runtime/native" pactl get-sink-volume ci_test | grep -q '45%'
 if runuser -u hlmo-ci-denied -- env PULSE_SERVER="unix:$work/runtime/native" pactl info; then echo 'Unauthorized client connected' >&2; exit 1; fi
-if grep -Ei 'running in system mode|failed to open cookie file|failed to load authentication key|unable to contact D-Bus|unable to autolaunch' "$work/log"; then exit 1; fi
-if runuser -u hlmo-ci-audio -- env PULSE_SERVER="unix:$work/runtime/native" pactl list short modules | grep -q module-loopback; then echo 'Unexpected loopback' >&2; exit 1; fi
+if grep -Ei 'running in system mode|failed to open cookie file|failed to load authentication key|unable to contact D-Bus|unable to autolaunch|failed to parse module arguments|failed to load module' "$work/log"; then exit 1; fi
+runuser -u hlmo-ci-audio -- env PULSE_SERVER="unix:$work/runtime/native" pactl list short modules > "$work/modules"
+if ! grep -Eq 'module-bluetooth-policy[[:space:]]+auto_switch=0 a2dp_source=false ag=false' "$work/modules"; then cat "$work/modules" "$work/log"; exit 1; fi
+if grep -q module-loopback "$work/modules"; then echo 'Unexpected loopback' >&2; exit 1; fi
 echo 'PASS real PulseAudio non-system daemon, group authentication, denied foreign user and volume control'

@@ -23,7 +23,7 @@ static const char xml[]="<node>"
  "<interface name='org.bluez.AgentManager1'><method name='RegisterAgent'><arg type='o' direction='in'/><arg type='s' direction='in'/></method><method name='RequestDefaultAgent'><arg type='o' direction='in'/></method><method name='UnregisterAgent'><arg type='o' direction='in'/></method></interface>"
  "<interface name='org.bluez.Adapter1'><method name='StartDiscovery'/><method name='StopDiscovery'/><method name='RemoveDevice'><arg type='o' direction='in'/></method></interface>"
  "<interface name='org.bluez.Device1'><method name='Pair'/><method name='CancelPairing'/><method name='Connect'/><method name='Disconnect'/></interface>"
- "<interface name='org.freedesktop.DBus.Properties'><method name='Get'><arg type='s' direction='in'/><arg type='s' direction='in'/><arg type='v' direction='out'/></method><method name='Set'><arg type='s' direction='in'/><arg type='s' direction='in'/><arg type='v' direction='in'/></method></interface>"
+ "<interface name='org.freedesktop.DBus.Properties'><method name='GetAll'><arg type='s' direction='in'/><arg type='a{sv}' direction='out'/></method><method name='Get'><arg type='s' direction='in'/><arg type='s' direction='in'/><arg type='v' direction='out'/></method><method name='Set'><arg type='s' direction='in'/><arg type='s' direction='in'/><arg type='v' direction='in'/></method></interface>"
  "</node>";
 static void pair_reply(GObject *source,GAsyncResult *r,gpointer ptr){
     GDBusMethodInvocation *inv=ptr;g_autoptr(GError) e=NULL;g_autoptr(GVariant) value=g_dbus_connection_call_finish(G_DBUS_CONNECTION(source),r,&e);
@@ -69,6 +69,16 @@ static void fake_method(GDBusConnection *bus,const char *sender,const char *path
         if(EQ(path,AP)&&EQ(key,"Powered")){assert(!discovering&&!pair_inv);powered=g_variant_get_boolean(v);if(!powered)connected=false;}
         else if(EQ(key,"Trusted"))trusted=g_variant_get_boolean(v);else assert(false);
         g_variant_unref(v);
+    }else if(EQ(method,"GetAll")){
+        GVariantBuilder props;g_variant_builder_init(&props,G_VARIANT_TYPE_VARDICT);
+        const char *uuids[]={"00001812-0000-1000-8000-00805f9b34fb",NULL};
+        g_variant_builder_add(&props,"{sv}","Paired",g_variant_new_boolean(paired));
+        g_variant_builder_add(&props,"{sv}","Bonded",g_variant_new_boolean(pairs!=4&&paired));
+        g_variant_builder_add(&props,"{sv}","Connected",g_variant_new_boolean(pairs>=3));
+        g_variant_builder_add(&props,"{sv}","ServicesResolved",g_variant_new_boolean(pairs>=3));
+        g_variant_builder_add(&props,"{sv}","Address",g_variant_new_string("00:11:22:33:44:55"));
+        g_variant_builder_add(&props,"{sv}","UUIDs",g_variant_new_strv(uuids,-1));
+        g_dbus_method_invocation_return_value(inv,g_variant_new("(@a{sv})",g_variant_builder_end(&props)));return;
     }else if(EQ(method,"Get")){
         const char *i,*key;g_variant_get(args,"(&s&s)",&i,&key);bool value=EQ(key,"Paired")?paired:EQ(key,"Connected")?connected:EQ(key,"Trusted")?trusted:powered;
         g_dbus_method_invocation_return_value(inv,g_variant_new("(v)",g_variant_new_boolean(value)));return;
@@ -135,11 +145,13 @@ static void test_bluetooth(const char *exe,const char *tmp){
     assert(g_file_set_contents(list_fail,"",0,NULL));r=bluetooth_status();assert(*str(r,"error")&&LEN(get(r,"devices"))==0);g_clear_pointer(&r,json_object_put);assert(unlink(list_fail)==0);
     assert(unlink(seen)==0);r=bluetooth_status();assert(LEN(get(r,"devices"))==0);g_clear_pointer(&r,json_object_put);
     r=bluetooth_action("scan",d);assert(r);g_clear_pointer(&r,json_object_put);
+    g_autofree char *before_pair=NULL,*after_pair=NULL;assert(g_file_get_contents(log,&before_pair,NULL,NULL));
     ADD(d,"mac",STR("00:11:22:33:44:55"));r=bluetooth_action("pair",d);assert(r&&boolean(r,"busy"));g_clear_pointer(&r,json_object_put);
+    assert(g_file_get_contents(log,&after_pair,NULL,NULL)&&EQ(before_pair,after_pair));
     g_autoptr(J) first=wait_prompt();assert(first&&EQ(str(first,"kind"),"confirm"));
     ADD(d,"on",BOOL(false));assert(!bluetooth_action("radio",d));assert(!bluetooth_action("scan",d));
     ADD(d,"id",copy(get(first,"id")));ADD(d,"accept",BOOL(true));r=bluetooth_action("reply",d);assert(r);g_clear_pointer(&r,json_object_put);
-    assert(wait_state("busy",false,true));r=pairing_status();assert(!*str(r,"error"));g_clear_pointer(&r,json_object_put);
+    assert(wait_state("busy",false,true));r=pairing_status();assert(!*str(r,"error")&&strstr(str(r,"message"),"disconnected"));g_clear_pointer(&r,json_object_put);
     g_autoptr(GDBusConnection) bus=system_bus();g_autoptr(GVariant) trust=property(bus,BZ,DP,DV,"Trusted");assert(trust&&g_variant_get_boolean(trust));
     assert(g_file_set_contents(bonded,"",0,NULL));r=bluetooth_status();assert(boolean(AT(get(r,"devices"),0),"paired")&&!boolean(r,"connected"));g_clear_pointer(&r,json_object_put);
     r=bluetooth_action("pair",d);assert(r);g_clear_pointer(&r,json_object_put);
@@ -149,14 +161,26 @@ static void test_bluetooth(const char *exe,const char *tmp){
     r=bluetooth_action("reply",d);assert(r);g_clear_pointer(&r,json_object_put);g_usleep(200000);
     r=pairing_status();assert(get(r,"prompt"));g_clear_pointer(&r,json_object_put);
     ADD(d,"id",copy(get(second,"id")));ADD(d,"value",STR("1234"));r=bluetooth_action("reply",d);assert(r);g_clear_pointer(&r,json_object_put);
-    assert(wait_state("busy",false,true));r=pairing_status();assert(!*str(r,"error"));g_clear_pointer(&r,json_object_put);
+    assert(wait_state("busy",false,true));r=pairing_status();assert(!*str(r,"error")&&strstr(str(r,"message"),"not registered"));g_clear_pointer(&r,json_object_put);
+    /* BlueZ can report Paired without a persistent bond. Do not call it successful. */
+    r=bluetooth_action("pair",d);assert(r);g_clear_pointer(&r,json_object_put);
+    g_autoptr(J) third=wait_prompt();assert(third);
+    ADD(d,"id",copy(get(third,"id")));r=bluetooth_action("reply",d);assert(r);g_clear_pointer(&r,json_object_put);
+    assert(wait_state("busy",false,true));r=pairing_status();assert(strstr(str(r,"error"),"without a saved bond"));g_clear_pointer(&r,json_object_put);
+    /* Kernel event readiness is matched by real Bluetooth bus and address. */
+    g_autofree char *root=g_build_filename(tmp,"sys-input",NULL),*path=g_build_filename(root,"event42","device","id",NULL);
+    assert(!g_mkdir_with_parents(path,0700));
+    g_autofree char *uniq=g_build_filename(root,"event42","device","uniq",NULL),*type=g_build_filename(path,"bustype",NULL);
+    assert(g_file_set_contents(uniq,"00:11:22:33:44:55\n",-1,NULL));
+    assert(g_file_set_contents(type,"0003\n",-1,NULL));assert(!bluetooth_hid_ready(root,"00:11:22:33:44:55"));
+    assert(g_file_set_contents(type,"0005\n",-1,NULL));assert(bluetooth_hid_ready(root,"00:11:22:33:44:55"));assert(!bluetooth_hid_ready(root,"00:11:22:33:44:56"));
     r=bluetooth_action("connect",d);assert(r&&boolean(r,"connected"));g_clear_pointer(&r,json_object_put);
     r=bluetooth_indicators();assert(boolean(r,"connected"));g_clear_pointer(&r,json_object_put);
     r=bluetooth_action("disconnect",d);assert(r&&!boolean(r,"connected"));g_clear_pointer(&r,json_object_put);
     r=bluetooth_action("remove",d);assert(r&&LEN(get(r,"devices"))==0);g_clear_pointer(&r,json_object_put);
     r=bluetooth_action("radio",d);assert(r&&!boolean(r,"powered"));g_clear_pointer(&r,json_object_put);
     bluetooth_shutdown();g_subprocess_send_signal(child,SIGTERM);assert(g_subprocess_wait_check(child,NULL,NULL));
-    puts("PASS native main-compatible Bluetooth scan, live list, default agent, pair/trust without forced connect, cancellation recovery, stale reply guard and explicit reconnect");
+    puts("PASS native main-compatible Bluetooth scan, live list, default agent, pair/trust without forced connect, cancellation recovery, stale reply guard, separate bond/link/HID state and explicit reconnect");
 }
 static void fixture(const char *dir,const char *name,const char *script){
     g_autofree char *path=g_build_filename(dir,name,NULL);assert(g_file_set_contents(path,script,-1,NULL));assert(!chmod(path,0700));

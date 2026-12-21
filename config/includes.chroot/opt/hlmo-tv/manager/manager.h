@@ -89,6 +89,7 @@ J *network_indicators(void);
 J *bluetooth_action(const char *action,J *data);
 J *bluetooth_status(void);
 J *bluetooth_indicators(void);
+bool bluetooth_hid_ready(const char *root,const char *mac);
 J *pairing_status(void);
 void bluetooth_shutdown(void);
 

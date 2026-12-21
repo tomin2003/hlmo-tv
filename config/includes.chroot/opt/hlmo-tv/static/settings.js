@@ -40,7 +40,7 @@ function watchPairing(){
             if(!state.busy){
                 clearInterval(pairingTimer);pairingTimer=null;lastPairPrompt=null;
                 if(promptKind.startsWith('pair'))closePrompt();
-                if(visible){await load('bluetooth');message(state.error||'Pairing finished');}
+                if(visible){await load('bluetooth');message(state.error||state.message||'Pairing finished');}
                 indicators();return;
             }
             if(!visible)return;

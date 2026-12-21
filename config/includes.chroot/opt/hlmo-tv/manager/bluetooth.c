@@ -13,7 +13,7 @@
 static GMutex lock, operations;
 static GCond done;
 static bool pairing_busy,cancelled,shutting_down;
-static char *operation_error;
+static char *operation_error,*operation_message;
 static J *prompt,*answer;
 static int64_t prompt_id;
 static bool is_cancelled(void){g_mutex_lock(&lock);bool v=cancelled||shutting_down;g_mutex_unlock(&lock);return v;}
@@ -24,7 +24,7 @@ static void offer(const char *kind,const char *message){
 }
 J *pairing_status(void){
     g_mutex_lock(&lock);J *o=OBJ();ADD(o,"busy",BOOL(pairing_busy));ADD(o,"operation",STR(pairing_busy?"pair":""));
-    ADD(o,"prompt",copy(prompt));ADD(o,"error",STR(operation_error));g_mutex_unlock(&lock);return o;
+    ADD(o,"prompt",copy(prompt));ADD(o,"error",STR(operation_error));ADD(o,"message",STR(operation_message));g_mutex_unlock(&lock);return o;
 }
 static GDBusConnection *private_bus(void){
     g_autoptr(GError) e=NULL;g_autofree char *address=g_dbus_address_get_for_bus_sync(G_BUS_TYPE_SYSTEM,NULL,&e);
@@ -63,6 +63,32 @@ static char *device_path(GDBusConnection *bus,const char *owner,const char *mac)
     }
     fail("Accessory not found. Put it in pairing mode and scan again.");return NULL;
 }
+/* A link alone is not an input device. Match the kernel's Bluetooth event
+ * interface by its unique address, never by its human-readable name. */
+bool bluetooth_hid_ready(const char *root,const char *mac){
+    if(!valid_mac(mac))return false;
+    g_autoptr(GDir) dir=g_dir_open(root,0,NULL);
+    const char *entry;
+    while(dir&&(entry=g_dir_read_name(dir))){
+        if(!g_str_has_prefix(entry,"event")||!entry[5]||strspn(entry+5,"0123456789")!=strlen(entry+5))continue;
+        g_autofree char *uniq=g_build_filename(root,entry,"device","uniq",NULL),*bus=g_build_filename(root,entry,"device","id","bustype",NULL);
+        g_autofree char *address=NULL,*type=NULL;
+        if(g_file_get_contents(uniq,&address,NULL,NULL)&&g_file_get_contents(bus,&type,NULL,NULL)&&
+            EQ(g_strstrip(type),"0005")&&g_ascii_strcasecmp(g_strstrip(address),mac)==0)return true;
+    }
+    return false;
+}
+static bool hid_uuid(const char *uuid){
+    return uuid&&(g_ascii_strcasecmp(uuid,"00001812-0000-1000-8000-00805f9b34fb")==0||
+                  g_ascii_strcasecmp(uuid,"00001124-0000-1000-8000-00805f9b34fb")==0);
+}
+static bool hid_properties(GVariant *props){
+    g_autoptr(GVariant) ids=g_variant_lookup_value(props,"UUIDs",G_VARIANT_TYPE_STRING_ARRAY);
+    if(!ids)return false;
+    GVariantIter it;const char *id;g_variant_iter_init(&it,ids);
+    while(g_variant_iter_next(&it,"&s",&id))if(hid_uuid(id))return true;
+    return false;
+}
 static J *snapshot(bool full){
     J *o=OBJ(),*devices=ARR();bool powered=false,discovering=false,connected=false;
     const char *error="";
@@ -82,9 +108,11 @@ static J *snapshot(bool full){
                 if(!full){connected=true;break;}
                 if(now_sec()>=deadline){error="Bluetooth device list incomplete. Try refreshing.";break;}
                 g_autofree char *info=RUN(4,"bluetoothctl","info",mac);
-                bool paired=false,linked=false;
+                bool paired=false,linked=false,bonded=false,resolved=false;
                 if(!info||!flag(info,"Paired",&paired)||!flag(info,"Connected",&linked))continue;
-                J *d=OBJ();ADD(d,"mac",STR(mac));ADD(d,"name",STR(*line+25));ADD(d,"paired",BOOL(paired));ADD(d,"connected",BOOL(linked));APP(devices,d);connected|=linked;
+                bool known_bond=flag(info,"Bonded",&bonded);flag(info,"ServicesResolved",&resolved);
+                bool hid=strstr(info,"00001812-0000-1000-8000-00805f9b34fb")||strstr(info,"00001124-0000-1000-8000-00805f9b34fb");
+                J *d=OBJ();ADD(d,"bonded",known_bond?BOOL(bonded):NULL);ADD(d,"hid",BOOL(hid));ADD(d,"services_resolved",BOOL(resolved));ADD(d,"input_ready",BOOL(hid&&linked&&bluetooth_hid_ready("/sys/class/input",mac)));ADD(d,"mac",STR(mac));ADD(d,"name",STR(*line+25));ADD(d,"paired",BOOL(paired));ADD(d,"connected",BOOL(linked));APP(devices,d);connected|=linked;
             }
         }
     }
@@ -97,7 +125,7 @@ J *bluetooth_indicators(void){return snapshot(false);}
 
 typedef struct {
     GDBusConnection *bus;GMainLoop *loop;char *path,*owner;GDBusMethodInvocation *request;
-    char *kind,*failure;double deadline,prompt_deadline,cancelled_at;
+    char *kind,*failure,*message;double deadline,prompt_deadline,cancelled_at;
     bool finished,reply_pending,cancel_pending,agent_cancelled;
     GCancellable *io;
 } Pair;
@@ -155,10 +183,21 @@ static void pair_done(GObject *source,GAsyncResult *r,gpointer ptr){
     if(is_cancelled()||p->agent_cancelled){cancel_pair(p);return;}
     if(!v){if(g_error_matches(e,G_IO_ERROR,G_IO_ERROR_TIMED_OUT))cancel_pair(p);else finish(p,e?e->message:"Bluetooth operation failed");return;}
     reject(p,"Pairing complete");
-    g_autoptr(GVariant) paired=property(p->bus,p->owner,p->path,DEVICE,"Paired");
-    if(!paired||!g_variant_is_of_type(paired,G_VARIANT_TYPE_BOOLEAN)||!g_variant_get_boolean(paired)){finish(p,"Pairing did not complete");return;}
+    g_autoptr(GVariant) reply=bus_call(p->bus,p->owner,p->path,PROPS,"GetAll",g_variant_new("(s)",DEVICE),G_VARIANT_TYPE("(a{sv})"),4000,NULL);
+    if(!reply){finish(p,last_error());return;}
+    g_autoptr(GVariant) props=g_variant_get_child_value(reply,0);
+    if(!vbool(props,"Paired")){finish(p,"BlueZ did not confirm pairing");return;}
+    gboolean bonded=FALSE;
+    if(g_variant_lookup(props,"Bonded","b",&bonded)&&!bonded){finish(p,"Pairing completed without a saved bond. Forget the device and pair it again.");return;}
     g_autoptr(GVariant) trust=bus_call(p->bus,p->owner,p->path,PROPS,"Set",g_variant_new("(ssv)",DEVICE,"Trusted",g_variant_new_boolean(TRUE)),NULL,4000,NULL);
     if(!trust){finish(p,last_error());return;}
+    if(hid_properties(props)){
+        const char *mac=vstr(props,"Address");
+        if(!vbool(props,"Connected"))p->message=g_strdup("Remote bonded, but disconnected. Wake it and select Connect.");
+        else if(!vbool(props,"ServicesResolved"))p->message=g_strdup("Remote bonded, but HID services are not resolved. Reconnect or forget and pair again.");
+        else if(!bluetooth_hid_ready("/sys/class/input",mac))p->message=g_strdup("Remote bonded, but Linux has not registered its input device yet. Wake it and refresh Bluetooth.");
+        else p->message=g_strdup("Remote bonded and input device detected.");
+    }else p->message=g_strdup(vbool(props,"Connected")?"Pairing complete; connected.":"Pairing complete; not connected. Select Connect when ready.");
     finish(p,NULL);
 }
 static gboolean tick(gpointer ptr){
@@ -186,7 +225,7 @@ static void owner_changed(GDBusConnection *bus,const char *sender,const char *pa
         reject(p,"Bluetooth restarted");g_cancellable_cancel(p->io);finish(p,"Bluetooth restarted. Select Pair again.");
     }
 }
-static bool pair_device(GDBusConnection *bus,const char *mac,GMainContext *ctx){
+static bool pair_device(GDBusConnection *bus,const char *mac,GMainContext *ctx,char **message){
     g_autoptr(GVariant) owner=bus_call(bus,"org.freedesktop.DBus","/org/freedesktop/DBus","org.freedesktop.DBus","GetNameOwner",g_variant_new("(s)",BLUEZ),G_VARIANT_TYPE("(s)"),4000,NULL);if(!owner)return false;
     const char *name;g_variant_get(owner,"(&s)",&name);
     g_autoptr(GDBusNodeInfo) node=g_dbus_node_info_new_for_xml(agent_xml,NULL);if(!node)return false;
@@ -211,17 +250,18 @@ static bool pair_device(GDBusConnection *bus,const char *mac,GMainContext *ctx){
     g_autofree char *failure=ok?NULL:g_strdup(last_error());
     g_dbus_connection_signal_unsubscribe(bus,watch);
     if(registered){g_autoptr(GVariant) unreg=bus_call(bus,name,"/org/bluez",MANAGER,"UnregisterAgent",g_variant_new("(o)",AGENT_PATH),NULL,3000,NULL);}
-    g_dbus_connection_unregister_object(bus,reg);if(failure)fail("%s",failure);g_free(p.failure);g_free(p.kind);return ok;
+    g_dbus_connection_unregister_object(bus,reg);if(failure)fail("%s",failure);g_free(p.failure);g_free(p.kind);*message=p.message;return ok;
 }
 static gpointer worker(gpointer data){
     g_autofree char *mac=data;
     g_autoptr(GMainContext) ctx=g_main_context_new();g_main_context_push_thread_default(ctx);
     clear_error();g_autoptr(GDBusConnection) bus=private_bus();
-    bool ok=bus&&pair_device(bus,mac,ctx);
+    g_autofree char *message=NULL;bool ok=bus&&pair_device(bus,mac,ctx,&message);
     g_autofree char *error=ok?NULL:g_strdup(last_error());
     if(bus)g_dbus_connection_close_sync(bus,NULL,NULL);
     g_clear_object(&bus);g_main_context_pop_thread_default(ctx);
     g_mutex_lock(&lock);clear_prompt_locked();g_clear_pointer(&operation_error,g_free);
+    g_clear_pointer(&operation_message,g_free);if(ok)operation_message=g_steal_pointer(&message);
     if(!ok&&!shutting_down){operation_error=g_strdup(cancelled?"Pairing cancelled":error);if(!cancelled)g_warning("Bluetooth pair: %s",error);}
     pairing_busy=false;cancelled=false;g_cond_broadcast(&done);g_mutex_unlock(&lock);return NULL;
 }
@@ -244,10 +284,12 @@ static J *mutate(const char *action,J *data){
     }else{
         const char *mac=required(data,"mac");if(!valid_mac(mac))return fail("Invalid Bluetooth address");
         if(EQ(action,"pair")){
-            J *result=bluetooth_status();
+            /* Start Pair immediately on the selected address, while its advertising
+             * window is still active. The busy screen needs no device snapshot. */
+            J *result=OBJ();ADD(result,"devices",ARR());
             g_mutex_lock(&lock);
             if(shutting_down){g_mutex_unlock(&lock);json_object_put(result);return fail("Bluetooth is shutting down");}
-            pairing_busy=true;cancelled=false;g_clear_pointer(&operation_error,g_free);
+            pairing_busy=true;cancelled=false;g_clear_pointer(&operation_error,g_free);g_clear_pointer(&operation_message,g_free);
             ADD(result,"busy",BOOL(true));ADD(result,"operation",STR("pair"));ADD(result,"operation_error",STR(""));
             g_thread_unref(g_thread_new("bluetooth-pair",worker,g_strdup(mac)));g_mutex_unlock(&lock);return result;
         }
@@ -270,4 +312,4 @@ J *bluetooth_action(const char *action,J *data){
     if(!g_mutex_trylock(&operations))return fail("Bluetooth is busy. Wait for the current operation.");
     J *result=mutate(action,data);g_mutex_unlock(&operations);return result;
 }
-void bluetooth_shutdown(void){g_mutex_lock(&operations);g_mutex_lock(&lock);shutting_down=true;cancelled=true;while(pairing_busy)g_cond_wait(&done,&lock);clear_prompt_locked();g_clear_pointer(&operation_error,g_free);g_mutex_unlock(&lock);g_mutex_unlock(&operations);}
+void bluetooth_shutdown(void){g_mutex_lock(&operations);g_mutex_lock(&lock);shutting_down=true;cancelled=true;while(pairing_busy)g_cond_wait(&done,&lock);clear_prompt_locked();g_clear_pointer(&operation_error,g_free);g_clear_pointer(&operation_message,g_free);g_mutex_unlock(&lock);g_mutex_unlock(&operations);}
