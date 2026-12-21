@@ -112,6 +112,7 @@ footer{color:var(--muted);font-size:.7em;flex:none;white-space:nowrap}
 .radio-busy{animation:radio-pulse 1.2s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.radio-busy{animation:none;filter:drop-shadow(0 0 3px #8cc9ff)}}
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+#hints[aria-hidden=&quot;true&quot;]{visibility:hidden}
 #hints{display:flex;flex-wrap:wrap;gap:.45em 1.65em;align-items:center}
 #hints&gt;span{display:flex;gap:.55em;align-items:center}
 #hints kbd{font:inherit;font-weight:650;color:var(--text)}
@@ -380,7 +381,7 @@ body{font-size:1.65vw}&lt;/style&gt;&lt;/head&gt;
     &lt;/div&gt;
     &lt;p id=&quot;status&quot; role=&quot;status&quot; aria-live=&quot;polite&quot;&gt;&lt;/p&gt;
   &lt;/main&gt;
-  &lt;footer id=&quot;hints&quot; hidden&gt;&lt;/footer&gt;
+  &lt;footer id=&quot;hints&quot; aria-hidden=&quot;true&quot;&gt;&lt;/footer&gt;
   &lt;div id=&quot;scrim&quot; hidden&gt;&lt;/div&gt;
   &lt;section id=&quot;prompt&quot; role=&quot;dialog&quot; aria-modal=&quot;true&quot; hidden&gt;&lt;/section&gt;
   &lt;script&gt;// SPDX-License-Identifier: GPL-3.0-or-later
@@ -578,7 +579,6 @@ const keyNames={UP:&#x27;↑&#x27;,DOWN:&#x27;↓&#x27;,LEFT:&#x27;←&#x27;,RIG
     PLAYPAUSE:&#x27;▶Ⅱ&#x27;,PREVIOUSSONG:&#x27;Prev&#x27;,NEXTSONG:&#x27;Next&#x27;,FASTFORWARD:&#x27;⏩&#x27;,REWIND:&#x27;⏪&#x27;};
 
 function hintGroups(mode,mapped={}){
-    if(mode===&#x27;off&#x27;)return [];
     const remote=mode===&#x27;remote&#x27;||(mode===&#x27;auto&#x27;&amp;&amp;Object.keys(mapped).length&gt;0);
     function key(action,fallback){
         const name=(mapped[action]||&#x27;&#x27;).replace(/^(KEY|BTN)_/,&#x27;&#x27;);
@@ -595,13 +595,16 @@ function applyAppearance(d){
     document.documentElement.dataset.sounds=d.sounds||&#x27;normal&#x27;;
     document.documentElement.dataset.theme=Object.hasOwn(themes,d.theme)?d.theme:&#x27;classic&#x27;;
     const footer=$(&#x27;#hints&#x27;);
+    const off=d.hints===&#x27;off&#x27;;
+    footer.setAttribute(&#x27;aria-hidden&#x27;,String(off));
+    // Keep the exact line breaks and font metrics, even for custom mappings.
+    if(off&amp;&amp;footer.childElementCount)return;
     footer.replaceChildren();
-    for(const [keys,actionName] of hintGroups(d.hints,d.mapped)){
+    for(const [keys,actionName] of hintGroups(off?&#x27;auto&#x27;:d.hints,d.mapped)){
         const group=el(&#x27;span&#x27;,undefined,footer);
         el(&#x27;kbd&#x27;,keys,group);
         el(&#x27;span&#x27;,actionName,group);
     }
-    footer.hidden=!footer.childElementCount;
 }
 async function refreshAppearance(){
     const revision=++appearanceRevision;
@@ -905,6 +908,7 @@ document.addEventListener(&#x27;click&#x27;,e=&gt;{
 },true);
 
 window.audition=playUISound;&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;"></iframe><p>Click the TV preview and use the arrow keys, Enter and Esc. Try Settings → Appearance or use the controls above. Automatic uses a sample remote. App launches and system controls are simulated. Changes last until reload.</p><details><summary>View themes.css</summary><pre>/* SPDX-License-Identifier: GPL-3.0-or-later */
+#hints[aria-hidden=&quot;true&quot;]{visibility:hidden}
 #hints{display:flex;flex-wrap:wrap;gap:.45em 1.65em;align-items:center}
 #hints&gt;span{display:flex;gap:.55em;align-items:center}
 #hints kbd{font:inherit;font-weight:650;color:var(--text)}
