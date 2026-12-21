@@ -7,7 +7,7 @@ settings = Blueprint('settings', __name__)
 lock = threading.Lock()
 
 from commands import execute as run
-from network import nm,rows,network
+from network import nm,network
 from bluetooth import bt,bluetooth,set_power,discover
 from time_settings import date
 from mixer import audio_lock,audio_status,mixer_state
@@ -43,11 +43,10 @@ def status(category):
         import remote
         return remote.status()
     if category=='indicators':
-        ds=rows('-f','TYPE,STATE','device','status')
-        try: powered='Powered: yes' in bt('show',timeout=3)
-        except (RuntimeError,OSError,subprocess.TimeoutExpired): powered=False
+        from indicators import status as radio_status
         fmt=Path('/var/lib/hlmo-tv/time-format')
-        return dict(wifi=any(r==['wifi','connected'] for r in ds),ethernet=any(r==['ethernet','connected'] for r in ds),bluetooth=powered,format=fmt.read_text().strip() if fmt.exists() else '24',clock=time.strftime('%H:%M' if not fmt.exists() or fmt.read_text().strip()=='24' else '%I:%M %p'))
+        clock_format=fmt.read_text().strip() if fmt.exists() else '24'
+        return dict(radio_status(),format=clock_format,clock=time.strftime('%H:%M' if clock_format=='24' else '%I:%M %p'))
     abort(404)
 
 @settings.post('/api/settings/<category>/<action>')
