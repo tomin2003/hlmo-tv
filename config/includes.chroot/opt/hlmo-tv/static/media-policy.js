@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-(function installMediaPolicy(policy) {
+(function installMediaPolicy(policy, decision) {
     const profiles = new Set(policy.profiles);
     const jellyfin = policy.jellyfin && location.origin === new URL(policy.jellyfin).origin;
     const youtube = /(^|\.)youtube\.com$/.test(location.hostname);
@@ -11,36 +11,12 @@
         vp8: ['vp8'], vp9: ['vp9-0', 'vp9-2'],
         av1: ['av1-8', 'av1-10'], mpeg2video: ['mpeg2-main']
     };
-    const supports = codec => groups[codec]?.some(p => profiles.has(p));
-    function supportsToken(token) {
-        const [codec, profile, , depth] = token.trim().toLowerCase().split('.');
-        switch (codec) {
-        case 'avc1': case 'avc3': {
-            if (!profile) return supports('h264');
-            const name = {42:'baseline', '4d':'main', '64':'high'}[profile.slice(0, 2)];
-            return profiles.has('h264-' + name);
-        }
-        case 'hev1': case 'hvc1':
-            if (!profile) return supports('hevc');
-            return profiles.has(({1:'hevc-main', 2:'hevc-main10'})[profile]);
-        case 'vp09': case 'vp9':
-            if (profile === undefined) return profiles.has('vp9-0');
-            return (Number(profile) === 0 && (!depth || Number(depth) === 8) && profiles.has('vp9-0')) ||
-                (Number(profile) === 2 && (!depth || Number(depth) === 10) && profiles.has('vp9-2'));
-        case 'av01':
-            return (!profile || Number(profile) === 0) && profiles.has('av1-' + Number(depth || 8));
-        case 'vp8': case 'vp08': return profiles.has('vp8');
-        case 'mp2v': return profiles.has('mpeg2-main');
-        case 'mp4a': case 'opus': case 'vorbis': case 'flac': case 'ac-3': case 'ec-3':
-        case 'alac': case 'mp3': case 'aac': return true;
-        default: return false;
-        }
-    }
-    function blocked(type) {
-        if (typeof type !== 'string' || !/^\s*video\//i.test(type)) return false;
-        const match = /;\s*codecs\s*=\s*(?:"([^"]+)"|'([^']+)'|([^;\s]+))/i.exec(type);
-        return match && !(match[1] || match[2] || match[3]).split(',').every(supportsToken);
-    }
+    // The WPE extension passes a pure C predicate directly into this closure.
+    // No browser-native method is exposed on window.
+    if (typeof decision !== 'function') return;
+    const profileList = () => [...profiles].join(',');
+    const supports = codec => decision(profileList(), 'group', codec);
+    const blocked = type => typeof type === 'string' && decision(profileList(), 'blocked', type);
     function filter(target, key, reject) {
         const original = target?.[key];
         if (typeof original !== 'function') return;

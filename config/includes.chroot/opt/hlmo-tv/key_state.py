@@ -1,66 +1,50 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Physical press ownership, timed repeats and emergency escape."""
-from dataclasses import dataclass
-
-@dataclass
-class Press:
-    code: int
-    since: float
-    next_repeat: float
-    escaped: bool = False
-    capped: bool = False
+"""Evdev adapter for the native physical-press state machine."""
+import ctypes as C
+import weakref
+import native_core as native
 
 class KeyState:
-    REPEAT_DELAY = .50
-    REPEAT_INTERVAL = 1 / 6
-    MAX_HOLD = 4.0
     def __init__(self, back, repeatable, emit, home, hold=1.5):
-        self.back, self.repeatable = back, repeatable
+        repeated = (C.c_int * len(repeatable))(*repeatable)
+        self._state = native.keys_new(back, repeated, len(repeated))
+        if not self._state:
+            raise RuntimeError('Could not allocate input state')
+        self._finalize = weakref.finalize(self, native.keys_free, self._state)
         self.emit, self.home, self.hold = emit, home, hold
-        self.keys = {}
+
+    @property
+    def keys(self):
+        raw = (C.c_int * 768)()
+        count = native.keys_active(self._state, raw, len(raw))
+        return set(raw[:count])
+
+    def _invoke(self, fn, *args):
+        # ctypes callbacks cannot propagate exceptions across C; hand them back
+        # to the caller after C finishes, instead of silently swallowing errors.
+        errors = []
+        def emit(code, value):
+            if not errors:
+                try: self.emit(code, value)
+                except BaseException as exc: errors.append(exc)
+        def home():
+            if not errors:
+                try: self.home()
+                except BaseException as exc: errors.append(exc)
+        result = fn(self._state, *args, self.hold, native.EMIT(emit), native.HOME(home))
+        if errors: raise errors[0]
+        return result
 
     def event(self, raw, code, value, now):
-        if value == 1 and raw not in self.keys:
-            self.keys[raw] = Press(code, now, now + self.REPEAT_DELAY)
-            if code != self.back and sum(p.code==code for p in self.keys.values())==1:
-                self.pulse(code)
-        elif value == 0 and raw in self.keys:
-            p = self.keys.pop(raw)
-            if p.code == self.back:
-                if not p.escaped:
-                    if now-p.since >= self.hold:
-                        self.home()
-                    else:
-                        self.emit(p.code, 1)
-                        self.emit(p.code, 0)
-    def pulse(self, code):
-        self.emit(code, 1)
-        self.emit(code, 0)
+        self._invoke(native.keys_event, raw, code, value, now)
 
     def reconcile(self, active):
-        # A lost release must never produce a synthetic Back or another press.
-        missing=set(self.keys) - set(active)
-        for raw in missing:
-            self.keys.pop(raw)
-        return len(missing)
+        values = tuple(active)
+        raw = (C.c_int * len(values))(*values)
+        return native.keys_reconcile(self._state, raw, len(raw))
 
     def tick(self, now):
-        repeated=set()
-        capped=0
-        for p in self.keys.values():
-            if p.code == self.back and not p.escaped and now-p.since >= self.hold:
-                p.escaped = True
-                self.home()
-            elif p.code in self.repeatable and now-p.since >= self.MAX_HOLD:
-                if not p.capped:
-                    p.capped=True
-                    capped+=1
-            elif p.code in self.repeatable and now >= p.next_repeat:
-                p.next_repeat = now + self.REPEAT_INTERVAL
-                if p.code not in repeated:
-                    repeated.add(p.code)
-                    self.pulse(p.code)
-        return capped
+        return self._invoke(native.keys_tick, now)
 
     def release(self):
-        self.keys.clear()
+        native.keys_release(self._state)

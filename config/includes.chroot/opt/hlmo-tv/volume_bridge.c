@@ -1,19 +1,18 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "volume_bridge.h"
+#include <stdio.h>
 
 /* A single fixed, root-written file; no path arguments or write operations. */
 static gchar *read_volume(gpointer unused)
 {
-    gchar *content = NULL;
-    gsize length = 0;
-    (void) unused;
-    if (!g_file_get_contents("/opt/hlmo-tv/extensions/feedback/volume.json", &content, &length, NULL))
-        return g_strdup("{}");
-    if (length > 1024) {
-        g_free(content);
-        return g_strdup("{}");
-    }
-    return content;
+    (void)unused;
+    FILE *file = fopen("/opt/hlmo-tv/extensions/feedback/volume.json", "rb");
+    if (!file) return g_strdup("{}");
+    gchar content[1025];
+    size_t length = fread(content, 1, sizeof(content), file);
+    gboolean invalid = ferror(file) || length >= sizeof(content);
+    if (fclose(file) != 0) invalid = TRUE;
+    return invalid ? g_strdup("{}") : g_strndup(content, length);
 }
 
 void hlmo_volume_bridge(JSCContext *ctx)

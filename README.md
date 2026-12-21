@@ -13,7 +13,7 @@ HLMO TV is a Linux-based alternative to Android TV on x86-64 PCs. It is built on
 
 ## Build
 
-This branch contains the **0.18 source candidate**. Build on a Debian 13 amd64 system, or Debian 13 under WSL2 using its Linux filesystem. Run the commands from the repository root in a fresh checkout. Two separate images share the application and system configuration:
+This branch contains the experimental **0.18 native C migration candidate**. Build on a Debian 13 amd64 system, or Debian 13 under WSL2 using its Linux filesystem. Run the commands from the repository root in a fresh checkout. Two separate images share the application and system configuration:
 
 | Image | Purpose |
 |---|---|
@@ -54,7 +54,7 @@ Arrow keys navigate, Enter selects and Esc goes back. F12 goes Home. A managed r
 | Path | Contents |
 | --- | --- |
 | `config/` | Debian live-build configuration, boot and installer settings, package lists and build hooks |
-| `config/includes.chroot/opt/hlmo-tv/` | Python system manager, native WPE extensions and web launcher |
+| `config/includes.chroot/opt/hlmo-tv/` | C runtime core, Python integration adapters, native WPE extensions and web launcher |
 | `config/includes.chroot/etc/` | System services and appliance configuration |
 | `config/includes.chroot/usr/share/plymouth/` | Boot splash theme |
 | `tools/` | ISO build and verification scripts |
@@ -63,13 +63,15 @@ Arrow keys navigate, Enter selects and Esc goes back. F12 goes Home. A managed r
 
 ## Tests
 
-Run the dependency-light regression tests with Python 3 and Node.js:
+Run the native C and integration regression tests with a C17 compiler (GCC or Clang with Linux sanitizers), Make, Python 3 and Node.js:
 
 ```bash
 ./tools/test
 ```
 
-See [architecture and development](docs/architecture.md) for the optional Chromium UI test. A source test pass does not replace building and booting the ISO on target hardware.
+The suite first builds and runs the C regression groups under AddressSanitizer, UndefinedBehaviorSanitizer and LeakSanitizer, then executes the existing Python and browser integration fixtures against the compiled runtime. For the native-only suite run `./tools/test-native`. A development container that explicitly denies LeakSanitizer thread suspension can use `./tools/test --no-lsan` for ASan/UBSan and direct allocation-balance checks, but this is not a full LSan pass. CI always runs the default suite.
+
+See [C migration](docs/c-migration.md) for the native/Python/JavaScript boundaries and [architecture and development](docs/architecture.md) for the optional Chromium UI test. A source test pass does not replace building and booting the ISO on target hardware.
 
 ## Documentation
 

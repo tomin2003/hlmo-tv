@@ -1,0 +1,72 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -euo pipefail
+cd "$(dirname "$0")/.."
+native=config/includes.chroot/opt/hlmo-tv/native
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cc=${CC:-cc}
+# Non-PIE sanitizer executables avoid shadow-map collisions on Linux with ASLR.
+flags=(-std=c17 -O1 -g -Wall -Wextra -Wpedantic -Werror
+       -fno-omit-frame-pointer -fno-sanitize-recover=all -fno-pie -no-pie
+       -fsanitize=address,undefined,leak)
+# CI always uses the default. The explicit local mode is only for containers
+# where the OS denies LeakSanitizer thread suspension (ptrace).
+case "${1:-}" in
+    '') export ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 ;;
+    --no-lsan) export ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 ;;
+    *) echo "usage: $0 [--no-lsan]" >&2; exit 2 ;;
+esac
+wrap=()
+if [[ "${1:-}" == --no-lsan ]]; then
+    wrap=(tests/native/alloc_balance.c -Wl,--wrap=malloc,--wrap=calloc,--wrap=strdup,--wrap=free)
+fi
+export LSAN_OPTIONS=exitcode=23
+export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+"$cc" "${flags[@]}" -I"$native" tests/native/test_native.c \
+    -pthread "$native"/{core,keys,files,media,transitions}.c "${wrap[@]}" -o "$work/test-native"
+"$work/test-native"
+"$cc" "${flags[@]}" config/netinst/detect-hardware.c -o "$work/detect-hardware"
+
+mkdir -p "$work/pci"/{0,1}
+printf '0x8086\n' > "$work/pci/0/vendor"
+printf '0x030000\n' > "$work/pci/0/class"
+printf '0x8086\n' > "$work/pci/1/vendor"
+printf '0x028000\n' > "$work/pci/1/class"
+printf 'vendor_id: GenuineIntel\n' > "$work/cpuinfo"
+"$work/detect-hardware" "$work/pci" "$work/cpuinfo" "$work/nvidia-required" > "$work/actual"
+printf '%s\n' 'firmware-intel-graphics firmware-iwlwifi firmware-sof-signed i965-va-driver intel-media-va-driver intel-microcode' > "$work/expected"
+cmp "$work/actual" "$work/expected"
+test ! -e "$work/nvidia-required"
+printf '0x1002\n' > "$work/pci/0/vendor"
+printf '0x10de\n' > "$work/pci/1/vendor"
+printf '0x030200\n' > "$work/pci/1/class"
+printf 'vendor_id: AuthenticAMD\n' > "$work/cpuinfo"
+"$work/detect-hardware" "$work/pci" "$work/cpuinfo" "$work/nvidia-required" > "$work/actual"
+printf '%s\n' 'amd64-microcode firmware-amd-graphics firmware-misc-nonfree firmware-nvidia-graphics mesa-va-drivers' > "$work/expected"
+cmp "$work/actual" "$work/expected"
+test -f "$work/nvidia-required"
+rm -rf "$work/pci/1"
+printf '0x15ad\n' > "$work/pci/0/vendor"
+: > "$work/cpuinfo"
+"$work/detect-hardware" "$work/pci" "$work/cpuinfo" "$work/nvidia-required" > "$work/actual"
+printf '\n' > "$work/expected"
+cmp "$work/actual" "$work/expected"
+test ! -e "$work/nvidia-required"
+echo 'PASS sanitized native installer hardware detection'
+
+"$cc" "${flags[@]}" "$native/css_literal.c" -o "$work/css-literal"
+css="$native/../static/keyboard.css"
+"$work/css-literal" "$css" > "$work/css.js"
+node -e 'const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict");assert.equal(vm.runInNewContext(fs.readFileSync(process.argv[1],"utf8")+";keyboardCSS"),fs.readFileSync(process.argv[2],"utf8"))' "$work/css.js" "$css"
+echo 'PASS sanitized CSS literal generation'
+
+# Reuse the complete JS negotiation fixtures, with a sanitizer-instrumented
+# driver for every C policy call rather than a JS emulation of the decisions.
+"$cc" "${flags[@]}" "$native"/{media,media_cli}.c -o "$work/media-decision"
+HLMO_MEDIA_DECISION="$work/media-decision" node tests/media.cjs
+if [[ "${1:-}" == --no-lsan ]]; then
+    echo 'ASan, UBSan and direct-allocation balance passed; LeakSanitizer explicitly disabled.'
+else
+    echo 'AddressSanitizer, UndefinedBehaviorSanitizer and LeakSanitizer passed.'
+fi

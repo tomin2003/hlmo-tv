@@ -7,8 +7,13 @@ umask 022
 # Refuse incomplete media before touching the target. These two hooks are
 # required to compile the web extension and enable the appliance services.
 validate_payload() {
-    for file in common-packages nvidia-packages detect-hardware.py \
+    for file in common-packages nvidia-packages detect-hardware.c \
         root/usr/share/hlmo-tv/debian.sources root/opt/hlmo-tv/app.py \
+        root/opt/hlmo-tv/native/Makefile root/opt/hlmo-tv/native/hlmo.h \
+        root/opt/hlmo-tv/native/core.c root/opt/hlmo-tv/native/keys.c \
+        root/opt/hlmo-tv/native/files.c root/opt/hlmo-tv/native/media.c \
+        root/opt/hlmo-tv/native/transitions.c root/opt/hlmo-tv/native/css_literal.c \
+        root/opt/hlmo-tv/native_core.py \
         hooks/0880-keyboard.hook.chroot hooks/0900-hlmo-tv.hook.chroot; do
         if [ ! -f "$1/$file" ] || [ ! -s "$1/$file" ]; then
             echo "HLMO TV: missing or empty payload file: $file" >&2
@@ -45,7 +50,8 @@ install -D -m 0644 root/usr/share/hlmo-tv/debian.sources /etc/apt/sources.list.d
 rm -f /etc/apt/sources.list /etc/apt/sources.list.d/debian.list
 apt-get update
 xargs apt-get install -y --no-install-recommends < common-packages
-hardware=$(python3 detect-hardware.py)
+cc -std=c17 -O2 -Wall -Wextra -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=2 -Wl,-z,relro,-z,now,-z,noexecstack detect-hardware.c -o detect-hardware
+hardware=$(./detect-hardware)
 if [ -n "$hardware" ]; then
     # Package names are selected from a fixed local list.
     apt-get install -y --no-install-recommends $hardware

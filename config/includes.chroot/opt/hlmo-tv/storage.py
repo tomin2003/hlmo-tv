@@ -16,13 +16,12 @@ def mount(path):
     return json.loads(result.stdout)['filesystems'][0]
 
 def classify(live, root, upper):
-    if 'rw' not in root['options'].split(','):
-        return 'Read-only', False
-    if not live:
-        return 'Installed', True
-    if root['fstype']=='overlay' and upper and upper['source'].startswith('/dev/') and 'rw' in upper['options'].split(',') and upper['fstype'] not in ('squashfs','iso9660'):
-        return 'Persistent live', True
-    return 'Stateless live', False
+    from native_core import classify as classify_native, encode
+    upper = upper or {}
+    mode = classify_native(live, encode(root.get('fstype')), encode(root.get('options')),
+                           encode(upper.get('source')), encode(upper.get('fstype')),
+                           encode(upper.get('options')))
+    return ('Read-only', 'Installed', 'Persistent live', 'Stateless live')[mode], mode in (1, 2)
 
 def status():
     args=Path('/proc/cmdline').read_text().split()

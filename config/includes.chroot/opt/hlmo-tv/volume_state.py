@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Publish only read-only mixer feedback to the unprivileged WebKit process."""
 import json
-import os
-import tempfile
+import ctypes as C
+import native_core as native
 import time
 from pathlib import Path
 
@@ -12,21 +12,19 @@ previous = None
 def publish(state, action=False):
     global previous
     data = {key: state.get(key) for key in ('available', 'level', 'muted', 'fixed')}
-    changed = previous and previous.get('available') and any(previous.get(k)!=data[k] for k in ('level','muted','fixed'))
-    event = str(time.monotonic_ns()) if action or changed else (previous or {}).get('event', '')
+    def marshal(value):
+        return native.Volume(bool(value.get('available')),
+                             value['level'] if value.get('level') is not None else -1,
+                             -1 if value.get('muted') is None else bool(value['muted']),
+                             -1 if value.get('fixed') is None else bool(value['fixed']))
+    old = C.byref(marshal(previous)) if previous is not None else None
+    changed = native.volume_changed(old, C.byref(marshal(data)), bool(action))
+    event = str(time.monotonic_ns()) if changed else (previous or {}).get('event', '')
     data['event'] = event
     if data == previous and PATH.exists():
         return data
     try:
-        with tempfile.NamedTemporaryFile(mode='w', dir=PATH.parent, prefix='.hlmo-volume-', delete=False) as tmp:
-            try:
-                json.dump(data, tmp)
-                tmp.flush()
-                os.fchmod(tmp.fileno(), 0o644)
-                os.replace(tmp.name, PATH)
-            finally:
-                if os.path.exists(tmp.name):
-                    os.unlink(tmp.name)
+        native.atomic_write(PATH, json.dumps(data).encode('utf-8'), mode=0o644, durable=False)
     except OSError as exc:
         print(f'<4>Volume feedback: {exc}', flush=True)
     else:

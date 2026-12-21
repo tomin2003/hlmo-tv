@@ -32,3 +32,6 @@ test-results/
 *.key
 *.swp
 .DS_Store
+
+# Native build products (both host tests and chroot image build)
+config/includes.chroot/opt/hlmo-tv/native/build/

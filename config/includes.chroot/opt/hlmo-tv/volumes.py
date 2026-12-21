@@ -14,13 +14,18 @@ def lsblk():
     return json.loads(raw)['blockdevices']
 
 def candidates(disks):
+    import ctypes as C
+    import native_core as native
+    def marshal(p):
+        return native.Partition(*(native.encode(p.get(k)) for k in ('type','fstype','label','uuid')),
+                                bool(p.get('ro')), any(p.get('mountpoints') or []), bool(p.get('children')))
     result=[]
     for disk in disks:
-        if disk['type']!='disk' or disk['ro'] or any(disk.get('mountpoints') or []):continue
         parts=disk.get('children',[])
-        if any(p.get('children') or any(p.get('mountpoints') or []) or p.get('fstype') in ('iso9660','udf','swap') for p in parts): continue
-        for p in parts:
-            if p['type']=='part' and p['fstype']=='ext4' and p['label']=='persistence' and p['uuid'] and not p['ro']:
+        values=(native.Partition * len(parts))(*(marshal(p) for p in parts))
+        if not native.disk_eligible(C.byref(marshal(disk)), values, len(parts)): continue
+        for p, value in zip(parts, values):
+            if native.partition_eligible(C.byref(value)):
                 result.append({'device':p['path'],'uuid':p['uuid']})
     return result
 

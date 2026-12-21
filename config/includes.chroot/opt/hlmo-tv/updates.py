@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Settings interface for Debian package transactions and scheduling."""
-from datetime import date as calendar_date
+from native_core import schedule_valid, encode
 import json
 import re
 import subprocess
@@ -36,14 +36,10 @@ def require_writable():
 
 def schedule(value, date=None):
     require_writable()
-    if not isinstance(value, str) or not re.fullmatch(r'(?:[01]\d|2[0-3]):[0-5]\d', value):
+    if not isinstance(value, str) or '\0' in value or not schedule_valid(encode(value), None):
         raise RuntimeError('Enter an update time in HH:MM format')
-    if date is not None:
-        try:
-            if calendar_date.fromisoformat(date).isoformat()!=date:
-                raise ValueError()
-        except (ValueError,TypeError):
-            raise RuntimeError('Choose a valid calendar date') from None
+    if date is not None and (not isinstance(date, str) or '\0' in date or not schedule_valid(encode(value), encode(date))):
+        raise RuntimeError('Choose a valid calendar date')
     with lock:
         SCHEDULE.parent.mkdir(parents=True, exist_ok=True)
         previous = SCHEDULE.read_text() if SCHEDULE.exists() else None

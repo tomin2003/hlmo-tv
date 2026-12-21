@@ -12,3 +12,21 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run regression and syntax checks
         run: ./tools/test
+
+  target-extension:
+    runs-on: ubuntu-latest
+    container: debian:13
+    steps:
+      - name: Install target development dependencies
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates gcc libc6-dev make pkgconf libwpewebkit-2.0-dev python3-flask
+      - uses: actions/checkout@v4
+      - name: Compile WPE extension and test API boundary
+        shell: bash
+        run: |
+          cd config/includes.chroot/opt/hlmo-tv
+          make -C native runtime
+          mkdir -p extensions/feedback
+          cc -O2 -g -fstack-protector-strong -D_FORTIFY_SOURCE=2 -Wl,-z,relro,-z,now,-z,noexecstack -fPIC -shared -o extensions/keyboard.so extension.c volume_bridge.c native/media.c $(pkg-config --cflags --libs wpe-web-process-extension-2.0)
+          python3 api_smoke.py

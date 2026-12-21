@@ -1,5 +1,9 @@
 # Verification record
 
+## Experimental C migration
+
+On the development host the seven native regression groups, sanitized installer and CSS-generator fixtures, all 46 existing Python integration tests and all three existing Node browser fixtures passed. The media negotiation fixture also ran against the ASan/UBSan-instrumented C policy executable. C builds used C17 and warnings-as-errors. LeakSanitizer itself could not execute in this sandbox: its thread-suspension attempt returned EPERM even for an empty test program. The local run explicitly used `./tools/test --no-lsan` and checked direct-allocation balance in addition to ASan/UBSan. The default CI command retains mandatory LeakSanitizer, and a separate target job compiles the WPE extension on Debian 13 and runs the API smoke checks. No target CI result, live ISO, netinstall ISO, real GPU, BlueZ, storage initialization or cold-boot verification is claimed for this branch. See [C migration](c-migration.md) for scope and remaining work.
+
 ## v0.18 playback and installation
 
 The split-image candidate passed 33 Python tests and all three JavaScript fixtures. The netinstall ISO was built from the Debian 13.8 amd64 image after verifying its signed SHA512 checksum. The result is 796,196,864 bytes. Both installer initrds contain the expected preseed, the complete ISO file checksum manifest verified, and its BIOS, UEFI and hybrid media metadata is present. The live package list and NVIDIA detection package also resolve against signed Trixie repositories. These are build and source checks. A fresh live image build, an actual installation and an SSH password change on booted media remain pending.

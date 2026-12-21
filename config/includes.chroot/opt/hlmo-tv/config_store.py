@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Versioned appliance settings. Migrate unversioned v0.14 files on write."""
 import json
-import os
-import tempfile
 import threading
 from storage import STATE
+from native_core import atomic_write
 
 DEFAULTS={'schema':1,'jellyfin':'','fixed':False,'audio':'auto','display':'auto',
           'mode':'auto','ssh':False,'remote':{},'back_hold_ms':1500}
@@ -28,15 +27,5 @@ def save(**changes):
     with guard:
         state={**read(),**changes}
         STATE.mkdir(mode=0o700,parents=True,exist_ok=True)
-        with tempfile.NamedTemporaryFile(mode='w',dir=STATE,delete=False) as tmp:
-            try:
-                json.dump(state,tmp,indent=2)
-                tmp.flush()
-                os.fsync(tmp.fileno())
-                os.replace(tmp.name,STATE/'device.json')
-                fd=os.open(STATE,os.O_DIRECTORY)
-                try:os.fsync(fd)
-                finally:os.close(fd)
-            finally:
-                if os.path.exists(tmp.name):os.unlink(tmp.name)
+        atomic_write(STATE/'device.json', json.dumps(state,indent=2).encode('utf-8'))
         return state

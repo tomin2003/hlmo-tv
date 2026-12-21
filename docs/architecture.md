@@ -1,15 +1,15 @@
 # Architecture and development
 
-The appliance remains a Debian live-build tree. Installable files live under config/includes.chroot. The Python and frontend sources are under opt/hlmo-tv within that tree.
+The appliance remains a Debian live-build tree. Installable files live under config/includes.chroot. The C, Python and frontend sources are under opt/hlmo-tv within that tree. The experimental migration uses a typed native ABI for selected core logic; see [C migration](c-migration.md).
 
 | Area | Source and control flow |
 |---|---|
-| Boot and storage | live-boot → hlmo-storage.service → services and private browser bus. storage.py inspects mounts, volumes.py initializes eligible ext4 partitions, reset.py applies confirmed requests, config_store.py owns the preferences schema. |
+| Boot and storage | live-boot → hlmo-storage.service → services and private browser bus. storage.py inspects mounts, volumes.py initializes eligible ext4 partitions, reset.py applies confirmed requests, config_store.py owns the preferences schema. C classifies root modes and disk candidates, writes files atomically and installs the APT policy. |
 | Launcher and API | app.py creates Flask, loopback/token guards and a transition queue. settings.py routes validated requests to service modules. lifecycle.py owns Cog/Weston process groups, bounded control calls, crash recovery and display rollback. |
 | Hardware | network.py/wifi.py handle scanning and NetworkManager D-Bus activation. bluetooth.py and pairing.py manage BlueZ. audio.py/mixer.py, display.py/display_preview.py, time_settings.py and ssh.py implement their system interfaces. |
-| Input | input_devices.py identifies devices. inputs.py periodically discovers devices, grabs managed ones and interprets evdev. remote.py stages learning. key_state.py tracks down/up/repeat and long Back. injection.py emits UInput events. dispatch.py coalesces transitions. A bounded worker handles volume actions. |
+| Input | input_devices.py identifies devices. inputs.py periodically discovers devices, grabs managed ones and interprets evdev. remote.py stages learning. The key_state.py adapter calls native/keys.c for down/up/repeat and long Back. injection.py emits UInput events. dispatch.py calls the native synchronized transition queue. A bounded worker handles volume actions. |
 | Web UI | index.html loads plain scripts in dependency order. framework.js, dialogs.js, launcher.js and navigation.js provide reusable controls and navigation. Individual settings panels live in named scripts. sounds.js and the original media assets remain in static. |
-| Application keyboard | The build compiles extension.c against WPE WebProcess Extension 2.0. Cog loads the extension directory. The script runs on HTTP(S) pages outside the local launcher. Its closed shadow root shares keyboard rows, key-grid rendering and styling with the launcher. Focus stays on the editable field during remote selection. |
+| Application keyboard | The build compiles extension.c and the pure C codec policy against WPE WebProcess Extension 2.0. Cog loads the extension directory. The script runs on HTTP(S) pages outside the local launcher. Its closed shadow root shares keyboard rows, key-grid rendering and styling with the launcher. Focus stays on the editable field during remote selection. |
 | Maintenance | updates.py reports APT status and schedules jobs; update_runner.py serializes automatic/manual transactions; update_policy.py protects the live boot stack; diagnostics.py logs decoding plugins and DRM drivers. |
 | Volume feedback | mixer.py adjusts playback; volume_state.py publishes read-only runtime state; volume_bridge.c and volume-feedback.js render a numeric overlay in an isolated WebKit script world. The launcher reads the cached state. |
 
@@ -17,11 +17,12 @@ The manager retains elevated privileges for input grabs, UInput, system services
 
 ## Edit and test
 
-Edit the appropriate file in static, copy it to the equivalent path on a development TV, and press F12 to reload the launcher. Keep changes in the build tree. External keyboard changes also require rebuilding the bundle and restarting Cog. The extension build commands are in config/hooks/live/0880-keyboard.hook.chroot. Python changes require restarting hlmo-tv.service. Use a disposable live session for experiments.
+Edit the appropriate file in static, copy it to the equivalent path on a development TV, and press F12 to reload the launcher. Keep changes in the build tree. External keyboard changes also require rebuilding the bundle and restarting Cog. The extension build commands are in config/hooks/live/0880-keyboard.hook.chroot. Native changes require `make -C /opt/hlmo-tv/native runtime` and restarting hlmo-tv.service; Python changes also require restarting the service. Use a disposable live session for experiments.
 
 ```bash
-python3 -m unittest discover -s tests -v
-node tests/keyboard.cjs
+./tools/test
+# Native-only
+./tools/test-native
 # Optional end-to-end fixture on a development machine with Node and Chromium
 npm install --no-save --package-lock=false playwright
 CHROMIUM=/usr/bin/chromium node tests/ui.cjs

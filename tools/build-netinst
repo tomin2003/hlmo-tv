@@ -19,8 +19,9 @@ xorriso -osirrox on -indev "$base" \
 grep -Eq 'Debian GNU/Linux 13.*amd64' "$work/disc/.disk/info"
 mkdir -p "$work/payload/hooks" "$work/disc/hlmo"
 cp -a config/includes.chroot "$work/payload/root"
+rm -rf "$work/payload/root/opt/hlmo-tv/native/build"
 cp -a config/hooks/live/*.hook.chroot "$work/payload/hooks/"
-cp config/netinst/detect-hardware.py "$work/payload/"
+cp config/netinst/detect-hardware.c "$work/payload/"
 cat config/package-lists/{hlmo-tv,platform}.list.chroot | sort -u > "$work/payload/common-packages"
 grep -E '^(linux-headers-amd64|nvidia-kernel-dkms|nvidia-driver-libs|nvidia-egl-icd|libnvidia-egl-gbm1|libcuda1|libnvcuvid1|nvidia-vaapi-driver|nvidia-modprobe)$' \
     config/package-lists/hardware.list.chroot > "$work/payload/nvidia-packages"

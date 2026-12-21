@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 const fs = require('node:fs');
+const {execFileSync} = require('node:child_process');
+const native = process.env.HLMO_MEDIA_DECISION || __dirname + '/../config/includes.chroot/opt/hlmo-tv/native/build/media-decision';
+const decision = (profiles, kind, value) => execFileSync(native, [profiles, kind, value], {encoding:'utf8'}).trim() === '1';
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const script = fs.readFileSync(__dirname + '/../config/includes.chroot/opt/hlmo-tv/static/media-policy.js', 'utf8');
@@ -14,7 +17,7 @@ function browser(origin, profiles, deny = () => false) {
             userAgent:'Mozilla/5.0 (SMART-TV; Linux; Tizen 6.0) SamsungBrowser/3.0 Chrome/76.0.3809.146 TV Safari/537.36'}, URL, Request, XMLHttpRequest:XHR,
         fetch:async (input, init)=>({...init,url:input instanceof Request?input.url:input})};
     page.window = page;
-    vm.runInNewContext(script, page)({jellyfin:jf, profiles});
+    vm.runInNewContext(script, page)({jellyfin:jf, profiles}, decision);
     return page;
 }
 const mime = codec => 'video/mp4; codecs="'+codec+', mp4a.40.2"';

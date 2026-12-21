@@ -1,14 +1,27 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-import importlib.util
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('detect_hardware', ROOT/'config/netinst/detect-hardware.py')
-detect = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(detect)
+DETECT = ROOT/'config/includes.chroot/opt/hlmo-tv/native/build/detect-hardware'
+
+def select(pci, cpu):
+    with tempfile.TemporaryDirectory() as tmp:
+        root=Path(tmp)
+        devices=root/'pci'
+        devices.mkdir()
+        for i, (vendor, kind) in enumerate(pci):
+            path=devices/str(i)
+            path.mkdir()
+            (path/'vendor').write_text(vendor+'\n')
+            (path/'class').write_text(kind+'\n')
+        cpuinfo=root/'cpuinfo'
+        marker=root/'nvidia-required'
+        cpuinfo.write_text(cpu)
+        output=subprocess.check_output([DETECT, devices, cpuinfo, marker], text=True)
+        return output.split(), marker.exists()
 
 
 class Netinstall(unittest.TestCase):
@@ -32,8 +45,13 @@ class Netinstall(unittest.TestCase):
             self.assertFalse((target/'etc/not-yet-created').exists())
 
     def test_payload_preflight_rejects_missing_required_hook(self):
-        required = ('common-packages', 'nvidia-packages', 'detect-hardware.py',
+        required = ('common-packages', 'nvidia-packages', 'detect-hardware.c',
                     'root/usr/share/hlmo-tv/debian.sources', 'root/opt/hlmo-tv/app.py',
+                    'root/opt/hlmo-tv/native/Makefile', 'root/opt/hlmo-tv/native/hlmo.h',
+                    'root/opt/hlmo-tv/native/core.c', 'root/opt/hlmo-tv/native/keys.c',
+                    'root/opt/hlmo-tv/native/files.c', 'root/opt/hlmo-tv/native/media.c',
+                    'root/opt/hlmo-tv/native/transitions.c', 'root/opt/hlmo-tv/native/css_literal.c',
+                    'root/opt/hlmo-tv/native_core.py',
                     'hooks/0880-keyboard.hook.chroot', 'hooks/0900-hlmo-tv.hook.chroot')
         installer = ROOT/'config/netinst/install-target'
         with tempfile.TemporaryDirectory() as tmp:
@@ -66,16 +84,16 @@ class Netinstall(unittest.TestCase):
         self.assertIn('d-i apt-setup/use_mirror boolean true', (config/'netinst/preseed.cfg').read_text())
 
     def test_intel_and_vm(self):
-        packages, proprietary = detect.select([('0x8086', '0x030000'), ('0x8086', '0x028000')], 'GenuineIntel')
+        packages, proprietary = select([('0x8086', '0x030000'), ('0x8086', '0x028000')], 'GenuineIntel')
         self.assertIn('intel-media-va-driver', packages)
         self.assertIn('firmware-iwlwifi', packages)
         self.assertFalse(proprietary)
-        packages, proprietary = detect.select([('0x15ad', '0x030000')], '')
+        packages, proprietary = select([('0x15ad', '0x030000')], '')
         self.assertEqual(packages, [])
         self.assertFalse(proprietary)
 
     def test_mixed_gpu(self):
-        packages, proprietary = detect.select([('0x1002', '0x030000'), ('0x10de', '0x030200')], 'AuthenticAMD')
+        packages, proprietary = select([('0x1002', '0x030000'), ('0x10de', '0x030200')], 'AuthenticAMD')
         self.assertIn('mesa-va-drivers', packages)
         self.assertIn('firmware-amd-graphics', packages)
         self.assertIn('amd64-microcode', packages)
