@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import json,secrets
 from pathlib import Path
-from flask import Flask, send_from_directory, request, abort
+from flask import Flask, request, abort
+import config_store
+from appearance import launcher_html
 from dispatch import Transitions
 
 BASE = Path(__file__).resolve().parent
@@ -28,7 +30,8 @@ def secure_response(response):
 
 @app.get('/')
 def home():
-    return send_from_directory(app.static_folder, 'index.html')
+    template = (BASE / 'static/index.html').read_text()
+    return launcher_html(template, config_store.read()), 200, {'Cache-Control':'no-store'}
 @app.get('/api/apps')
 def apps():
     return {'apps': list(APPS), 'token': TOKEN}

@@ -1,27 +1,125 @@
 # HLMO TV
 
-HLMO TV (Home Linux Media OS) is a Linux-based alternative to Android TV on x86-64 PCs. It is built on Debian 13 (Trixie) and provides a remote-controlled television interface for Jellyfin and YouTube TV, without an Android runtime, bundled heavyweight apps or HLMO TV telemetry. The web services themselves retain their own privacy policies.
+HLMO TV (Home Linux Media OS) is a Linux-based alternative to Android TV for x86-64 PCs. Built on Debian 13 (Trixie), it provides a remote-controlled television interface for Jellyfin and YouTube TV through Cog and WPEWebKit, without an Android runtime, bundled heavyweight applications or HLMO TV telemetry. The web services themselves retain their own privacy policies.
 
-## Have a feel for yourself
+Run it from a live USB, keep settings in optional persistent storage or install it directly to disk. Standard Debian administration remains available, including optional SSH access and the ability to develop and deploy launcher changes without rebuilding the operating system.
 
-Seven themes, seven distinct sound identities. Explore the look, feel and sound of HLMO TV in your browser without downloading an ISO.
+## Try it in your browser
 
 [![Theme Studio Preview](docs/theme-studio/theme-studio-prev.png)](https://tomin2003.github.io/hlmo-tv/theme-studio/)
 
-Use your arrow keys, Enter and Escape, or click the controls to preview themes, settings and menu sounds. For further customization options and local experimenting, see [Theme Studio documentation](docs/theme-studio/README.md).
+The [interactive Theme Studio](https://tomin2003.github.io/hlmo-tv/theme-studio/) uses the launcher styles and synthesized menu sounds. Explore all seven themes, navigate simulated settings and audition each sound with a keyboard or mouse. No ISO is required. The preview does not change your computer or any HLMO TV appliance. See [Theme Studio documentation](docs/theme-studio/README.md) to run or regenerate it locally.
 
 ## Features
 
-- D-pad navigation with USB and Bluetooth remote mapping.
-- Jellyfin and YouTube TV through Cog and WPEWebKit.
-- On-screen keyboard, volume feedback and audio output selection.
-- Wi-Fi, Bluetooth, display and system settings from the launcher.
-- Live USB boot, optional persistence and installation to disk.
-- Debian package updates with configurable scheduling.
+| Area | Capabilities |
+| --- | --- |
+| Media | Jellyfin and YouTube TV, hardware-aware codec selection, software playback fallback, persistent browser sessions on writable installations |
+| Navigation | D-pad interface, USB and Bluetooth remote mapping, hold Back for Home, on-screen keyboard, automatic remote/keyboard hints |
+| Appearance | Seven selectable themes with live previews, consistent dialogs and control states, distinct synthesized menu sounds and configurable cue volume |
+| Audio | Hardware volume and mute, Bluetooth/HDMI/speaker output selection, fixed-volume mode, live header indicators and themed in-app volume feedback |
+| Power | Power menu over the current app, software standby and two standby timers, restart and power off |
+| Display | Resolution/output selection with automatic rollback, pixel shifting and idle dimming/blanking, supported backlight and HDMI-CEC power control |
+| Connectivity | Wi-Fi, Ethernet and Bluetooth status, network selection, device pairing and optional SSH |
+| Installation | Offline live media, optional persistence, disk installation and a separate Debian-based netinstaller |
+| Maintenance | Scheduled Debian package updates, manual upgrades, diagnostics, configurable storage resets, SSH launcher deployment and rollback |
+
+Hardware acceleration, display power control and peripherals depend on the machine, drivers and connected equipment. HLMO TV is not a certified Android TV runtime and does not provide vendor DRM streaming certification.
+
+### Themes and interface
+
+Choose HLMO Classic, Aqua, Cinema, Sakura, Midnight, Mistral or Frutiger Aero under **Settings → Appearance**. Preview a theme with the arrow keys before saving it. The saved theme is applied before the launcher first paints, including when returning from an app.
+
+The power menu, IPv4 address picker, unavailable controls and in-app volume meter use the selected theme's palette. Frutiger Aero uses horizontally reflected teal glass controls and a matching navigation hint bar. Move, select and back have theme-specific sound cues, with Normal, Quiet and Off settings. The cues have softer attacks and reduced brightness in all themes except Midnight, whose sound design is retained.
+
+Automatic control hints follow currently connected remotes, including custom mappings when the mapped device is connected. Disconnect the remote to return to keyboard hints without restarting the launcher. Remote, Keyboard and Off overrides remain available.
+
+## First boot
+
+1. Boot the normal live entry or install HLMO TV to disk. Open **Settings → Storage** to check the actual operating mode.
+2. Connect to the network in **Settings → Network & Internet**.
+3. Set the Jellyfin server under **Applications**. A bare hostname uses HTTP port 8096; a full HTTPS URL preserves the specified port and reverse-proxy path. YouTube uses the existing TV user agent.
+4. Pair a Bluetooth remote under **Bluetooth**, and optionally map it under **Remote & input**. Connected Bluetooth headphones are preferred automatically; HDMI and speaker outputs can also be selected under **Sound**.
+5. Choose your theme, hint mode, sound cues and standby preferences. SSH is off initially. Configure key or password login under **System** if needed.
+
+| Keyboard | Action |
+| --- | --- |
+| Arrow keys | Navigate, including scrolling the settings lists |
+| Enter | Select / confirm |
+| Esc | Back |
+| F12 | Home |
+| F11 | Open or dismiss the power menu |
+| F8 | Open the application keyboard |
+
+A managed remote can map these actions and hold Back to restart the launcher and return Home. Volume changes update the header on Home and Settings; the vertical volume popup appears only inside running WebKit apps. Display mode changes must be confirmed before the rollback timer expires.
+
+## Screen protection and power
+
+### In-app power menu
+
+Press Power (F11) from Home, Settings, Jellyfin or YouTube to open a themed, translucent popup with a soft blurred backdrop. The current page stays in place. The menu provides Standby, Restart, Power off and Cancel. Back returns from confirmation, and Back at the menu, a second Power press or 45 seconds of inactivity dismisses it.
+
+The WPE extension pauses playing HTML media and parks the page's main thread between menu repaints, briefly releasing it for each change. Worker threads, networking and compositor animations can continue. On dismissal the extension asks the same media elements to resume if their source has not changed; app playback policies can prevent automatic resume.
+
+### Screen protection
+
+Under **Settings → Display**, screen protection is Off by default. Choose a preset to reduce the risk of image retention during idle periods.
+
+| Preset | Dim | Black screen | Optional supported backlight blanking |
+| --- | --- | --- | --- |
+| Standard | After 2 and 4 min | 6 min | 15 min |
+| Aggressive (OLED) | After 1 and 2 min | 3 min | 10 min |
+
+The launcher shifts by up to three physical pixels once a minute. Detected HTML audio/video playback pauses idle protection. The first remote or keyboard press wakes the display without moving focus. Displays without supported backlight controls show black. These measures cannot guarantee burn-in prevention or replace panel maintenance.
+
+### Software standby
+
+**Power → Standby** leaves Linux and Bluetooth awake rather than entering system suspend. It pauses media, blanks the picture, turns off Wi-Fi (including Wi-Fi SSH sessions) and requests a power-saving CPU preference or governor where supported. Ethernet stays connected.
+
+If a backlight is controllable it can be powered down. With a connected HDMI output and exactly one Linux CEC adapter, HLMO TV requests TV standby and wake. Other displays may simply show black and continue drawing power.
+
+Press any remote or keyboard key to wake. The first press is consumed, the previous CPU policy and previously enabled Wi-Fi are restored, and the same app is retained. NetworkManager handles reconnection; streaming apps can require a moment or a retry. Standby does not require Bluetooth WakeAllowed and HLMO TV no longer requests Linux suspend or changes USB, ACPI or Bluetooth wake permissions. It will consume more power than genuine hardware sleep.
+
+### Sleep and idle timers
+
+**Settings → Display → Standby** offers two independent timers, both off by default.
+
+| Timer | Intervals | Behavior |
+| --- | --- | --- |
+| Sleep timer | 15, 30, 45, 60, 90, 120 min | One-shot countdown, even during playback. Displays remaining minutes; Off cancels it. Standby entry or launcher restart clears it. |
+| Idle standby | 15, 30, 60, 120 min | Enters standby after inactivity without detected playback. Preference persists on writable systems and reuses the saved automatic suspend interval. |
+
+Both wait for a responsive browser and defer during busy operations such as package updates. The first applicable timer to expire enters standby without a confirmation dialog. See [standby and power validation](docs/validation.md#display-protection-and-standby).
+
+## Develop on a running TV
+
+A compatible live, persistent or installed HLMO TV appliance can receive launcher updates from a Linux or WSL checkout without rebuilding or reflashing its ISO.
+
+Enable SSH in **Settings → System** and configure authenticated access. The development machine needs Git, Python 3, Node.js and OpenSSH. The appliance needs sudo access and compatible compiler/WPE development headers (included in the standard image).
+
+From the repository root:
+
+```bash
+TV=hlmotv@YOUR_TV
+./tools/dev-deploy "$TV" --dry-run
+./tools/dev-deploy "$TV"
+```
+
+The dry run stages and validates the checkout without replacing launcher files. Deployment sends the current Git-tracked launcher files, including uncommitted edits, builds native extensions and checks the API on the appliance, installs only changed files and restarts the launcher. It checks that the launcher and its Cog process become stable, and attempts automatic rollback if startup fails. Add new source files to Git before deploying. Only deploy trusted code: the staged build runs with root privileges, even in a dry run.
+
+Restore the previous deployment if necessary:
+
+```bash
+./tools/dev-deploy "$TV" --rollback
+```
+
+User settings, browser profiles and remote pairings are left in place. Restarting closes the current app; stateless live sessions lose changes on reboot. Use Ethernet when developing standby behavior, since standby disables Wi-Fi. System package changes, boot configuration, service units and kernel updates are outside the deployer's scope; rebuild and test the ISO for those changes and for release validation.
+
+See [live deployment and rollback](docs/architecture.md#live-deployment) for requirements, recovery details and limitations.
 
 ## Build
 
-This branch contains the **0.18 source candidate**. Build on a Debian 13 amd64 system, or Debian 13 under WSL2 using its Linux filesystem. Run the commands from the repository root in a fresh checkout. Two separate images share the application and system configuration:
+The current source is the **0.18 candidate**. Build on a Debian 13 amd64 system, or Debian 13 under WSL2 using its Linux filesystem. Run the commands from the repository root in a fresh checkout. Two separate images share the application and system configuration:
 
 | Image | Purpose |
 |---|---|
@@ -53,12 +151,6 @@ The output is `hlmo-tv-netinst-amd64.iso` (or an optional second path argument).
 
 The generated ISO is not part of this source repository.
 
-## First boot
-
-Select the normal live entry. Open Settings → Storage to see the actual operating mode. Use Network & Internet to connect, then Applications to set the Jellyfin server. A bare hostname uses HTTP port 8096. A full HTTPS URL preserves the specified port and reverse-proxy path. YouTube retains the existing TV user agent.
-
-Arrow keys navigate, Enter selects and Esc goes back. F12 goes Home. A managed remote can map Back, hold it to restart the launcher, and map F8 for the application keyboard. Sound automatically prefers connected Bluetooth headphones and offers HDMI and speaker outputs. Display changes retain the confirmation timer. SSH is off initially. Configure its key or password login under System.
-
 ## Source layout
 
 | Path | Contents |
@@ -67,7 +159,7 @@ Arrow keys navigate, Enter selects and Esc goes back. F12 goes Home. A managed r
 | `config/includes.chroot/opt/hlmo-tv/` | Python system manager, native WPE extensions and web launcher |
 | `config/includes.chroot/etc/` | System services and appliance configuration |
 | `config/includes.chroot/usr/share/plymouth/` | Boot splash theme |
-| `tools/` | ISO build and verification scripts |
+| `tools/` | ISO builders, verification and SSH development deployment |
 | `tests/` | Regression tests |
 | `docs/` | Installation, architecture and development documentation |
 
@@ -79,7 +171,7 @@ Run the dependency-light regression tests with Python 3 and Node.js:
 ./tools/test
 ```
 
-See [architecture and development](docs/architecture.md) for the optional Chromium UI test. A source test pass does not replace building and booting the ISO on target hardware.
+The suite covers Python system logic, JavaScript navigation and input, theme styling and sound cues, power overlays, protection, standby, image verification and deployment recovery. Google Chrome and private D-Bus tests run when their dependencies are available. See [architecture and development](docs/architecture.md) for the optional Playwright UI test and [validation](docs/validation.md) for physical-device checks. Source tests do not replace building and booting the ISO on target hardware.
 
 ## Documentation
 

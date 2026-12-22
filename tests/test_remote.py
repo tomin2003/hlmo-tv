@@ -17,7 +17,9 @@ class Capture(unittest.TestCase):
         ev=SimpleNamespace(InputDevice=None,list_devices=lambda:[],ecodes=codes)
         spec=importlib.util.spec_from_file_location('remote_test',ROOT/'remote.py')
         self.r=importlib.util.module_from_spec(spec)
-        with patch.dict(sys.modules,evdev=ev):spec.loader.exec_module(self.r)
+        with patch.dict(sys.modules,evdev=ev):
+            spec.loader.exec_module(self.r)
+            self.inputs=sys.modules['input_devices']
         self.mapping={'device':self.r.identity(self.d),'keys':{'27':codes.KEY_LEFT}}
         self.saves=[]
         self.patches=[patch.object(self.r.device,'read',return_value={'remote':self.mapping}),patch.object(self.r.device,'save',side_effect=lambda **kw:self.saves.append(kw))]
@@ -25,6 +27,18 @@ class Capture(unittest.TestCase):
         self.r.pending={'device':self.r.identity(self.d),'until':time.monotonic()+10,'action':'up','ready':True}
     def event(self,value):
         return self.r.capture(self.d,SimpleNamespace(code=27,value=value,type=1))
+    def test_connected_hint_source(self):
+        hint_source=self.inputs.hint_source
+        self.assertEqual(hint_source([],self.mapping,set()), 'keyboard')
+        self.assertEqual(hint_source([self.d],self.mapping,set()), 'mapped')
+        self.d.info.bustype=5
+        self.d.name='Headphones'
+        self.assertEqual(hint_source([self.d],self.mapping,set()), 'keyboard')
+        self.assertEqual(hint_source([self.d],{}, {'pad'}), 'remote')
+        self.d.name='Xiaomi RC'
+        self.assertEqual(hint_source([self.d],self.mapping,set()), 'remote')
+        self.assertEqual(hint_source([],{},set()), 'keyboard')
+
     def test_conflict_requires_confirmation(self):
         self.assertTrue(self.event(1));self.assertFalse(self.saves)
         self.assertRaises(RuntimeError,self.r.commit)

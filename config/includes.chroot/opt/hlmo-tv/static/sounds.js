@@ -73,6 +73,20 @@ function renderCue(voices,rate){
     return samples;
 }
 
+// Round the leading edge and ease back the higher partials without
+// changing note timing, pitch contours, or the length of a D-pad cue.
+const softGain=.86;
+function renderThemeCue(theme,name,rate){
+    const voices=soundBanks[theme][name];
+    if(theme==='midnight')return renderCue(voices,rate);
+    const softened=voices.map(([start,ms,hz,level,end=hz,attack=2])=>{
+        const brightness=Math.min(1,Math.max(0,((hz+end)/2-650)/1100));
+        const gain=softGain*(1-.32*brightness);
+        return [start,ms,hz,level*gain,end,Math.min(ms*.3,attack*1.2+3)];
+    });
+    return renderCue(softened,rate);
+}
+
 const playUISound=(()=>{
     let context, lastMove=-Infinity, sequence=0;
     const cache=new Map();
@@ -109,12 +123,12 @@ const playUISound=(()=>{
             }
             start();
         }catch{
-            legacy(name,level);
+            legacy(name,id==='midnight'?level:level*softGain);
         }
         function start(){
             const key=id+'/'+name;
             if(!cache.has(key)){
-                const pcm=renderCue(soundBanks[id][name],context.sampleRate);
+                const pcm=renderThemeCue(id,name,context.sampleRate);
                 const clip=context.createBuffer(1,pcm.length,context.sampleRate);
                 clip.getChannelData(0).set(pcm);
                 cache.set(key,clip);

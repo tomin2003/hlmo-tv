@@ -3,6 +3,8 @@ import os,queue,re,signal,subprocess,threading,time
 from pathlib import Path
 from werkzeug.serving import make_server, WSGIRequestHandler
 from inputs import input_worker
+from power_overlay import overlay
+from standby import restore_wifi
 from mixer import mixer_state
 from audio_recovery import AudioRecovery
 import device,browser_user
@@ -16,12 +18,24 @@ class ApplianceRequestHandler(WSGIRequestHandler):
 
 def run(app,commands,recovery,display_state,apps,user_agent):
     import diagnostics
+    import pairing
+    import settings
+    from idle import idle
     stop = threading.Event()
+    try:
+        restore_wifi()
+    except (RuntimeError, OSError, subprocess.TimeoutExpired):
+        print('<4>Could not restore Wi-Fi after standby', flush=True)
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
     server = make_server("127.0.0.1", 8080, app, threaded=True, request_handler=ApplianceRequestHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    threading.Thread(target=input_worker, args=(stop,commands,mixer_state), daemon=True).start()
+    input_thread = threading.Thread(target=input_worker, args=(stop,commands,mixer_state), daemon=True)
+    input_thread.start()
+    idle.busy = lambda: bool(display_state.preview or pairing.busy or settings.lock.locked()
+                             or settings.volumes.lock.locked() or settings.updates.lock.locked())
+    power_thread = threading.Thread(target=idle.run, args=(stop,), daemon=True)
+    power_thread.start()
     HOME = "http://127.0.0.1:8080/"
     proc = None
     compositor=None
@@ -59,6 +73,7 @@ def run(app,commands,recovery,display_state,apps,user_agent):
                 child.wait(timeout=3)
     def close():
         nonlocal proc,compositor,serial
+        overlay.close()
         serial+=1
         terminate(proc);proc=None
         terminate(compositor);compositor=None
@@ -73,11 +88,23 @@ def run(app,commands,recovery,display_state,apps,user_agent):
             return False
     def read_browser(child,epoch):
         for line in child.stderr:
+            painted = re.fullmatch(r'HLMO:painted:([0-9]{1,10})\n', line)
+            if painted:
+                if epoch == serial:
+                    overlay.acknowledge(int(painted.group(1)))
+                continue
+            if line in ('HLMO:media:0\n','HLMO:media:1\n'):
+                if epoch == serial:
+                    idle.heartbeat(line.strip().endswith('1'))
+                continue
             # Keep diagnostic categories without recording pages or tokens.
             if re.search(r'(eglInitialize|gbm_create|drmModeSetCrtc|permission denied|failed to initialize)',line,re.I):
                 print('Graphics initialization warning: check DRM connector, device access and driver.',flush=True)
             match=re.search(r'> (Page load error|TLS Error|Crash!|Out of memory!): (.*)',line)
             if match:
+                # The intentional radio outage must not replace the parked app with Home.
+                if overlay.pending == 'standby' and match.group(1) == 'Page load error':
+                    continue
                 try: errors.put_nowait((epoch,match.group(1),'Browser reported a navigation failure.'))
                 except queue.Full: pass
     def start(url=HOME,output=None,mode=None):
@@ -135,6 +162,7 @@ def run(app,commands,recovery,display_state,apps,user_agent):
     def show_error(name,title,detail,category='network'):
         nonlocal active
         active='Home'
+        overlay.close()
         recovery.update(app=name,title=title,detail=detail,category=category)
         print(f'<4>Application recovery: {name}: {title}: {detail}',flush=True)
         url=HOME+'?recovery=1'
@@ -143,9 +171,9 @@ def run(app,commands,recovery,display_state,apps,user_agent):
     def navigate(name):
         nonlocal active
         if name=='Power':
-            active='Home'
-            if not cogctl('open',HOME+'?power=1'): safe_start(HOME+'?power=1')
+            overlay.toggle()
             return
+        overlay.close()
         if name=='Home':
             active='Home';recovery.clear()
             if not cogctl('open',HOME): safe_start()
@@ -175,11 +203,15 @@ def run(app,commands,recovery,display_state,apps,user_agent):
         last_hdmi=device.preferred_hdmi()
         next_probe=0
         while not stop.is_set():
+            overlay.poll(stop, lambda: input_thread.is_alive() and proc is not None and proc.poll() is None and
+                         (compositor is None or compositor.poll() is None))
             if time.monotonic()>=next_probe:
                 next_probe=time.monotonic()+2
                 audio_recovery.poll()
                 hdmi=device.preferred_hdmi()
-                if hdmi!=last_hdmi and not display_state.preview:
+                with idle.lock:
+                    idle.resumed(time.monotonic())
+                if hdmi!=last_hdmi and not display_state.preview and time.monotonic() >= idle.hdmi_grace:
                     last_hdmi=hdmi
                     if device.read()['audio']=='auto':
                         audio_recovery.hdmi()
@@ -238,6 +270,9 @@ def run(app,commands,recovery,display_state,apps,user_agent):
             else: navigate(name)
             commands.finish(name)
     finally:
+        stop.set()
+        idle.changed.set()
+        power_thread.join(timeout=4)
         close()
         server.shutdown()
         server.server_close()

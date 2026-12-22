@@ -7,8 +7,9 @@ const keyNames={UP:'↑',DOWN:'↓',LEFT:'←',RIGHT:'→',OK:'OK',ENTER:'Enter'
     ESC:'Esc',BACK:'↩',HOME:'⌂',HOMEPAGE:'⌂',VOLUMEUP:'Vol +',VOLUMEDOWN:'Vol −',
     PLAYPAUSE:'▶Ⅱ',PREVIOUSSONG:'Prev',NEXTSONG:'Next',FASTFORWARD:'⏩',REWIND:'⏪'};
 
-function hintGroups(mode,mapped={}){
-    const remote=mode==='remote'||(mode==='auto'&&Object.keys(mapped).length>0);
+function hintGroups(mode,mapped={},source='keyboard'){
+    const remote=mode==='remote'||(mode==='auto'&&source!=='keyboard');
+    if(mode==='auto'&&source!=='mapped')mapped={};
     function key(action,fallback){
         const name=(mapped[action]||'').replace(/^(KEY|BTN)_/,'');
         return keyNames[name]||(/^[A-Z0-9]{1,6}$/.test(name)?name:fallback);
@@ -18,18 +19,29 @@ function hintGroups(mode,mapped={}){
         [remote?key('back','↩'):'Esc','Back'],[remote?key('home','⌂'):'F12','Home']];
 }
 
-let appearanceRevision=0;
+let appearanceRevision=0, hintMode='auto', hintSource='keyboard', hintMapping={};
+function updateHintSource(source){
+    if(!source||source===hintSource)return;
+    hintSource=source;
+    if(hintMode==='auto')renderHints();
+}
 function applyAppearance(d){
     appearanceRevision++;
     document.documentElement.dataset.sounds=d.sounds||'normal';
     document.documentElement.dataset.theme=Object.hasOwn(themes,d.theme)?d.theme:'classic';
+    hintMode=d.hints||'auto';
+    hintMapping=d.mapped||{};
+    hintSource=d.hint_source||hintSource;
+    renderHints();
+}
+function renderHints(){
     const footer=$('#hints');
-    const off=d.hints==='off';
+    const off=hintMode==='off';
     footer.setAttribute('aria-hidden',String(off));
     // Keep the exact line breaks and font metrics, even for custom mappings.
     if(off&&footer.childElementCount)return;
     footer.replaceChildren();
-    for(const [keys,actionName] of hintGroups(off?'auto':d.hints,d.mapped)){
+    for(const [keys,actionName] of hintGroups(off?'auto':hintMode,hintMapping,hintSource)){
         const group=el('span',undefined,footer);
         el('kbd',keys,group);
         el('span',actionName,group);
@@ -41,7 +53,7 @@ async function refreshAppearance(){
         const d=await api(endpoint('appearance'));
         if(revision===appearanceRevision)applyAppearance(d);
     }catch(e){
-        if(revision===appearanceRevision)applyAppearance({theme:'classic',hints:'auto'});
+        if(revision===appearanceRevision)applyAppearance({theme:document.documentElement.dataset.theme,hints:'auto'});
     }
 }
 function appearanceMenu(d){
@@ -65,7 +77,7 @@ function appearanceMenu(d){
         button(dialogActions(),'Cancel',()=>closePrompt(true)).onfocus=restore;
         focus(selected);
     },'appearance-theme');
-    row(details,'Control hints','Automatic uses saved button mappings',hintModes[d.hints],()=>{
+    row(details,'Control hints','Automatic follows connected remotes',hintModes[d.hints],()=>{
         choose('Control hints',Object.entries(hintModes).map(([id,label])=>({id,label})),
                d.hints,id=>action('appearance','hints',{value:id}));
     },'appearance-hints');

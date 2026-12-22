@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const script=fs.readFileSync('config/includes.chroot/opt/hlmo-tv/static/power-overlay.js','utf8');
+let poll,raw='',root,now=1000;
+const frames=[],acks=[],handlers={};
+class Node {
+    constructor(){this.style={};this.children=[]}
+    append(node){this.children.push(node);node.isConnected=true}
+    attachShadow(){return root=new Node()}
+    setAttribute(name,value){this[name]=value}
+    showPopover(){}
+    replaceChildren(){this.children=[]}
+    remove(){this.isConnected=false}
+}
+const media=paused=>({paused,isConnected:true,plays:0,
+    pause(){this.paused=true},play(){this.plays++;this.paused=false;return Promise.resolve()}});
+const playing=media(false),paused=media(true),focus={};
+const doc={activeElement:focus,documentElement:new Node(),createElement:()=>new Node(),
+    createElementNS:()=>new Node(),querySelectorAll:()=>[playing,paused],addEventListener(){}};
+const win={__hlmoReadPower:()=>raw,__hlmoPowerPainted:r=>acks.push(r),
+    addEventListener:(name,fn)=>handlers[name]=fn};
+const update=revision=>{
+    raw=JSON.stringify({revision,theme:'sakura',choices:['standby','reboot','poweroff','cancel'],index:revision-1,confirm:null});
+    poll();
+};
+const powerPalette=fs.readFileSync('config/includes.chroot/opt/hlmo-tv/static/palette.css','utf8');
+const location={origin:'https://media.example'};
+vm.runInNewContext(script,{window:win,document:doc,location,powerPalette,performance:{now:()=>now},
+    requestAnimationFrame:fn=>frames.push(fn),setInterval:fn=>{poll=fn}});
+update(1);
+assert.ok(playing.paused&&paused.paused);
+assert.equal(root.children[1]['data-theme'],'sakura');
+assert.ok(root.children[0].textContent.includes(powerPalette));
+assert.match(root.children[0].textContent,/background:var\(--selected\)/);
+assert.match(root.children[0].textContent,/backdrop-filter:blur/);
+assert.equal(doc.documentElement.children.length,1);
+frames.shift()();assert.deepEqual(acks,[]);
+update(2);
+while(frames.length)frames.shift()();
+assert.deepEqual(acks,[2]);
+assert.equal(doc.documentElement.children.length,1);
+const key=()=>{
+    let count=0;
+    handlers.keydown({stopImmediatePropagation(){count++},preventDefault(){count++}});
+    return count;
+};
+assert.equal(key(),2);
+raw='';poll();
+assert.equal(key(),2);
+now+=200;
+assert.equal(key(),0);
+assert.equal(playing.plays,1);
+assert.equal(paused.plays,0);
+assert.equal(doc.activeElement,focus);
+assert.equal(doc.documentElement.children[0].isConnected,false);
+location.origin='http://127.0.0.1:8080';
+doc.documentElement.dataset={theme:'mistral'};
+update(1);
+assert.equal(root.children[1]['data-theme'],'mistral');
+raw=JSON.stringify({revision:5,choices:['standby'],index:0,working:true});
+poll();
+assert.equal(root.children[1]['data-standby'],'yes');
+assert.ok(playing.paused);
+raw=JSON.stringify({revision:6,choices:['standby'],index:0,error:'Wi-Fi unavailable'});
+poll();
+assert.equal(root.children[1]['data-standby'],'no');
+console.log('PASS power overlay, frame acknowledgement, input guard, focus and selective playback restore');

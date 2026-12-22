@@ -13,8 +13,8 @@ output=args.output.resolve()
 os.chdir(Path(__file__).resolve().parents[2]/"config/includes.chroot/opt/hlmo-tv/static")
 read=lambda p:Path(p).read_text()
 page=read('index.html').split('<script')[0]
-page=re.sub('<link .*?>','',page)
-css=read('themes.css')
+page=re.sub(' *<link .*?>','',page)
+css=read('palette.css')+read('themes.css')
 inline=re.sub(r'url\("([^"]+\.svg)"\)',lambda m:'url("data:image/svg+xml;base64,'+base64.b64encode(Path(m[1]).read_bytes()).decode()+'")',css)
 inline=inline.replace("landscape.webp","data:image/webp;base64,"+base64.b64encode(Path("landscape.webp").read_bytes()).decode())
 page=page.replace("</head>","<style>"+read("style.css")+inline+"body{font-size:1.65vw}</style></head>")
@@ -23,7 +23,7 @@ page=re.sub('/static/(icons/[^"]+)',lambda m:'data:image/svg+xml;base64,'+base64
 page=re.sub(' *<button data-category="(?!appearance).*?</button>','',page)
 js=read('framework.js').split('async function api')[0]+'const endpoint='+read('framework.js').split('const endpoint=')[1]
 js+="""
-const demo={theme:'aero',sounds:'normal',hints:'auto',mapped:{ok:'KEY_OK',home:'KEY_HOMEPAGE',back:'KEY_BACK'}};
+const demo={theme:'aero',sounds:'normal',hints:'auto',hint_source:'mapped',mapped:{ok:'KEY_OK',home:'KEY_HOMEPAGE',back:'KEY_BACK'}};
 async function api(path,data){
     if(path===endpoint('appearance'))return demo;
     if(data&&path.startsWith(endpoint('appearance')+'/')){

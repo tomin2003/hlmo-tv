@@ -8,7 +8,8 @@ const nodes=Object.fromEntries(['wifi-icon','bt-icon','ethernet-icon','clock'].m
     classList:{toggle(name,value){this[name]=value}}
 }]));
 let requests=0,resolve,reject;
-const context={$:id=>nodes[id.slice(1)],endpoint:c=>'/api/settings/'+c,api:route=>{
+let hintSource;
+const context={updateHintSource:value=>{hintSource=value},$:id=>nodes[id.slice(1)],endpoint:c=>'/api/settings/'+c,api:route=>{
     assert.equal(route,'/api/settings/indicators');
     requests++;
     return new Promise((ok,fail)=>{resolve=ok;reject=fail});
@@ -28,8 +29,8 @@ function icon(node,name){
 }
 (async()=>{
     const first=tick();await tick();assert.equal(requests,1);
-    resolve({wifi_available:true,wifi:false,wifi_enabled:false,bt_available:true,bluetooth:false,bt_connected:false,clock:'10:11'});
-    await first;icon(wifi,'wifi-off');icon(bt,'bluetooth-off');
+    resolve({wifi_available:true,wifi:false,wifi_enabled:false,bt_available:true,bluetooth:false,bt_connected:false,clock:'10:11',hint_source:'remote'});
+    await first;assert.equal(hintSource,'remote');icon(wifi,'wifi-off');icon(bt,'bluetooth-off');
     await next({wifi_enabled:true,wifi:false,bluetooth:true,bt_connected:false,bt_busy:true});
     icon(wifi,'wifi-idle');icon(bt,'bluetooth-idle');assert(bt.classList['radio-busy']);
     for(const [strength,name] of [[0,'wifi-1'],[44,'wifi-1'],[45,'wifi-2'],[74,'wifi-2'],[75,'wifi-3'],[100,'wifi-3'],[null,'wifi-unknown']]){

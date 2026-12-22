@@ -61,7 +61,12 @@ function navigate(key) {
             if(target){focus(target);return}
             list=controls($('header'));
         }
-        if(inDetails&&['network','storage','updates'].includes(category)&&['ArrowUp','ArrowDown'].includes(key)){
+        // A read-only tail may extend beyond the final actionable row.
+        // On the way back, reveal that row before moving focus upward.
+        if(inDetails&&key==='ArrowUp'&&current.getBoundingClientRect().bottom<=details.getBoundingClientRect().top){
+            focus(current);return;
+        }
+        if(inDetails&&['network','storage','updates','display'].includes(category)&&['ArrowUp','ArrowDown'].includes(key)){
             const rows=controls(details),i=rows.indexOf(current);
             const next=i+(key==='ArrowUp'?-1:1);
             if(next>=0&&next<rows.length){focus(rows[next]);if(next===0)details.scrollTop=0;return}
@@ -70,6 +75,12 @@ function navigate(key) {
         if(inDetails&&['ArrowDown','ArrowUp','ArrowRight'].includes(key)){
             const target=spatial(current,controls(details),key);
             if(target){focus(target);return}
+            if(key==='ArrowDown'){
+                // Keep read-only connector/status information reachable
+                // without making it an actionable or disabled control.
+                details.scrollTop+=Math.max(1,Math.floor(details.clientHeight*.75));
+                return;
+            }
             if(key==='ArrowUp')list=controls($('header'));else return;
         }
     }
@@ -132,6 +143,8 @@ async function indicators(){
         bt.classList.toggle('radio-busy',!!d.bt_busy);
         bt.alt=bt.title=d.bt_busy?'Bluetooth discovering':d.bt_connected?'Bluetooth connected':d.bluetooth===false?'Bluetooth off':d.bt_connected===null?'Bluetooth connection status unavailable':'Bluetooth on';
         $('#clock').textContent=d.clock;
+        updateHintSource(d.hint_source);
+        if(d.timer)updateSleepTimer(d.timer);
     }catch(e){}
     finally{indicatorPolling=false}
 }
@@ -141,12 +154,12 @@ async function updateVolume(){
     lastVolumePoll=performance.now();
     volumePolling=true;
     const revision=volumeRevision;
-    try{const state=await api(endpoint('volume'));if(revision===volumeRevision){updateAudioButton(state);window.dispatchEvent(new CustomEvent('hlmo-launcher-volume',{detail:JSON.stringify(state)}))}}catch(e){}
+    try{const state=await api(endpoint('volume'));if(revision===volumeRevision)updateAudioButton(state)}catch(e){}
     finally{volumePolling=false}
 }
 indicators();updateVolume();setInterval(indicators,2500);
 window.addEventListener('hlmo-volume-state',e=>{
-    try{updateAudioButton(JSON.parse(e.detail));window.dispatchEvent(new CustomEvent('hlmo-launcher-volume',{detail:e.detail}));nativeVolume=true;volumeRevision++;lastVolumePoll=performance.now()}catch(error){}
+    try{updateAudioButton(JSON.parse(e.detail));nativeVolume=true;volumeRevision++;lastVolumePoll=performance.now()}catch(error){}
 });
 // Native events are immediate; the cached endpoint covers ordinary browsers
 // and any WebKit configuration where the isolated event cannot be delivered.
@@ -156,4 +169,3 @@ const initial=new URLSearchParams(location.search);
 if(initial.get('settings')==='display'){openSettings('display');watchDisplay()}
 else if(initial.get('settings')==='audio')openSettings('audio');
 else if(initial.has('recovery'))recoveryMenu();
-else if(initial.has('power'))powerMenu();

@@ -23,14 +23,23 @@ const ctx=vm.createContext({
     document:{documentElement:{dataset},addEventListener:(name,fn)=>events[name]=fn},
     Audio:class{constructor(path){fallback.push(path)}async play(){}}
 });
-const {soundBanks,renderCue,playUISound}=vm.runInContext(script+'\n;({soundBanks,renderCue,playUISound})',ctx);
+const {soundBanks,renderCue,renderThemeCue,playUISound}=vm.runInContext(script+'\n;({soundBanks,renderCue,renderThemeCue,playUISound})',ctx);
 const themes=['classic','aqua','cinema','sakura','midnight','mistral','aero'];
 assert.deepEqual(Object.keys(soundBanks).sort(),themes.sort());
 for(const rate of [44100,48000]){
     const rendered=new Set();
     for(const theme of themes){
         for(const name of ['move','select','back']){
-            const pcm=renderCue(soundBanks[theme][name],rate);
+            const original=renderCue(soundBanks[theme][name],rate);
+            const pcm=renderThemeCue(theme,name,rate);
+            assert.equal(pcm.length,original.length);
+            if(theme==='midnight')assert.deepEqual(pcm,original);
+            else{
+                const energy=buffer=>buffer.reduce((sum,v)=>sum+v*v,0);
+                const onset=Math.round(rate*.005);
+                assert.ok(energy(pcm)<energy(original));
+                assert.ok(energy(pcm.subarray(0,onset))<energy(original.subarray(0,onset))*.6);
+            }
             assert.ok(pcm.length<=rate*(name==='move' ? .12 : .5));
             assert.equal(pcm[0],0);
             assert.equal(Math.abs(pcm.at(-1)),0);

@@ -43,7 +43,7 @@ Record ISO SHA-256, firmware mode, kernel version, GPU driver, result and releva
 | HDMI display/audio, Bluetooth headset | Select a mode and let the display rollback timer expire. Listen for output chime. Connect/disconnect headset during playback, check HDMI fallback and fixed volume. Restart BlueZ during pairing and retry. |
 | In-app keyboard | Enter search and password text, insert/delete in the middle, shift and symbols, dismiss with Back and reopen manually. Check cursor, focus and framework updates. Test actual Jellyfin and YouTube versions. |
 | Updates | Inspect hlmo-update.timer, hlmo-update.service and hlmo-manual-update.service. Change the daily time, trigger a manual package update, check locks and remaining package count. Confirm stateless sessions lose package changes on reboot and persistent live boot packages remain pinned. Boot the updated installation or overlay. |
-| Volume | Press volume and mute on the launcher and in Jellyfin/YouTube; check instantaneous header values and right-side overlay fade, fixed output and Bluetooth playback. |
+| Volume | Check volume and mute update the Home and Settings header without a popup. In Jellyfin and YouTube, check the themed right-side meter, dismissal, fixed output and Bluetooth playback. |
 | Factory reset | On a disposable target record identity and state. Cancel once, then confirm. Reboot and verify the advertised data was removed. Confirm unrelated files remain. |
 | Release | Verify image contents with tools/verify-image, review package copyright and asset provenance, preserve logs with secret values removed. |
 
@@ -57,3 +57,55 @@ Record ISO SHA-256, firmware mode, kernel version, GPU driver, result and releva
 - The package updater does not download or replace HLMO TV images. Native video fullscreen and WebKit process visibility of the runtime feedback file require physical testing.
 - The system manager is privileged. Local OS accounts are trusted. TPM-backed secrets, encrypted live persistence, vendor DRM streaming and HDMI-CEC are outside this implementation.
 - No new rights or provenance have been established for the supplied branded artwork. Review NOTICE.md before publishing.
+
+## Display protection and standby
+
+1. Start with a paired remote and a keyboard. Leave both standby timers off.
+   Confirm Power offers Standby, Restart, Power off and Cancel.
+2. Select Aggressive (OLED). On each theme check the edges at native resolution,
+   the focused row, scroll position and dialogs during the one-minute orbit.
+   Check dimming at 60 and 120 seconds, black at 180 seconds and optional
+   backlight blanking at 600 seconds. Press and hold a direction or Power.
+   Verify the display wakes without moving focus or opening the power menu.
+   Check the next separate key works.
+3. Play Jellyfin and YouTube past the idle timeout, including fullscreen and
+   muted video. Check for an HLMO TV sleep lock in `systemd-inhibit --list`.
+   Pause and wait five seconds for the playback lock to expire. Confirm the
+   idle sequence starts again. Check package updates block standby and a
+   missing heartbeat prevents automatic entry.
+4. Set Idle standby to 15 minutes. Leave a paused app open, allow standby
+   to start, wake with the remote and verify the same app is open. Repeat
+   with active playback and verify that the app stays awake.
+5. Turn Idle standby off. Start a 15-minute Sleep timer, check the remaining
+   minutes and verify Off cancels it. Set it again, start a video and use
+   the remote during playback. Confirm standby occurs at expiry, without a
+   prompt. Wake and check the countdown has cleared.
+
+### Software standby
+
+With a local keyboard available, open a playing app, confirm Power → Standby
+and hold the confirmation button briefly. The screen should remain dark and
+audio paused past 60 seconds and past the idle deadline. Check
+the panel backlight or HDMI-CEC TV power separately from a black image.
+Over Ethernet compare `nmcli radio`, `bluetoothctl show`, and the CPU policies
+under `/sys/devices/system/cpu/cpufreq/policy*/` before, during and after.
+Use a remote volume key to wake. Check the volume is unchanged, the app is
+still open, and the next press works. Repeat with Wi-Fi initially off and
+with a previously saved idle interval. Verify that restarting the launcher during
+standby restores a previously enabled Wi-Fi radio.
+
+### In-app power menu
+
+On both Cog DRM and Weston, open Power from the launcher and from a playing
+and paused Jellyfin or YouTube video, including fullscreen. Verify the blurred
+frame stays visible, audio pauses, D-pad changes only the menu and Cancel is
+selected first on the confirmation screen. Dismiss with Back, Power and the
+45-second timeout. Check URL, focus, scroll and playback position, including
+that previously paused media stays paused. Check a held direction cannot leak
+into the app. Test a blocked standby request and a successful standby/wake cycle.
+
+On a local test page with a counter driven by a JavaScript timer, check that
+the counter stops between menu repaints and resumes on dismissal. Check the
+journal for WebProcess watchdog or recovery messages. Verify that consecutive
+Power presses never reload the app. A missing frame acknowledgement should
+dismiss the menu after three seconds without issuing a power action.

@@ -13,6 +13,7 @@ function displayMenu(d){
     const modes=connected.length?connected[0].modes.filter(m=>connected.every(o=>o.modes.includes(m))):[];
     const modeOpts=[{id:'auto',label:'Automatic / preferred'}].concat(modes.concat(d.rates||[]).map(m=>({id:m,label:m.replace('x',' × ').replace('@',' @ ') +(m.includes('@')?' Hz':'')})));
     row(details,'Resolution',d.mode==='auto'?'Automatic / preferred':d.mode,'›',()=>choose('Display resolution',modeOpts,d.mode,m=>requestDisplay(d.selected,m)),'display-mode');
+    if(d.timer)protectionMenu(d);
     heading('Detected connectors');
     for(const o of d.outputs)row(details,o.name,o.connected?o.modes.length+' supported resolutions':'No cable detected',o.connected?'Connected':'Disconnected');
     empty('Changes are tested temporarily. Confirm when the picture is visible, or wait 20 seconds to revert.');
@@ -21,7 +22,7 @@ async function watchDisplay(){
     let seen=false;
     for(let i=0;i<35;i++){
         try{
-            const d=await api(endpoint('display'));
+            const d=await api(endpoint('display')+'?preview=1');
             if(!d.preview){if(seen&&promptKind==='display-preview')closePrompt();if(seen||i>4)return}
             else if(d.remaining>0){
                 if(!seen){
@@ -37,4 +38,41 @@ async function watchDisplay(){
         }catch(e){}
         await new Promise(resolve=>setTimeout(resolve,800));
     }
+}
+
+function protectionMenu(d){
+    const save=(key,value)=>action('display','idle',{key,value});
+    const toggle=(key,title,description)=>row(details,title,description,d[key]?'On':'Off',()=>save(key,!d[key]),key);
+    function picker(key,title,description,options){
+        const selected=options.find(o=>o.id===d[key]);
+        row(details,title,description,selected?.label||'Unavailable',
+            ()=>choose(title,options,d[key],value=>save(key,value)),key);
+    }
+    heading('Screen protection');
+    picker('protection','Burn-in protection','Shift launcher pixels and dim idle screens',[
+        {id:'off',label:'Off'},
+        {id:'standard',label:'Standard',subtitle:'Dim after 2 minutes · black after 6'},
+        {id:'oled',label:'Aggressive (OLED)',subtitle:'Dim after 1 minute · black after 3'}
+    ]);
+    if(d.protection!=='off')toggle('blank','Blank display',d.backlight?
+        'Power down supported backlights after 10 min (OLED) or 15 min (Standard)':
+        'No backlight control detected. Screen stays black.');
+    heading('Standby');
+    const durations=values=>values.map(id=>({id,label:id?id+' min':'Off'}));
+    const timer=row(details,'Sleep timer','Enter standby once, even during playback',timerLabel(d.timer),
+        ()=>choose('Sleep timer',durations([0,15,30,45,60,90,120]),Number(timer.dataset.minutes),
+            value=>save('sleep_timer',value)),'sleep_timer');
+    timer.dataset.minutes=d.timer.minutes;
+    picker('minutes','Idle standby','After inactivity without playback',durations([0,15,30,60,120]));
+    empty('Standby disconnects Wi-Fi. Press any remote key to wake.');
+}
+function timerLabel(timer){
+    if(!timer.minutes)return 'Off';
+    return timer.remaining?timer.remaining+' min left':'Standby pending';
+}
+function updateSleepTimer(timer){
+    const row=$('#details [data-focus="sleep_timer"]');
+    if(!row)return;
+    row.dataset.minutes=timer.minutes;
+    row.querySelector('.row-value').textContent=timerLabel(timer);
 }
