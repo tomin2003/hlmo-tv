@@ -33,3 +33,35 @@ python3 tools/milestones.py v0.20.0 ../hlmo-0.20.0
 ```
 
 With no arguments the helper lists the milestones and checks ancestry and any local tags. It never pushes or moves tags. The detached build directory has one intentional local edit to VERSION. Existing installations keep their old label until updated.
+
+### Automated netinstall assets
+
+Pushing a reviewed version tag containing the **Build and publish netinstall ISO**
+workflow builds and publishes the amd64 netinstaller. For the existing historical
+tags (v0.18 and later), dispatch this workflow from main in Actions and enter
+the tag. Leave Publish enabled to attach assets to the existing release, or
+disable it to retain only a seven-day Actions artifact for testing. A release
+candidate created by the workflow is marked as a prerelease. Old tags that
+predate the workflow require manual dispatch. The v0.17 tree has no netinstall builder.
+
+The build uses the current signed Debian 13 amd64 netinst image from Debian's
+CD mirror. The checksum manifest must have a valid signature from an official
+stable Debian CD signing key in the distribution's debian-keyring package.
+The ISO cache is keyed by the signed SHA512 and checked again before use.
+The reviewed tag must be an ancestor of main, and the installer VERSION must
+match it, with the exact five retrospective commits as documented exceptions.
+
+Each build checks bootable BIOS and EFI entries, both embedded preseed files,
+the installer script, payload version and modified MD5 manifest entries.
+It publishes the ISO, SHA256 file and build-info metadata (including the
+Debian base digest, signer and source/build revisions). This verifies image
+structure and provenance but does not boot the ISO or test installation.
+The netinstaller installs current packages from Debian mirrors at install time.
+
+The publish job has write permission, while the build job has read permission.
+Published assets are never overwritten. Existing releases retain their notes
+and status. If even one expected asset already exists, publication stops to
+avoid mixing independently built images. For an interrupted upload, inspect the
+release and the original run's artifact before manually completing the upload.
+A historical build uses today's signed Debian 13 base, so it is not a
+bit-for-bit reproduction of an installer from the historical release date.

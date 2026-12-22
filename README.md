@@ -140,6 +140,8 @@ Both builders take a snapshot of Git-tracked files (including local edits) under
 
 ### Netinstall ISO
 
+Versioned netinstall images can be published automatically to [GitHub Releases](https://github.com/tomin2003/hlmo-tv/releases). See [automated netinstall assets](CONTRIBUTING.md#automated-netinstall-assets) to build a historical tag or run an artifact-only build in Actions.
+
 Download a Debian 13 amd64 netinst ISO and verify its signed SHA512 checksum using the Debian CD signing key as described on the [Debian download verification page](https://www.debian.org/CD/verify). Then run:
 
 ```bash
