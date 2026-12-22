@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-cd /opt/hlmo-tv
+cd "${HLMO_BUILD_DIR:-/opt/hlmo-tv}"
 mkdir -p extensions/feedback
 install -m 0644 static/media-policy.js extensions/
 {
@@ -16,4 +16,4 @@ cc -fPIC -shared -o extensions/keyboard.so extension.c volume_bridge.c $(pkg-con
     echo '})();'
 } > extensions/volume.bundle
 cog --cookie-jar=help | grep -Fx sqlite
-/usr/bin/python3 /opt/hlmo-tv/api_smoke.py
+/usr/bin/python3 api_smoke.py

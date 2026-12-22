@@ -19,6 +19,12 @@ Use your arrow keys, Enter and Escape, or click the controls to preview themes, 
 - Live USB boot, optional persistence and installation to disk.
 - Debian package updates with configurable scheduling.
 
+## Develop on a running TV
+
+Enable SSH under System on a development TV and run
+`./tools/dev-deploy hlmotv@YOUR_TV` from your checkout to update the launcher
+without rebuilding the ISO. See [live deployment and rollback](docs/architecture.md#live-deployment).
+
 ## Build
 
 This branch contains the **0.18 source candidate**. Build on a Debian 13 amd64 system, or Debian 13 under WSL2 using its Linux filesystem. Run the commands from the repository root in a fresh checkout. Two separate images share the application and system configuration:

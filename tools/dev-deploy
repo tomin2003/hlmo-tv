@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Send a trusted launcher checkout to a development TV over OpenSSH."""
+import argparse
+import hashlib
+import io
+import json
+from pathlib import Path
+import re
+import shlex
+import subprocess
+import sys
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = ROOT/'config/includes.chroot/opt/hlmo-tv'
+HOOK = ROOT/'config/hooks/live/0880-keyboard.hook.chroot'
+
+
+def package(rollback):
+    payload = io.BytesIO()
+    with zipfile.ZipFile(payload, 'w', compression=zipfile.ZIP_DEFLATED) as out:
+        out.write(ROOT/'tools/dev_target.py', '__main__.py')
+        if not rollback:
+            out.write(HOOK, 'build.sh')
+            paths = subprocess.check_output(['git', 'ls-files', '-z'], cwd=APP).decode().split('\0')
+            scripts = {}
+            for name in filter(None, paths):
+                path = APP/name
+                if path.is_symlink() or not path.is_file() or path.resolve() != path:
+                    raise ValueError(f'Expected a regular tracked file: {name}')
+                data = path.read_bytes()
+                if path.suffix == '.js':
+                    scripts[name] = data.decode()
+                out.writestr('app/'+name, data)
+            syntax = """const scripts=JSON.parse(require('fs').readFileSync(0,'utf8'));
+                for (const [filename,source] of Object.entries(scripts))
+                    new (require('vm').Script)(source,{filename});"""
+            subprocess.run(['node', '-e', syntax], input=json.dumps(scripts), text=True, check=True)
+    return payload.getvalue()
+
+
+# Copy to a private, root-owned directory and verify the exact bytes before
+# executing the uploaded zipapp. The login user's temporary file is untrusted.
+INSTALL = """set -eu
+work=$(mktemp -d /run/hlmo-deploy.XXXXXXXX)
+trap 'rm -rf "$work"' EXIT
+cat "$1" > "$work/deploy.pyz"
+echo "$2  $work/deploy.pyz" | sha256sum -c - --status
+/usr/bin/python3 -I "$work/deploy.pyz" "$3"
+"""
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('target', help='user@host or SSH config alias')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--dry-run', action='store_true', help='stage and validate without installing')
+    mode.add_argument('--rollback', action='store_true', help='restore the previous launcher')
+    args = parser.parse_args()
+    action = 'rollback' if args.rollback else 'check' if args.dry_run else 'deploy'
+    data = package(args.rollback)
+    digest = hashlib.sha256(data).hexdigest()
+    print(f'Sending {len(data)/1024:.0f} KiB to {args.target} ({action})', flush=True)
+    ssh = ['ssh']
+    upload = 'set -eu; umask 077; f=$(mktemp /tmp/hlmo.XXXXXXXXXXXX); cat > "$f"; echo "$f"'
+    path = subprocess.check_output(ssh+['-T', '--', args.target, upload], input=data).decode().strip()
+    if not re.fullmatch(r'/tmp/hlmo\.[a-zA-Z0-9]{12}', path):
+        raise ValueError('Unexpected SSH upload response')
+    cmd = shlex.join(['sudo', 'sh', '-c', INSTALL, 'dev-deploy', path, digest, action])
+    subprocess.run(ssh+['-t', '--', args.target, f"trap 'rm -f {path}' EXIT; "+cmd], check=True)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except subprocess.CalledProcessError as exc:
+        sys.exit(f'Deployment command failed (exit {exc.returncode}).')
+    except (OSError, ValueError) as exc:
+        sys.exit(str(exc))
