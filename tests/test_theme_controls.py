@@ -23,6 +23,9 @@ class ThemeControls(unittest.TestCase):
         <div id="prompt"><div class="ipv4-weights"><button aria-pressed="true">128</button>
         <button aria-pressed="false">32</button></div></div>
         <script>
+        window.addEventListener('error', event=>{
+            document.body.textContent='FAIL '+event.message;
+        });
         const powerPalette=""" + json.dumps(palette) + """;
         const attach = Element.prototype.attachShadow;
         let shadow, raw, poll;
@@ -39,12 +42,20 @@ class ThemeControls(unittest.TestCase):
             raw=JSON.stringify({theme,choices:['suspend','cancel'],index:0,confirm:null,revision:1});
             poll();
             const [selected,other]=shadow.querySelectorAll('.option');
-            if(fill(status)!==fill(idle)||fill(disabled)!==fill(idle)||
-                style(status).borderRadius!==style(idle).borderRadius||
-                fill(on)===fill(off)||fill(selected)!==fill(on)||fill(other)!==fill(off)||
-                style(selected).color!==style(on).color)throw Error(theme);
+            function check(label, actual, expected){
+                if(actual!==expected)throw Error(theme+' '+label+' got '+actual+' expected '+expected);
+            }
+            check('status fill',fill(status),fill(idle));
+            check('disabled fill',fill(disabled),fill(idle));
+            check('status radius',style(status).borderRadius,style(idle).borderRadius);
+            check('disabled radius',style(disabled).borderRadius,style(idle).borderRadius);
+            check('picker contrast',fill(on)!==fill(off),true);
+            check('power selection',fill(selected),fill(on));
+            check('power idle',fill(other),fill(off));
+            check('power text',style(selected).color,style(on).color);
             off.focus();
-            if(fill(off)===fill(on)||style(off).outlineStyle==='none')throw Error('focus '+theme);
+            check('focused picker contrast',fill(off)!==fill(on),true);
+            check('focus outline',style(off).outlineStyle!=='none',true);
             off.blur();
             raw='';poll();
         }
@@ -56,4 +67,5 @@ class ThemeControls(unittest.TestCase):
             result = subprocess.run([CHROME, '--headless', '--disable-gpu',
                                      '--user-data-dir='+tmp+'/profile', '--dump-dom', path.as_uri()],
                                     capture_output=True, text=True, timeout=30, check=True)
-            self.assertIn('<body>PASS</body>', result.stdout[-300:], result.stderr[-500:])
+            body = result.stdout.partition('<body>')[2].partition('</body>')[0]
+            self.assertEqual('PASS', body[:800], result.stderr[-500:] if not body else None)
