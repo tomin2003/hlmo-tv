@@ -89,16 +89,48 @@ function renderThemeCue(theme,name,rate){
 
 const playUISound=(()=>{
     let context, lastMove=-Infinity, sequence=0;
+    let generation=document.documentElement.dataset.hlmoAudioReset;
     const cache=new Map();
     const fallback=new Map();
+    function releaseContext(){
+        const old=context;
+        context=undefined;
+        cache.clear();
+        if(old&&old.state!=='closed'){
+            try{old.close().catch(()=>{})}catch{}
+        }
+    }
+    function syncStandby(){
+        const current=document.documentElement.dataset.hlmoAudioReset;
+        if(current===generation)return;
+        generation=current;
+        // A running Web Audio context can retain a stale HDMI/PulseAudio
+        // stream after software standby. Close it before the renderer parks;
+        // lazily create a fresh one on the first real navigation gesture.
+        sequence++;lastMove=-Infinity;
+        releaseContext();
+        for(const clip of fallback.values()){
+            try{clip.pause()}catch{}
+        }
+        fallback.clear();
+    }
+    if(typeof MutationObserver==='function'){
+        new MutationObserver(syncStandby).observe(document.documentElement,
+            {attributes:true,attributeFilter:['data-hlmo-audio-reset']});
+    }
     function legacy(name,gain){
-        if(!fallback.has(name))fallback.set(name,new Audio('/static/sounds/'+name+'.wav'));
-        const clip=fallback.get(name);
-        clip.volume=gain;
-        clip.currentTime=0;
-        clip.play().catch(()=>{});
+        try{
+            if(!fallback.has(name))fallback.set(name,new Audio('/static/sounds/'+name+'.wav'));
+            const clip=fallback.get(name);
+            clip.volume=gain;
+            clip.currentTime=0;
+            clip.play().catch(()=>{});
+        }catch{}
     }
     return function(name){
+        // Also check synchronously in case the observer has not run yet.
+        syncStandby();
+        if(context?.state==='closed')releaseContext();
         const {theme,sounds}=document.documentElement.dataset;
         if(sounds==='off'||!Object.hasOwn(soundBanks.classic,name))return;
         if(name==='move'){
@@ -109,35 +141,44 @@ const playUISound=(()=>{
         const request=++sequence;
         const level=sounds==='quiet' ? .35 : 1;
         const id=Object.hasOwn(soundBanks,theme)?theme:'classic';
+        const fallbackGain=id==='midnight'?level:level*softGain;
         try{
-            context??=new AudioContext({latencyHint:'interactive'});
+            const active=context??=new AudioContext({latencyHint:'interactive'});
             // A browser may defer resume until a later gesture. Never queue old
             // key presses to play together when audio becomes available.
-            if(context.state==='suspended'){
+            if(active.state==='suspended'||active.state==='interrupted'){
                 const at=performance.now();
-                context.resume().then(()=>{
-                    if(request===sequence&&performance.now()-at<180&&context.state==='running'
-                       &&document.documentElement.dataset.sounds!=='off')start();
-                }).catch(()=>{});
+                const current=()=>request===sequence&&context===active&&performance.now()-at<180
+                    &&document.documentElement.dataset.hlmoAudioReset===generation
+                    &&document.documentElement.dataset.sounds!=='off';
+                active.resume().then(()=>{
+                    if(current()&&active.state==='running')start(active);
+                }).catch(()=>{
+                    if(current()){
+                        releaseContext();
+                        legacy(name,fallbackGain);
+                    }
+                });
                 return;
             }
-            start();
+            start(active);
         }catch{
-            legacy(name,id==='midnight'?level:level*softGain);
+            releaseContext();
+            legacy(name,fallbackGain);
         }
-        function start(){
+        function start(active){
             const key=id+'/'+name;
             if(!cache.has(key)){
-                const pcm=renderThemeCue(id,name,context.sampleRate);
-                const clip=context.createBuffer(1,pcm.length,context.sampleRate);
+                const pcm=renderThemeCue(id,name,active.sampleRate);
+                const clip=active.createBuffer(1,pcm.length,active.sampleRate);
                 clip.getChannelData(0).set(pcm);
                 cache.set(key,clip);
             }
-            const source=context.createBufferSource(), gain=context.createGain();
+            const source=active.createBufferSource(), gain=active.createGain();
             source.buffer=cache.get(key);
             gain.gain.value=level;
             source.connect(gain);
-            gain.connect(context.destination);
+            gain.connect(active.destination);
             source.onended=()=>{source.disconnect();gain.disconnect()};
             source.start();
         }

@@ -80,6 +80,11 @@ Record ISO SHA-256, firmware mode, kernel version, GPU driver, result and releva
    minutes and verify Off cancels it. Set it again, start a video and use
    the remote during playback. Confirm standby occurs at expiry, without a
    prompt. Wake and check the countdown has cleared.
+6. On Home or Settings with UI sounds enabled, repeat the idle and sleep
+   timer tests as well as manual standby. Verify wake itself is silent and
+   the next separate navigation, select and Back actions play the chosen
+   theme's cues. Repeat with Quiet and Off and across multiple standby cycles.
+   Check video sound separately; the launcher must not restart or lose focus.
 
 ### Software standby
 

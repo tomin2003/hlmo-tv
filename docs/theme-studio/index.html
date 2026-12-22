@@ -336,8 +336,7 @@ footer{color:var(--muted);font-size:.7em;flex:none;white-space:nowrap}
     filter:drop-shadow(0 .18em .3em #00214288);
 }
 :root:is([data-theme=aero],[data-theme=aqua]) #apps [data-app=&quot;Jellyfin&quot;] img{
-    filter:drop-shadow(0 0 .65px white) drop-shadow(0 0 .7px #e6faff)
-           drop-shadow(0 .09em .13em #002553e6);
+    filter:drop-shadow(0 .08em .22em #001640e6);
 }
 @supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
     :root[data-theme=aqua] #scrim{
@@ -786,7 +785,12 @@ function navigate(key) {
             if(target){focus(target);return}
             list=controls($(&#x27;header&#x27;));
         }
-        if(inDetails&amp;&amp;[&#x27;network&#x27;,&#x27;storage&#x27;,&#x27;updates&#x27;].includes(category)&amp;&amp;[&#x27;ArrowUp&#x27;,&#x27;ArrowDown&#x27;].includes(key)){
+        // A read-only tail may extend beyond the final actionable row.
+        // On the way back, reveal that row before moving focus upward.
+        if(inDetails&amp;&amp;key===&#x27;ArrowUp&#x27;&amp;&amp;current.getBoundingClientRect().bottom&lt;=details.getBoundingClientRect().top){
+            focus(current);return;
+        }
+        if(inDetails&amp;&amp;[&#x27;network&#x27;,&#x27;storage&#x27;,&#x27;updates&#x27;,&#x27;display&#x27;].includes(category)&amp;&amp;[&#x27;ArrowUp&#x27;,&#x27;ArrowDown&#x27;].includes(key)){
             const rows=controls(details),i=rows.indexOf(current);
             const next=i+(key===&#x27;ArrowUp&#x27;?-1:1);
             if(next&gt;=0&amp;&amp;next&lt;rows.length){focus(rows[next]);if(next===0)details.scrollTop=0;return}
@@ -795,6 +799,12 @@ function navigate(key) {
         if(inDetails&amp;&amp;[&#x27;ArrowDown&#x27;,&#x27;ArrowUp&#x27;,&#x27;ArrowRight&#x27;].includes(key)){
             const target=spatial(current,controls(details),key);
             if(target){focus(target);return}
+            if(key===&#x27;ArrowDown&#x27;){
+                // Keep read-only connector/status information reachable
+                // without making it an actionable or disabled control.
+                details.scrollTop+=Math.max(1,Math.floor(details.clientHeight*.75));
+                return;
+            }
             if(key===&#x27;ArrowUp&#x27;)list=controls($(&#x27;header&#x27;));else return;
         }
     }
@@ -942,16 +952,48 @@ function renderThemeCue(theme,name,rate){
 
 const playUISound=(()=&gt;{
     let context, lastMove=-Infinity, sequence=0;
+    let generation=document.documentElement.dataset.hlmoAudioReset;
     const cache=new Map();
     const fallback=new Map();
+    function releaseContext(){
+        const old=context;
+        context=undefined;
+        cache.clear();
+        if(old&amp;&amp;old.state!==&#x27;closed&#x27;){
+            try{old.close().catch(()=&gt;{})}catch{}
+        }
+    }
+    function syncStandby(){
+        const current=document.documentElement.dataset.hlmoAudioReset;
+        if(current===generation)return;
+        generation=current;
+        // A running Web Audio context can retain a stale HDMI/PulseAudio
+        // stream after software standby. Close it before the renderer parks;
+        // lazily create a fresh one on the first real navigation gesture.
+        sequence++;lastMove=-Infinity;
+        releaseContext();
+        for(const clip of fallback.values()){
+            try{clip.pause()}catch{}
+        }
+        fallback.clear();
+    }
+    if(typeof MutationObserver===&#x27;function&#x27;){
+        new MutationObserver(syncStandby).observe(document.documentElement,
+            {attributes:true,attributeFilter:[&#x27;data-hlmo-audio-reset&#x27;]});
+    }
     function legacy(name,gain){
-        if(!fallback.has(name))fallback.set(name,new Audio(demoLegacy[name]||&#x27;&#x27;));
-        const clip=fallback.get(name);
-        clip.volume=gain;
-        clip.currentTime=0;
-        clip.play().catch(()=&gt;{});
+        try{
+            if(!fallback.has(name))fallback.set(name,new Audio(demoLegacy[name]||&#x27;&#x27;));
+            const clip=fallback.get(name);
+            clip.volume=gain;
+            clip.currentTime=0;
+            clip.play().catch(()=&gt;{});
+        }catch{}
     }
     return function(name){
+        // Also check synchronously in case the observer has not run yet.
+        syncStandby();
+        if(context?.state===&#x27;closed&#x27;)releaseContext();
         const {theme,sounds}=document.documentElement.dataset;
         if(sounds===&#x27;off&#x27;||!Object.hasOwn(soundBanks.classic,name))return;
         if(name===&#x27;move&#x27;){
@@ -962,35 +1004,44 @@ const playUISound=(()=&gt;{
         const request=++sequence;
         const level=sounds===&#x27;quiet&#x27; ? .35 : 1;
         const id=Object.hasOwn(soundBanks,theme)?theme:&#x27;classic&#x27;;
+        const fallbackGain=id===&#x27;midnight&#x27;?level:level*softGain;
         try{
-            context??=new AudioContext({latencyHint:&#x27;interactive&#x27;});
+            const active=context??=new AudioContext({latencyHint:&#x27;interactive&#x27;});
             // A browser may defer resume until a later gesture. Never queue old
             // key presses to play together when audio becomes available.
-            if(context.state===&#x27;suspended&#x27;){
+            if(active.state===&#x27;suspended&#x27;||active.state===&#x27;interrupted&#x27;){
                 const at=performance.now();
-                context.resume().then(()=&gt;{
-                    if(request===sequence&amp;&amp;performance.now()-at&lt;180&amp;&amp;context.state===&#x27;running&#x27;
-                       &amp;&amp;document.documentElement.dataset.sounds!==&#x27;off&#x27;)start();
-                }).catch(()=&gt;{});
+                const current=()=&gt;request===sequence&amp;&amp;context===active&amp;&amp;performance.now()-at&lt;180
+                    &amp;&amp;document.documentElement.dataset.hlmoAudioReset===generation
+                    &amp;&amp;document.documentElement.dataset.sounds!==&#x27;off&#x27;;
+                active.resume().then(()=&gt;{
+                    if(current()&amp;&amp;active.state===&#x27;running&#x27;)start(active);
+                }).catch(()=&gt;{
+                    if(current()){
+                        releaseContext();
+                        legacy(name,fallbackGain);
+                    }
+                });
                 return;
             }
-            start();
+            start(active);
         }catch{
-            legacy(name,id===&#x27;midnight&#x27;?level:level*softGain);
+            releaseContext();
+            legacy(name,fallbackGain);
         }
-        function start(){
+        function start(active){
             const key=id+&#x27;/&#x27;+name;
             if(!cache.has(key)){
-                const pcm=renderThemeCue(id,name,context.sampleRate);
-                const clip=context.createBuffer(1,pcm.length,context.sampleRate);
+                const pcm=renderThemeCue(id,name,active.sampleRate);
+                const clip=active.createBuffer(1,pcm.length,active.sampleRate);
                 clip.getChannelData(0).set(pcm);
                 cache.set(key,clip);
             }
-            const source=context.createBufferSource(), gain=context.createGain();
+            const source=active.createBufferSource(), gain=active.createGain();
             source.buffer=cache.get(key);
             gain.gain.value=level;
             source.connect(gain);
-            gain.connect(context.destination);
+            gain.connect(active.destination);
             source.onended=()=&gt;{source.disconnect();gain.disconnect()};
             source.start();
         }
@@ -1228,8 +1279,7 @@ window.audition=playUISound;&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;"></iframe>
     filter:drop-shadow(0 .18em .3em #00214288);
 }
 :root:is([data-theme=aero],[data-theme=aqua]) #apps [data-app=&quot;Jellyfin&quot;] img{
-    filter:drop-shadow(0 0 .65px white) drop-shadow(0 0 .7px #e6faff)
-           drop-shadow(0 .09em .13em #002553e6);
+    filter:drop-shadow(0 .08em .22em #001640e6);
 }
 @supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
     :root[data-theme=aqua] #scrim{

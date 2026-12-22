@@ -113,7 +113,15 @@
             paused.clear();return;
         }
         document.querySelectorAll('video,audio').forEach(pause);
-        if(typeof painted==='function')draw(JSON.parse(raw));
+        if(typeof painted==='function'){
+            const state=JSON.parse(raw);
+            // Share only a local DOM generation with the launcher's sound
+            // engine, before the black frame is acknowledged and DRM parks.
+            // Both the timers and manual standby pass through this state.
+            if(location.origin==='http://127.0.0.1:8080'&&state.working&&state.choices[state.index]==='standby')
+                document.documentElement.dataset.hlmoAudioReset=String(state.revision);
+            draw(state);
+        }
     }
     document.addEventListener('playing',event=>{if(previous)pause(event.target)},true);
     for(const name of ['keydown','keyup','keypress','click','pointerdown','wheel']){
