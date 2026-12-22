@@ -77,7 +77,7 @@ const dir=path.join(__dirname,'../config/includes.chroot/opt/hlmo-tv/static');
   await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');assert.equal(await field.inputValue(),'q');
   await page.keyboard.press('Escape');assert(await field.evaluate(e=>document.activeElement===e));
   await page.keyboard.press('F8');await page.keyboard.press('Enter');assert.equal(await field.inputValue(),'q1');
-  await page.addInitScript({content:'window.__volume={available:true,level:35,muted:false,fixed:false,event:""};window.__hlmoReadVolume=()=>JSON.stringify(window.__volume);\n'+fs.readFileSync(path.join(dir,'volume-feedback.js'),'utf8')});
+  await page.addInitScript({content:'const volumePalette='+JSON.stringify(fs.readFileSync(path.join(dir,'palette.css'),'utf8'))+';window.__volume={theme:"sakura",available:true,level:35,muted:false,fixed:false,event:""};window.__hlmoReadVolume=()=>JSON.stringify(window.__volume);\n'+fs.readFileSync(path.join(dir,'volume-feedback.js'),'utf8')});
   await page.reload();
   await page.evaluate(()=>{window.__volume.level=40;window.__volume.event="1"});
   const overlay=page.locator('[data-hlmo-volume]');

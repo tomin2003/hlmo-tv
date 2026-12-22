@@ -91,7 +91,7 @@ footer{color:var(--muted);font-size:.7em;flex:none;white-space:nowrap}
 #prompt h2{margin:0 .15em .1em}
 #prompt .dialog-list{overflow:auto;min-height:0;flex:1;padding:.15em .4em .15em .15em}
 #prompt input{background:#101923;border:2px solid #53677c;border-radius:.5em;padding:.5em .7em;width:100%;min-height:2.3em}
-.volume-meter{border-radius:999px;height:.55em;background:#334354;overflow:hidden;margin:.35em .15em}
+.volume-meter{border-radius:999px;height:.55em;background:var(--idle);box-shadow:inset 0 0 0 1px var(--edge);overflow:hidden;margin:.35em .15em}
 .volume-meter span{display:block;height:100%;background:var(--accent);border-radius:inherit}
 @media(max-height:550px){body{padding-top:2vh;padding-bottom:2vh;gap:.5vh}#prompt{inset:5vh 12vw}#prompt.compact{inset:16vh 22vw}h1{margin:.1em 0 .4em}#prompt .keys button{min-height:1.55em;padding:.05em 0}}
 #prompt,#prompt.compact,#prompt.recovery{inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);height:auto;max-height:86vh;width:min(68vw,40em)}
@@ -111,7 +111,7 @@ footer{color:var(--muted);font-size:.7em;flex:none;white-space:nowrap}
 .radio-busy{animation:radio-pulse 1.2s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.radio-busy{animation:none;filter:drop-shadow(0 0 3px #8cc9ff)}}
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Shared by the launcher and the isolated power dialog. */
+/* Shared by the launcher and the isolated power and volume overlays. */
 :root,[data-theme]{
     color-scheme:dark;--bg:#111820;--surface:#202c38;--panel:#18232e;--text:#f5f7fa;--muted:#b2becc;--accent:#8cc9ff;--focus:#e9f4ff;
     --selected:#34475b;--radius:.65em;--edge:#40566c;
@@ -910,6 +910,20 @@ function renderCue(voices,rate){
     return samples;
 }
 
+// Round the leading edge and ease back the higher partials without
+// changing note timing, pitch contours, or the length of a D-pad cue.
+const softGain=.86;
+function renderThemeCue(theme,name,rate){
+    const voices=soundBanks[theme][name];
+    if(theme===&#x27;midnight&#x27;)return renderCue(voices,rate);
+    const softened=voices.map(([start,ms,hz,level,end=hz,attack=2])=&gt;{
+        const brightness=Math.min(1,Math.max(0,((hz+end)/2-650)/1100));
+        const gain=softGain*(1-.32*brightness);
+        return [start,ms,hz,level*gain,end,Math.min(ms*.3,attack*1.2+3)];
+    });
+    return renderCue(softened,rate);
+}
+
 const playUISound=(()=&gt;{
     let context, lastMove=-Infinity, sequence=0;
     const cache=new Map();
@@ -946,12 +960,12 @@ const playUISound=(()=&gt;{
             }
             start();
         }catch{
-            legacy(name,level);
+            legacy(name,id===&#x27;midnight&#x27;?level:level*softGain);
         }
         function start(){
             const key=id+&#x27;/&#x27;+name;
             if(!cache.has(key)){
-                const pcm=renderCue(soundBanks[id][name],context.sampleRate);
+                const pcm=renderThemeCue(id,name,context.sampleRate);
                 const clip=context.createBuffer(1,pcm.length,context.sampleRate);
                 clip.getChannelData(0).set(pcm);
                 cache.set(key,clip);
@@ -973,7 +987,7 @@ document.addEventListener(&#x27;click&#x27;,e=&gt;{
 },true);
 
 window.audition=playUISound;&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;"></iframe><p>Click the TV preview and use the arrow keys, Enter and Esc. Try Settings → Appearance or use the controls above. Automatic uses a sample remote. App launches and system controls are simulated. Changes last until reload.</p><details><summary>View themes.css</summary><pre>/* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Shared by the launcher and the isolated power dialog. */
+/* Shared by the launcher and the isolated power and volume overlays. */
 :root,[data-theme]{
     color-scheme:dark;--bg:#111820;--surface:#202c38;--panel:#18232e;--text:#f5f7fa;--muted:#b2becc;--accent:#8cc9ff;--focus:#e9f4ff;
     --selected:#34475b;--radius:.65em;--edge:#40566c;

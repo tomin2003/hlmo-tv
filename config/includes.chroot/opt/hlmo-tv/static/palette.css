@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Shared by the launcher and the isolated power dialog. */
+/* Shared by the launcher and the isolated power and volume overlays. */
 :root,[data-theme]{
     color-scheme:dark;--bg:#111820;--surface:#202c38;--panel:#18232e;--text:#f5f7fa;--muted:#b2becc;--accent:#8cc9ff;--focus:#e9f4ff;
     --selected:#34475b;--radius:.65em;--edge:#40566c;

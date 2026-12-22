@@ -141,12 +141,12 @@ async function updateVolume(){
     lastVolumePoll=performance.now();
     volumePolling=true;
     const revision=volumeRevision;
-    try{const state=await api(endpoint('volume'));if(revision===volumeRevision){updateAudioButton(state);window.dispatchEvent(new CustomEvent('hlmo-launcher-volume',{detail:JSON.stringify(state)}))}}catch(e){}
+    try{const state=await api(endpoint('volume'));if(revision===volumeRevision)updateAudioButton(state)}catch(e){}
     finally{volumePolling=false}
 }
 indicators();updateVolume();setInterval(indicators,2500);
 window.addEventListener('hlmo-volume-state',e=>{
-    try{updateAudioButton(JSON.parse(e.detail));window.dispatchEvent(new CustomEvent('hlmo-launcher-volume',{detail:e.detail}));nativeVolume=true;volumeRevision++;lastVolumePoll=performance.now()}catch(error){}
+    try{updateAudioButton(JSON.parse(e.detail));nativeVolume=true;volumeRevision++;lastVolumePoll=performance.now()}catch(error){}
 });
 // Native events are immediate; the cached endpoint covers ordinary browsers
 // and any WebKit configuration where the isolated event cannot be delivered.

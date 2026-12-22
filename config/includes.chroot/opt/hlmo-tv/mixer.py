@@ -7,7 +7,8 @@ audio_target=None
 
 def mixer_state(action=None):
     with audio_lock:
-        fixed=device.read()['fixed']
+        config=device.read()
+        fixed=config['fixed']
         try:
             level=int(re.search(r'(\d+)%',device.pactl('get-sink-volume','@DEFAULT_SINK@')).group(1))
             muted='yes' in device.pactl('get-sink-mute','@DEFAULT_SINK@')
@@ -22,7 +23,7 @@ def mixer_state(action=None):
                 level=max(0,min(100,level+(5 if action=='up' else -5)))
                 device.pactl('set-sink-volume','@DEFAULT_SINK@',str(level)+'%')
             result=dict(available=True,level=level,muted=muted,fixed=fixed,control='Playback output')
-            volume_state.publish(result, bool(action))
+            volume_state.publish(result, bool(action), theme=config.get('theme'))
             if action and not fixed:device.save(volume=level,muted=muted)
             return result
         except (RuntimeError,OSError,AttributeError):

@@ -43,7 +43,7 @@ Record ISO SHA-256, firmware mode, kernel version, GPU driver, result and releva
 | HDMI display/audio, Bluetooth headset | Select a mode and let the display rollback timer expire. Listen for output chime. Connect/disconnect headset during playback, check HDMI fallback and fixed volume. Restart BlueZ during pairing and retry. |
 | In-app keyboard | Enter search and password text, insert/delete in the middle, shift and symbols, dismiss with Back and reopen manually. Check cursor, focus and framework updates. Test actual Jellyfin and YouTube versions. |
 | Updates | Inspect hlmo-update.timer, hlmo-update.service and hlmo-manual-update.service. Change the daily time, trigger a manual package update, check locks and remaining package count. Confirm stateless sessions lose package changes on reboot and persistent live boot packages remain pinned. Boot the updated installation or overlay. |
-| Volume | Press volume and mute on the launcher and in Jellyfin/YouTube; check instantaneous header values and right-side overlay fade, fixed output and Bluetooth playback. |
+| Volume | Check volume and mute update the Home and Settings header without a popup. In Jellyfin and YouTube, check the themed right-side meter, dismissal, fixed output and Bluetooth playback. |
 | Factory reset | On a disposable target record identity and state. Cancel once, then confirm. Reboot and verify the advertised data was removed. Confirm unrelated files remain. |
 | Release | Verify image contents with tools/verify-image, review package copyright and asset provenance, preserve logs with secret values removed. |
 

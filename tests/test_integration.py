@@ -62,6 +62,11 @@ class Integration(unittest.TestCase):
             change=volume_state.publish(dict(available=True,level=40,muted=False,fixed=False),True)
             self.assertNotEqual(change['event'],baseline['event'])
             self.assertEqual(volume_state.read()['level'],40)
+            state=dict(available=True,level=40,muted=False,fixed=False)
+            themed=volume_state.publish(state,theme='sakura')
+            self.assertEqual(themed['event'],change['event'])
+            self.assertEqual(volume_state.read()['theme'],'sakura')
+            self.assertEqual(volume_state.publish(state,theme='unknown')['theme'],'classic')
             self.assertEqual(volume_state.PATH.stat().st_mode & 0o777,0o644)
             self.assertEqual(volume_state.publish(dict(available=True,level=40,muted=False,fixed=False))['event'],change['event'])
     def test_update_schedule_validation(self):
