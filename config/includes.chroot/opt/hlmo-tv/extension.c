@@ -2,6 +2,36 @@
 #include <wpe/webkit-web-process-extension.h>
 #include <gmodule.h>
 #include "volume_bridge.h"
+#include "power_wait.h"
+
+#define POWER_PATH "/opt/hlmo-tv/extensions/feedback/power.json"
+
+static gchar *read_power(gpointer unused)
+{
+    gchar *content = NULL;
+    (void) unused;
+    if (!g_file_get_contents(POWER_PATH, &content, NULL, NULL))
+        return g_strdup("");
+    return content;
+}
+
+static gboolean park_page(gpointer data)
+{
+    guint revision = GPOINTER_TO_UINT(data);
+    if (power_current(POWER_PATH, revision)) {
+        g_printerr("HLMO:painted:%u\n", revision);
+        power_wait(POWER_PATH, revision, 50000);
+    }
+    return G_SOURCE_REMOVE;
+}
+
+/* Return from the frame callback before parking WebKit's main loop. */
+static void power_painted(gint revision, gpointer unused)
+{
+    (void) unused;
+    if (revision > 0)
+        g_timeout_add(20, park_page, GUINT_TO_POINTER((guint) revision));
+}
 
 static void window_created(WebKitScriptWorld *world, WebKitWebPage *page,
                            WebKitFrame *frame, gpointer source)
@@ -50,7 +80,13 @@ static void protection_created(WebKitScriptWorld *world, WebKitWebPage *page,
     g_autoptr(JSCValue) report = jsc_value_new_function(ctx, "__hlmoPlayback",
         G_CALLBACK(playback), NULL, NULL, G_TYPE_NONE, 1, G_TYPE_BOOLEAN);
     jsc_context_set_value(ctx, "__hlmoPlayback", report);
+    g_autoptr(JSCValue) power = jsc_value_new_function(ctx, "__hlmoReadPower",
+        G_CALLBACK(read_power), NULL, NULL, G_TYPE_STRING, 0);
+    jsc_context_set_value(ctx, "__hlmoReadPower", power);
     if (webkit_frame_is_main_frame(frame)) {
+        g_autoptr(JSCValue) painted = jsc_value_new_function(ctx, "__hlmoPowerPainted",
+            G_CALLBACK(power_painted), NULL, NULL, G_TYPE_NONE, 1, G_TYPE_INT);
+        jsc_context_set_value(ctx, "__hlmoPowerPainted", painted);
         g_autoptr(JSCValue) read = jsc_value_new_function(ctx, "__hlmoReadIdle",
             G_CALLBACK(read_idle), NULL, NULL, G_TYPE_STRING, 0);
         jsc_context_set_value(ctx, "__hlmoReadIdle", read);

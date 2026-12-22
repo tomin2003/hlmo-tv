@@ -7,6 +7,7 @@ python3 -m unittest discover -s tests -v
 node tests/keyboard.cjs
 node tests/volume.cjs
 node tests/protection.cjs
+node tests/power-overlay.cjs
 node tests/media.cjs
 node tests/indicators.cjs
 node tests/pairing.cjs

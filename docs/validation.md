@@ -90,3 +90,19 @@ that firmware supplies power to a Bluetooth controller during sleep.
    sleep and Bluetooth wake and check the selected device's WakeAllowed clears.
    Shared USB and ACPI wake switches are left enabled so other devices can use
    them. Record actual wake results separately from reported capabilities.
+
+### In-app power menu
+
+On both Cog DRM and Weston, open Power from the launcher and from a playing
+and paused Jellyfin or YouTube video, including fullscreen. Verify the blurred
+frame stays visible, audio pauses, D-pad changes only the menu and Cancel is
+selected first on the confirmation screen. Dismiss with Back, Power and the
+45-second timeout. Check URL, focus, scroll and playback position, including
+that previously paused media stays paused. Check a held direction cannot leak
+into the app. Test a blocked sleep request and a successful suspend/resume.
+
+On a local test page with a counter driven by a JavaScript timer, check that
+the counter stops between menu repaints and resumes on dismissal. Check the
+journal for WebProcess watchdog or recovery messages. Verify that consecutive
+Power presses never reload the app. A missing frame acknowledgement should
+dismiss the menu after three seconds without issuing a power action.

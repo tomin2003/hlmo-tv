@@ -70,6 +70,17 @@ keep a black picture. The first remote press wakes the screen. Detected HTML
 audio and video playback pauses the timers. Pixel shifting cannot guarantee
 burn-in prevention or replace panel maintenance.
 
+Press Power (F11) to show a translucent power menu over the current app.
+Use the D-pad and OK to select and confirm. Back returns from confirmation,
+and Back at the menu or a second Power press dismisses it. Home still leaves
+the app. The menu closes after 45 seconds without input.
+
+The WPE extension pauses playing HTML media and parks the page's main thread
+between menu repaints. It briefly runs for each change. Worker threads,
+network activity and compositor animations can continue. On dismissal the
+extension asks the same media elements to resume if their source is unchanged.
+The app's own playback policy can prevent automatic resume.
+
 Manual suspend is available from Power. Automatic suspend is off by default
 and has its own 15, 30, 60 or 120 minute timer. Select a trusted BLE input
 device under Bluetooth wake to enable its BlueZ wake permission and the

@@ -19,6 +19,11 @@ def check():
     with patch('settings.device.save') as save, patch('settings.status',return_value={}):
         assert client.post(path,base_url=origin,headers=headers,json=dict(key='protection',value='oled')).status_code==200
         save.assert_called_once_with(protection='oled')
+    with patch.object(app.config['HLMO_COMMANDS'],'put') as queue:
+        path='/api/settings/power/menu'
+        assert client.post(path,base_url=origin,json={}).status_code==403
+        assert client.post(path,base_url=origin,headers=headers,json={}).status_code==200
+        queue.assert_called_once_with('Power')
     with patch('idle.idle.suspend') as suspend:
         assert client.post('/api/settings/power/suspend',base_url=origin,headers=headers,json={'confirmed':True}).status_code==200
         suspend.assert_called_once_with()

@@ -139,6 +139,9 @@ def change(category,action):
         device.set_ssh(d.get('on') is True)
         return system_status()
     if category=='power':
+        if action == 'menu':
+            current_app.config['HLMO_COMMANDS'].put('Power')
+            return {'ok':True}
         if action not in ('poweroff','suspend','reboot'): abort(404)
         if d.get('confirmed') is not True: abort(400)
         if action == 'suspend':

@@ -1,0 +1,110 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Installed only in the isolated WPE world. No DOM action can select a command.
+(function installPowerOverlay(){
+    const read=window.__hlmoReadPower, painted=window.__hlmoPowerPainted;
+    if(typeof read!=='function')return;
+    const labels={suspend:'Suspend', reboot:'Restart', poweroff:'Power off', cancel:'Cancel'};
+    const icons={
+        suspend:'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z',
+        reboot:'M4 10a8 8 0 1 1 1 7M4 4v6h6',
+        poweroff:'M12 2v10M6 5a9 9 0 1 0 12 0',
+        cancel:'M6 6l12 12M18 6 6 18'
+    };
+    const css=`
+      :host{color-scheme:dark}
+      *{box-sizing:border-box}
+      .shade{position:absolute;inset:0;display:grid;place-items:center;
+        background:rgba(7,14,24,.46);-webkit-backdrop-filter:blur(1.05vh) saturate(.85);
+        backdrop-filter:blur(1.05vh) saturate(.85);font:500 2.45vmin system-ui,sans-serif;
+        color:#f6f9ff;text-align:left;letter-spacing:normal;direction:ltr}
+      .panel{width:53vmin;padding:3vmin;border-radius:3vmin;
+        background:linear-gradient(145deg,rgba(42,54,72,.89),rgba(15,24,38,.9));
+        box-shadow:inset 0 0 0 1px #ffffff36,0 2vmin 7vmin #0006}
+      h1{font-size:3.3vmin;margin:.5vmin 1.6vmin 2.5vmin;line-height:1.2}
+      p{font-size:2vmin;color:#d4deed;margin:0 1.6vmin 2.6vmin;overflow-wrap:anywhere}
+      .option{display:flex;align-items:center;gap:2vmin;border-radius:1.45vmin;
+        padding:1.55vmin 1.9vmin;margin-top:.65vmin;background:#ffffff09}
+      svg{width:3.1vmin;height:3.1vmin;fill:none;stroke:currentColor;stroke-width:1.8;
+        stroke-linecap:round;stroke-linejoin:round}
+      .selected{background:#dceeff;color:#12243a;box-shadow:0 .4vmin 2vmin #0003}
+      .danger{background:#ffdcd6;color:#571f1f}
+    `;
+    const paused=new Map();
+    let host, panel, previous='', holdUntil=0;
+    function element(tag,parent,text){
+        const node=document.createElement(tag);
+        if(text)node.textContent=text;
+        parent.append(node);return node;
+    }
+    function mount(){
+        host=document.createElement('div');
+        host.style.cssText='all:initial!important;position:fixed!important;inset:0!important;margin:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;pointer-events:auto!important';
+        const root=host.attachShadow({mode:'closed'});
+        element('style',root,css);
+        const shade=element('div',root);shade.className='shade';
+        panel=element('section',shade);panel.className='panel';
+        panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Power');
+        document.documentElement.append(host);
+        try{host.setAttribute('popover','manual');host.showPopover()}
+        catch(e){host.removeAttribute('popover')}
+    }
+    function option(id,selected,danger=false){
+        const row=element('div',panel);
+        row.className='option'+(selected?' selected':'')+(selected&&danger?' danger':'');
+        const ns='http://www.w3.org/2000/svg';
+        const svg=document.createElementNS(ns,'svg'), path=document.createElementNS(ns,'path');
+        svg.setAttribute('viewBox','0 0 24 24');path.setAttribute('d',icons[id]);
+        svg.append(path);row.append(svg);element('span',row,labels[id]);
+    }
+    function draw(state){
+        if(!host?.isConnected)mount();
+        panel.replaceChildren();
+        const id=state.choices[state.index];
+        if(state.error){
+            element('h1',panel,'Action unavailable');element('p',panel,state.error);
+            option('cancel',true);
+        }else if(state.working){
+            element('h1',panel,labels[id]+'…');
+        }else if(state.confirm===null){
+            element('h1',panel,'Power');
+            state.choices.forEach((choice,i)=>option(choice,i===state.index));
+        }else{
+            element('h1',panel,labels[id]+' HLMO TV?');
+            element('p',panel,id==='suspend'?'Use the physical power button if remote wake fails.':'This will end the current session.');
+            option('cancel',!state.confirm);option(id,state.confirm,id!=='suspend');
+        }
+        // Give the compositor a frame before WebKit parks its page thread.
+        requestAnimationFrame(()=>requestAnimationFrame(()=>{
+            if(host?.isConnected&&previous===read()&&previous&&
+               JSON.parse(previous).revision===state.revision)painted(state.revision);
+        }));
+    }
+    function pause(media){
+        if(!media.paused&&!media.ended){paused.set(media,media.currentSrc);media.pause()}
+    }
+    function poll(){
+        if(!document.documentElement)return;
+        const raw=read();
+        if(raw===previous)return;
+        previous=raw;
+        if(!raw){
+            host?.remove();host=panel=null;
+            holdUntil=performance.now()+150;
+            for(const [media,source] of paused){
+                if(media.isConnected&&media.paused&&!media.ended&&media.currentSrc===source)media.play().catch(()=>{});
+            }
+            paused.clear();return;
+        }
+        document.querySelectorAll('video,audio').forEach(pause);
+        if(typeof painted==='function')draw(JSON.parse(raw));
+    }
+    document.addEventListener('playing',event=>{if(previous)pause(event.target)},true);
+    for(const name of ['keydown','keyup','keypress','click','pointerdown','wheel']){
+        window.addEventListener(name,event=>{
+            if(previous||performance.now()<holdUntil){
+                event.stopImmediatePropagation();event.preventDefault();
+            }
+        },{capture:true,passive:false});
+    }
+    poll();setInterval(poll,100);
+})();

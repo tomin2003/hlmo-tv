@@ -7,6 +7,7 @@ from evdev import InputDevice, ecodes as K, list_devices
 import device
 import remote
 from idle import idle
+from power_overlay import overlay
 from input_devices import group, matches, is_virtual, bluetooth_remote
 from key_state import KeyState
 from injection import VirtualRemote
@@ -27,11 +28,21 @@ def input_worker(stop, commands, mixer):
             last_transition[name]=now
             remote.abort_learning()
             commands.put(name)
+    menu_keys = {K.KEY_UP:'previous', K.KEY_LEFT:'previous', K.KEY_DOWN:'next',
+                 K.KEY_RIGHT:'next', K.KEY_ESC:'back', K.KEY_ENTER:'ok',
+                 K.KEY_KPENTER:'ok', K.KEY_F11:'power'}
     def action(code,value):
         if code in volume:
             if value==1 or (value==2 and code!=K.KEY_MUTE):
                 try: volumes.put_nowait(volume[code])
                 except queue.Full: pass
+        elif overlay.visible and code not in (K.KEY_F12,K.KEY_HOMEPAGE):
+            if value == 1:
+                key = menu_keys.get(aliases.get(code, code))
+                if key == 'power':
+                    transition('Power')
+                elif key:
+                    overlay.key(key)
         elif code in (K.KEY_F12,K.KEY_HOMEPAGE,K.KEY_POWER,K.KEY_SLEEP,K.KEY_F11):
             if value==1:transition('Home' if code in (K.KEY_F12,K.KEY_HOMEPAGE) else 'Power')
         else: return False
@@ -55,6 +66,7 @@ def input_worker(stop, commands, mixer):
              K.KEY_POWER:K.KEY_F11,K.KEY_SLEEP:K.KEY_F11}
     def emitter(d):
         accepted=set()
+        consumed=set()
         def emit(code,value):
             if value==1:
                 key=(group(d),code)
@@ -65,7 +77,12 @@ def input_worker(stop, commands, mixer):
                 accepted.add(code)
             elif code not in accepted:return
             else:accepted.discard(code)
-            if not action(code,value):virtual.emit(code,value)
+            if not value and code in consumed:
+                consumed.remove(code)
+                return
+            if action(code,value):
+                if value:consumed.add(code)
+            else:virtual.emit(code,value)
         return emit
     def remove(path):
         native_back.pop(path,None)
@@ -81,8 +98,15 @@ def input_worker(stop, commands, mixer):
         if now-last_health_warning.get(key,-10)>=10:
             last_health_warning[key]=now
             print(f'<4>Remote {path}: {kind}',flush=True)
+    was_visible=False
     try:
         while not stop.is_set():
+            if was_visible != overlay.visible:
+                was_visible=overlay.visible
+                native_back.clear()
+                for path,state in states.items():
+                    blocked[path].update(state.keys)
+                    state.release()
             now=time.monotonic()
             if now>=next_scan:
                 next_scan=now+.25
@@ -113,7 +137,7 @@ def input_worker(stop, commands, mixer):
                         state.release()
             auto_groups={group(d) for path,d in devices.items() if bluetooth_remote(d,capabilities[path])}
             for path,d in list(devices.items()):
-                wanted=remote.should_grab(d,mapping) or group(d) in auto_groups or remote.quarantined(d)
+                wanted=overlay.visible or remote.should_grab(d,mapping) or group(d) in auto_groups or remote.quarantined(d)
                 try:
                     if wanted and path not in states:
                         # Do not take a device away from the compositor mid-press.
@@ -160,7 +184,7 @@ def input_worker(stop, commands, mixer):
                             continue
                         if not state:
                             if remote.learning(d):continue
-                            if e.code in (K.KEY_ESC,K.KEY_BACK):
+                            if not overlay.visible and e.code in (K.KEY_ESC,K.KEY_BACK):
                                 if e.value==1:native_back.setdefault(path,time.monotonic())
                                 if e.value==0:native_back.pop(path,None)
                             action(e.code,e.value)

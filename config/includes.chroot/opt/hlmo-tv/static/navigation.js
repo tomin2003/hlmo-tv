@@ -156,4 +156,3 @@ const initial=new URLSearchParams(location.search);
 if(initial.get('settings')==='display'){openSettings('display');watchDisplay()}
 else if(initial.get('settings')==='audio')openSettings('audio');
 else if(initial.has('recovery'))recoveryMenu();
-else if(initial.has('power'))powerMenu();

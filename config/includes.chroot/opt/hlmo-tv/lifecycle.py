@@ -3,6 +3,7 @@ import os,queue,re,signal,subprocess,threading,time
 from pathlib import Path
 from werkzeug.serving import make_server, WSGIRequestHandler
 from inputs import input_worker
+from power_overlay import overlay
 from mixer import mixer_state
 from audio_recovery import AudioRecovery
 import device,browser_user
@@ -67,6 +68,7 @@ def run(app,commands,recovery,display_state,apps,user_agent):
                 child.wait(timeout=3)
     def close():
         nonlocal proc,compositor,serial
+        overlay.close()
         serial+=1
         terminate(proc);proc=None
         terminate(compositor);compositor=None
@@ -81,6 +83,11 @@ def run(app,commands,recovery,display_state,apps,user_agent):
             return False
     def read_browser(child,epoch):
         for line in child.stderr:
+            painted = re.fullmatch(r'HLMO:painted:([0-9]{1,10})\n', line)
+            if painted:
+                if epoch == serial:
+                    overlay.acknowledge(int(painted.group(1)))
+                continue
             if line in ('HLMO:media:0\n','HLMO:media:1\n'):
                 if epoch == serial:
                     idle.heartbeat(line.strip().endswith('1'))
@@ -147,6 +154,7 @@ def run(app,commands,recovery,display_state,apps,user_agent):
     def show_error(name,title,detail,category='network'):
         nonlocal active
         active='Home'
+        overlay.close()
         recovery.update(app=name,title=title,detail=detail,category=category)
         print(f'<4>Application recovery: {name}: {title}: {detail}',flush=True)
         url=HOME+'?recovery=1'
@@ -155,9 +163,9 @@ def run(app,commands,recovery,display_state,apps,user_agent):
     def navigate(name):
         nonlocal active
         if name=='Power':
-            active='Home'
-            if not cogctl('open',HOME+'?power=1'): safe_start(HOME+'?power=1')
+            overlay.toggle()
             return
+        overlay.close()
         if name=='Home':
             active='Home';recovery.clear()
             if not cogctl('open',HOME): safe_start()
@@ -187,6 +195,7 @@ def run(app,commands,recovery,display_state,apps,user_agent):
         last_hdmi=device.preferred_hdmi()
         next_probe=0
         while not stop.is_set():
+            overlay.poll()
             if time.monotonic()>=next_probe:
                 next_probe=time.monotonic()+2
                 audio_recovery.poll()
