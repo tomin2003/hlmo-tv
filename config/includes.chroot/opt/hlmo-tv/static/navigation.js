@@ -61,7 +61,12 @@ function navigate(key) {
             if(target){focus(target);return}
             list=controls($('header'));
         }
-        if(inDetails&&['network','storage','updates'].includes(category)&&['ArrowUp','ArrowDown'].includes(key)){
+        // A read-only tail may extend beyond the final actionable row.
+        // On the way back, reveal that row before moving focus upward.
+        if(inDetails&&key==='ArrowUp'&&current.getBoundingClientRect().top<details.getBoundingClientRect().top){
+            focus(current);return;
+        }
+        if(inDetails&&['network','storage','updates','display'].includes(category)&&['ArrowUp','ArrowDown'].includes(key)){
             const rows=controls(details),i=rows.indexOf(current);
             const next=i+(key==='ArrowUp'?-1:1);
             if(next>=0&&next<rows.length){focus(rows[next]);if(next===0)details.scrollTop=0;return}
@@ -70,6 +75,12 @@ function navigate(key) {
         if(inDetails&&['ArrowDown','ArrowUp','ArrowRight'].includes(key)){
             const target=spatial(current,controls(details),key);
             if(target){focus(target);return}
+            if(key==='ArrowDown'){
+                // Keep read-only connector/status information reachable
+                // without making it an actionable or disabled control.
+                details.scrollTop+=Math.max(1,Math.floor(details.clientHeight*.75));
+                return;
+            }
             if(key==='ArrowUp')list=controls($('header'));else return;
         }
     }
