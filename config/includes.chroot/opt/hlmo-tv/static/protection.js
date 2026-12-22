@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Runs in the isolated WPE world. No launcher credentials in external pages.
-function orbit(step, ratio, width, height){
+function orbit(step, ratio){
     const [x,y]=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]][step%8];
+    // Move by whole device pixels without resampling the launcher.
     const px=3/ratio;
-    return 'translate('+x*px+'px,'+y*px+'px) scale('+(1+2*px/width)+','+(1+2*px/height)+')';
+    return 'translate('+x*px+'px,'+y*px+'px)';
 }
 
 function attachProtection(){
@@ -24,7 +25,7 @@ function attachProtection(){
             }
         }else if(innerWidth&&innerHeight){
             if(savedTransform===undefined)savedTransform=style.transform||'';
-            style.transform=orbit(step,devicePixelRatio||1,innerWidth,innerHeight);
+            style.transform=orbit(step,devicePixelRatio||1);
         }
     }
     function paint(){

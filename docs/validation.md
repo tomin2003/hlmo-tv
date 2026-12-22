@@ -87,6 +87,20 @@ With a local keyboard available, open a playing app, confirm Power → Standby
 and hold the confirmation button briefly. The screen should remain dark and
 audio paused past 60 seconds and past the idle deadline. Check
 the panel backlight or HDMI-CEC TV power separately from a black image.
+
+1. With CEC disabled on the TV, check for loss of signal and compare
+   `grep . /sys/class/drm/card*-*/dpms` over Ethernet before standby,
+   during standby and after wake. Expect On → Off → On on supported active
+   ports. Check `journalctl -u hlmo-tv` for fallback messages. Test both a
+   selected Weston output and direct Cog DRM where available.
+2. Run `bluetoothctl info <remote-address>` before and during standby.
+   Check for `Connected: yes` and monitor disconnect events during a long
+   standby. Confirm a single press wakes the TV without pairing again.
+3. Compare wall power after five minutes against a static black screen at
+   the same resolution. Check `intel_pstate/no_turbo` or `cpufreq/boost`
+   under `/sys/devices/system/cpu/` when available. Verify the original
+   value returns on wake. Repeat with CEC enabled and after a cable replug.
+
 Over Ethernet compare `nmcli radio`, `bluetoothctl show`, and the CPU policies
 under `/sys/devices/system/cpu/cpufreq/policy*/` before, during and after.
 Use a remote volume key to wake. Check the volume is unchanged, the app is

@@ -60,6 +60,19 @@ class Standby(unittest.TestCase):
                                      call('radio','wifi','on',timeout=4)])
         sb.execute.assert_not_called()
 
+    def test_boost_restored_even_on_error(self):
+        for control, enabled, disabled in [('intel_pstate/no_turbo', '0', '1'),
+                                           ('cpufreq/boost', '1', '0')]:
+            path = self.file('devices/system/cpu/'+control, enabled)
+            def interrupted():
+                self.assertEqual(sb.wake.read(path), disabled)
+                raise RuntimeError('interrupted')
+            with self.assertRaisesRegex(RuntimeError, 'interrupted'):
+                sb.standby(self.stop, interrupted, self.key)
+            self.assertEqual(sb.wake.read(path), enabled)
+            path.unlink()
+            self.restored()
+
     def test_wifi_off_and_browser_exit(self):
         self.radio.return_value = 'disabled'
         sb.standby(self.stop, lambda: False, self.key)

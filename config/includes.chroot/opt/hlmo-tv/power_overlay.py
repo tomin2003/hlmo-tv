@@ -116,7 +116,7 @@ class PowerOverlay:
             self.wake_requested.set()
         return value != 0
 
-    def poll(self, stop=None, alive=None):
+    def poll(self, stop=None, alive=None, browser=None, compositor=None):
         # Called by the launcher thread. The input thread stays free to wake the TV.
         with self.lock:
             if not self.visible:
@@ -132,7 +132,7 @@ class PowerOverlay:
         try:
             if action == 'standby':
                 if not self.wake_requested.is_set():
-                    standby(stop, alive, self.wake_requested)
+                    standby(stop, alive, self.wake_requested, browser, compositor)
                 idle.activity()
             else:
                 perform(action)

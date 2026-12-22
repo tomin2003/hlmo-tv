@@ -48,7 +48,9 @@ def run(app,commands,recovery,display_state,apps,user_agent):
     audio_recovery.startup()
     def monitor_volume():
         while not stop.is_set():
-            try: mixer_state()
+            try:
+                if not idle.standby:
+                    mixer_state()
             except Exception as exc: print(f'<4>Volume monitor: {exc}',flush=True)
             stop.wait(2)
     threading.Thread(target=monitor_volume,daemon=True).start()
@@ -204,7 +206,7 @@ def run(app,commands,recovery,display_state,apps,user_agent):
         next_probe=0
         while not stop.is_set():
             overlay.poll(stop, lambda: input_thread.is_alive() and proc is not None and proc.poll() is None and
-                         (compositor is None or compositor.poll() is None))
+                         (compositor is None or compositor.poll() is None), proc, compositor)
             if time.monotonic()>=next_probe:
                 next_probe=time.monotonic()+2
                 audio_recovery.poll()
