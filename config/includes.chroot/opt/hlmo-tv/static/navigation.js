@@ -47,7 +47,7 @@ function navigate(key) {
         const inCat=$('#categories').contains(current),inDetails=details.contains(current);
         if(inCat&&key==='ArrowRight'){
             const name=current.dataset.category;
-            if(name&&name!==category){load(name,true);return}
+            if(name&&name!==category){load(name,true,true);return}
             focus(controls(details)[0]);return;
         }
         if(inDetails&&key==='ArrowLeft'){
@@ -85,14 +85,22 @@ document.addEventListener('keydown',e=>{
     if(['Escape','BrowserBack','GoBack'].includes(e.key)){
         e.preventDefault();
         if(!prompt.hidden){
+            playUISound('back');
             if(promptKind==='zone'&&promptCancel){const back=promptCancel;back()}
             else closePrompt(true);
-        }else if(!$('#settings').hidden&&details.contains(document.activeElement))focus($('[data-category="'+category+'"]'));
-        else if(!$('#settings').hidden)home();
+        }else if(!$('#settings').hidden&&details.contains(document.activeElement)){
+            const before=document.activeElement;
+            focus($('[data-category="'+category+'"]'));
+            if(document.activeElement!==before)playUISound('back');
+        }else if(!$('#settings').hidden){home();playUISound('back')}
         return;
     }
     if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
-        e.preventDefault();navigate(e.key);return;
+        e.preventDefault();
+        const before=document.activeElement;
+        navigate(e.key);
+        if(document.activeElement!==before)playUISound('move');
+        return;
     }
     if(e.key==='Tab'&&!prompt.hidden){
         e.preventDefault();const list=controls();const i=list.indexOf(document.activeElement);
