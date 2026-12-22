@@ -68,4 +68,4 @@ class DisplayScroll(unittest.TestCase):
                                      '--window-size=1280,720', '--user-data-dir='+tmp+'/profile',
                                      '--dump-dom', path.as_uri()],
                                     capture_output=True, text=True, timeout=30, check=True)
-            self.assertIn('<body>PASS</body>', result.stdout[-800:])
+            self.assertEqual('PASS', result.stdout.partition('<body>')[2].partition('</body>')[0].strip())
