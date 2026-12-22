@@ -1,22 +1,45 @@
-# v0.18 source candidate
+# v0.21.0 (2026-12-22, 830cee3)
+
+- Request power-off on active DRM outputs during standby, pause rendering and reduce polling and CPU boost. Keep Bluetooth input available. Output power control depends on the driver.
+- Shift the launcher by whole physical pixels without scaling. Improve Jellyfin contrast on Aqua and Aero.
+
+The milestones from v0.18.1 through v0.21.0 were assigned retrospectively. Dates refer to the original merges. Those commits still contain VERSION 0.18. See [release builds](CONTRIBUTING.md#release-versions) to label their images correctly.
+
+# v0.21.0-rc.1 (2026-12-22, 637e9fa)
+
+- Add software standby, sleep and idle timers, burn-in protection and themed power and volume overlays.
+- Support SSH development deployment with health checks and rollback. Allow remote scrolling through long display settings.
+
+# v0.20.0 (2026-12-22, 1ccbb4c)
+
+- Add seven themes, live previews, stable control hints and the interactive Theme Studio.
+- Play theme-specific navigation sounds on successful movement and support quiet and silent modes.
+
+# v0.19.0 (2026-12-21, fc12bae)
+
+- Improve Jellyfin address entry and warning dialogs. Show live Wi-Fi and Bluetooth indicators.
+- Isolate Bluetooth pairing and check remote input readiness. Isolate ISO builds, verify boot aliases and retain build output.
+
+# v0.18.1 (2026-12-06, 332e704)
 
 - Validate the netinstall payload before provisioning, require both essential hooks, and report the name of any failed hook rather than invoking a literal unmatched glob.
 - Replace dangling target symlinks at paths supplied by the netinstall overlay without touching unrelated links.
+- Preserve UTF-8 Wi-Fi names in command output and use the exact advertised SSID bytes when connecting to a scanned access point.
+- Contain transient Bluetooth/PulseAudio failures at the launcher audio boundary, retry failed routing, avoid redundant radio/discovery requests and recover pairing state after a BlueZ restart.
+
+# v0.18
+
 - Constrain Jellyfin server transcodes to one hardware-tested output codec, preferring H.264/AAC and fragmented MP4 HLS via HLS.js when MSE is available; retain compatible Direct Play and prevent unsupported video stream copying.
 
 - Provide offline live media with a disk installer and a separate compact Debian-based netinstaller. The netinstaller selects target graphics drivers, CPU microcode and network firmware during installation.
 - Avoid modifying the existing SSH account during graphics initialization and provision missing live accounts with a locked password. Surface password-update errors with password redaction.
-
-- Preserve UTF-8 Wi-Fi names in command output and use the exact advertised SSID bytes when connecting to a scanned access point.
-
-- Contain transient Bluetooth/PulseAudio failures at the launcher audio boundary, retry failed routing, avoid redundant radio/discovery requests and recover pairing state after a BlueZ restart.
 
 - Probe video profiles under the Cog account, prefer working hardware decoders and show the results in System diagnostics.
 - Filter Jellyfin playback negotiation and YouTube format queries using the detected profiles. Keep native software playback available on machines without a working hardware decoder.
 - Package NVIDIA DKMS and NVDEC alongside Intel and Mesa drivers. Restore browser cache ownership and graphics access on live and installed systems.
 - Supply signed Debian Trixie, updates and security repositories in the live filesystem and fresh installation.
 
-# v0.17 source candidate
+# v0.17
 
 - Separate scheduled unattended upgrades from manual APT refresh and upgrade; report remaining available packages directly in the Updates list.
 - Keep the selected daily local update time, serialize package transactions, and allow persistent live user-space updates while protecting live boot packages.

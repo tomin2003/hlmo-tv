@@ -119,7 +119,7 @@ See [live deployment and rollback](docs/architecture.md#live-deployment) for req
 
 ## Build
 
-The current source is the **0.18 candidate**. Build on a Debian 13 amd64 system, or Debian 13 under WSL2 using its Linux filesystem. Run the commands from the repository root in a fresh checkout. Two separate images share the application and system configuration:
+See the [changelog](CHANGELOG.md) for milestones and [release instructions](CONTRIBUTING.md#release-versions) for builds from retrospective tags. Build on a Debian 13 amd64 system, or Debian 13 under WSL2 using its Linux filesystem. Run the commands from the repository root in a fresh checkout. Two separate images share the application and system configuration:
 
 | Image | Purpose |
 |---|---|
