@@ -153,7 +153,7 @@ class BluetoothWake(unittest.TestCase):
             self.addCleanup(p.stop)
 
     def test_path_and_modes(self):
-        self.assertEqual(wake.modes(), '[s2idle] S3/deep')
+        self.assertEqual(wake.inventory()['modes'], '[s2idle] S3/deep')
         wake.ACPI.write_text('BAD S3 *disabled pci:0000:00:15.0\nXHC S3 *disabled pci:0000:00:14.0')
         self.assertTrue(wake.restore(True))
         self.obj.Set.assert_called_once_with(wake.DEVICE,'WakeAllowed',True,timeout=4)
@@ -166,6 +166,35 @@ class BluetoothWake(unittest.TestCase):
         self.assertTrue(wake.restore(True))
         self.assertIn('*enabled',wake.read(wake.ACPI))
         self.obj.Connect.assert_called_once()
+
+    def test_runtime_sleep_mode(self):
+        info = wake.inventory()
+        self.assertEqual(info['sleep_modes'], ['s2idle', 'deep'])
+        self.assertEqual(info['sleep_mode'], 's2idle')
+        with patch.object(Path, 'write_text') as write, patch.object(wake.config_store, 'save') as save:
+            wake.set_sleep_mode('s2idle')
+            for invalid in ('shallow', 'disk', 'deep\nmem'):
+                with self.assertRaises(RuntimeError):
+                    wake.set_sleep_mode(invalid)
+            write.assert_not_called()
+            with self.assertRaisesRegex(RuntimeError, 'confirm'):
+                wake.set_sleep_mode('deep')
+            write.assert_called_once_with('deep\n')
+            save.assert_not_called()
+        target = wake.SYS/'power/mem_sleep'
+        def switch(path, value):
+            self.assertEqual((path, value), (target, 'deep\n'))
+            path.write_bytes(b's2idle [deep]')
+        with patch.object(Path, 'write_text', switch):
+            wake.set_sleep_mode('deep')
+        self.assertEqual(wake.inventory()['sleep_mode'], 'deep')
+        self.assertEqual(wake.read(wake.SYS/'power/state'), 'freeze mem disk')
+
+    def test_sleep_without_mode_selection(self):
+        (wake.SYS/'power/state').write_text('freeze')
+        self.assertEqual(wake.inventory()['sleep_modes'], [])
+        with self.assertRaises(RuntimeError):
+            wake.set_sleep_mode('deep')
 
     def test_select_and_clear(self):
         with patch.object(wake.config_store, 'save') as save:

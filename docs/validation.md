@@ -91,6 +91,18 @@ that firmware supplies power to a Bluetooth controller during sleep.
    Shared USB and ACPI wake switches are left enabled so other devices can use
    them. Record actual wake results separately from reported capabilities.
 
+### Comparing suspend modes
+
+In Display → Sleep and wake, note the current Sleep mode. On systems with
+multiple modes, select s2idle and then deep in separate trials. The setting
+lasts until changed or rebooted. Keep automatic suspend off while testing
+and have the physical power button within reach. For each trial record
+WakeAllowed before suspend, use Power → Suspend, wait 20 seconds, then try
+the same remote key. If necessary resume with the physical button. Check
+`journalctl -k -b -g 'PM: suspend entry'` for the actual mode. Restore the
+original mode and idle timeout afterwards. A failure to enable WakeAllowed
+while awake is a separate result from a failure to resume.
+
 ### In-app power menu
 
 On both Cog DRM and Weston, open Power from the launcher and from a playing

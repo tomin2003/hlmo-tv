@@ -23,12 +23,31 @@ def read(path):
         return ''
 
 
-def modes():
+def sleep_modes():
+    """Read the kernel's runtime suspend choices, including the active mode."""
     states = read(SYS/'power/state').split()
     if 'mem' not in states:
-        return 's2idle only' if 'freeze' in states else 'Suspend unavailable'
+        return dict(modes='s2idle only' if 'freeze' in states else 'Suspend unavailable',
+                    sleep_mode=None, sleep_modes=[])
     raw = read(SYS/'power/mem_sleep')
-    return raw.replace('deep', 'S3/deep') or 'mem (mode unknown)'
+    tokens = raw.split()
+    choices = [mode for mode in ('s2idle', 'shallow', 'deep')
+               if mode in tokens or f'[{mode}]' in tokens]
+    active = next((mode for mode in choices if f'[{mode}]' in tokens), None)
+    return dict(modes=raw.replace('deep', 'S3/deep') or 'mem (mode unknown)',
+                sleep_mode=active, sleep_modes=choices)
+
+
+def set_sleep_mode(mode):
+    # This changes the next mem suspend target without initiating sleep.
+    with guard:
+        info = sleep_modes()
+        if not info['sleep_mode'] or mode not in info['sleep_modes']:
+            raise RuntimeError('Sleep mode unavailable')
+        if mode != info['sleep_mode']:
+            (SYS/'power/mem_sleep').write_text(mode + '\n')
+            if sleep_modes()['sleep_mode'] != mode:
+                raise RuntimeError('Could not confirm sleep mode. Refresh wake status.')
 
 
 def remotes(bus, *, eligible=True):
@@ -125,7 +144,7 @@ def configure(bus, path, props, enabled):
 
 
 def inventory():
-    result = dict(modes=modes(), remotes=[], wakeStatus=last_result)
+    result = dict(**sleep_modes(), remotes=[], wakeStatus=last_result)
     try:
         import dbus
         devices = remotes(dbus.SystemBus())

@@ -64,7 +64,11 @@ function protectionMenu(d){
     picker('wake_remote','Bluetooth wake','Paired, trusted BLE input devices only',
         [{id:'',label:'Off'},...d.remotes]);
     const current=d.remotes.find(r=>r.id===d.wake_remote);
-    row(details,'Sleep modes',d.modes+' · brackets indicate current mode');
+    if(d.sleep_mode && d.sleep_modes.length>1){
+        const labels={s2idle:'Suspend to idle (s2idle)',shallow:'Standby (shallow)',deep:'Suspend to RAM (S3/deep)'};
+        picker('sleep_mode','Sleep mode','Applies to manual and automatic suspend until reboot',
+            d.sleep_modes.map(id=>({id,label:labels[id]})));
+    }else row(details,'Sleep modes',d.modes);
     if(current)row(details,'Remote status',current.subtitle);
     empty([d.sleepStatus,d.wakeStatus,'Remote wake depends on firmware. Use the physical power button if needed.'].filter(Boolean).join(' · '));
     row(details,'Refresh wake status','','↻',()=>load('display',true),'wake-refresh');

@@ -44,3 +44,26 @@ for(const theme of [...themes,'future']){
     assert.equal(doc.activeElement,focus);assert.equal(root.dataset.theme,theme);
 }
 console.log('PASS protection across '+themes.length+' themes, orbit, dimming, wake, playback and resume guard');
+
+{
+    const rows=new Map();
+    let saved;
+    const context={details:{},heading(){},empty(){},load(){},
+        row:(_,title,description,label,select)=>rows.set(title,{label,select}),
+        choose:(title,options,current,save)=>{
+            assert.equal(current,'deep');
+            assert.equal(options.map(o=>o.id).join(','),'s2idle,deep');
+            save('s2idle');
+        },
+        action:(category,action,{key,value})=>{saved=[category,action,key,value]}};
+    vm.runInNewContext(script('display'),context);
+    const data={protection:'off',remotes:[],sleep_modes:['s2idle','deep'],sleep_mode:'deep'};
+    context.protectionMenu(data);
+    assert.match(rows.get('Sleep mode').label,/deep/);
+    rows.get('Sleep mode').select();
+    assert.deepEqual(saved,['display','idle','sleep_mode','s2idle']);
+    rows.clear();
+    context.protectionMenu({...data,sleep_modes:['deep'],modes:'[S3/deep]'});
+    assert.equal(rows.has('Sleep mode'),false);
+    assert.equal(rows.get('Sleep modes').select,undefined);
+}

@@ -111,6 +111,8 @@ def change(category,action):
         key, value = val('key'), d.get('value')
         if key == 'wake_remote' and isinstance(value, str):
             wake.select(value)
+        elif key == 'sleep_mode' and isinstance(value, str):
+            wake.set_sleep_mode(value)
         elif key in idle.OPTIONS and type(value) is type(idle.DEFAULTS[key]) and value in idle.OPTIONS[key]:
             device.save(**{key:value})
         else:
