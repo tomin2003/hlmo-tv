@@ -1,0 +1,84 @@
+name: Build and publish netinstall ISO
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag (v0.18 or newer, on main)
+        required: true
+        type: string
+      publish:
+        description: Publish verified files to GitHub Releases (false keeps Actions artifacts only)
+        type: boolean
+        default: true
+
+permissions: {}
+concurrency:
+  group: netinst-release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'tomin2003/hlmo-tv' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install build and signature verification dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xorriso cpio debian-keyring gnupg
+      - name: Verify Debian signed checksums and select cache key
+        id: base
+        run: |
+          digest=$(python3 tools/netinst-release.py manifest --manifest-dir "$RUNNER_TEMP/debian-manifest")
+          [[ "$digest" =~ ^[a-f0-9]{128}$ ]]
+          echo "sha512=$digest" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/debian-netinst
+          key: debian-13-amd64-netinst-${{ steps.base.outputs.sha512 }}
+      - name: Build and independently verify tagged netinstaller
+        run: |
+          python3 tools/netinst-release.py build --tag "$TAG" \
+            --manifest-dir "$RUNNER_TEMP/debian-manifest" --cache "$RUNNER_TEMP/debian-netinst" \
+            --assets "$RUNNER_TEMP/netinst-assets"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: netinst-release
+          path: ${{ runner.temp }}/netinst-assets/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: netinst-release
+          path: ${{ runner.temp }}/netinst-assets
+      - name: Publish without overwriting existing files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 tools/netinst-release.py publish --tag "$TAG" --assets "$RUNNER_TEMP/netinst-assets"
