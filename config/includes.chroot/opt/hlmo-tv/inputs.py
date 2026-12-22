@@ -110,7 +110,7 @@ def input_worker(stop, commands, mixer):
                     state.release()
             now=time.monotonic()
             if now>=next_scan:
-                next_scan=now+.25
+                next_scan=now+(1 if idle.standby else .25)
                 present=set(list_devices())
                 for path in set(devices)-present:remove(path)
                 for path in present-set(devices):
@@ -122,7 +122,7 @@ def input_worker(stop, commands, mixer):
                             capabilities[path]=keys
                         else:d.close()
                     except OSError:continue
-            if now>=next_config:
+            if not idle.standby and now>=next_config:
                 next_config=now+.1
                 previous=mapping
                 config=device.read()
@@ -160,7 +160,7 @@ def input_worker(stop, commands, mixer):
                         last_grab_warning[path]=now
                         print(f'Input device unavailable: {path}: {exc}',flush=True)
                     remove(path)
-            ready,_,_=select.select(list(devices.values()),[],[],.02)
+            ready,_,_=select.select(list(devices.values()),[],[],.5 if idle.standby else .02)
             # Process physical releases before generating repeats.
             for d in ready:
                 path=d.path

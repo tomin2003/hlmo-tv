@@ -74,11 +74,11 @@ The launcher shifts by up to three physical pixels once a minute. Detected HTML 
 
 ### Software standby
 
-**Power → Standby** leaves Linux and Bluetooth awake rather than entering system suspend. It pauses media, blanks the picture, turns off Wi-Fi (including Wi-Fi SSH sessions) and requests a power-saving CPU preference or governor where supported. Ethernet stays connected.
+**Power → Standby** pauses media, confirms a black frame and parks the browser and compositor. HLMO TV requests DRM display power-off (DPMS) on active outputs. A monitor may show “No signal” before sleeping. If the driver or session denies control, the black frame remains. HLMO TV also blanks supported backlights and requests TV standby and wake with a connected HDMI output and exactly one Linux CEC adapter.
 
-If a backlight is controllable it can be powered down. With a connected HDMI output and exactly one Linux CEC adapter, HLMO TV requests TV standby and wake. Other displays may simply show black and continue drawing power.
+Linux, Bluetooth input and Ethernet stay awake. Standby turns off Wi-Fi (including Wi-Fi SSH sessions), reduces polling, requests a power-saving CPU preference or governor and disables CPU boost where supported. USB, ACPI and Bluetooth wake settings stay unchanged. Actual power draw depends on the hardware.
 
-Press any remote or keyboard key to wake. The first press is consumed, the previous CPU policy and previously enabled Wi-Fi are restored, and the same app is retained. NetworkManager handles reconnection; streaming apps can require a moment or a retry. Standby does not require Bluetooth WakeAllowed and HLMO TV no longer requests Linux suspend or changes USB, ACPI or Bluetooth wake permissions. It will consume more power than genuine hardware sleep.
+Press any remote or keyboard key to wake. HLMO TV consumes that press, restores outputs, CPU settings and previously enabled Wi-Fi, then returns to the app. If output restoration repeatedly fails, the display session restarts and the app may reload. NetworkManager handles reconnection. Streaming apps can require a moment or a retry.
 
 ### Sleep and idle timers
 

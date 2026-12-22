@@ -195,7 +195,7 @@ class Idle:
                     if not getattr(self, 'warned', False):
                         print(f'<4>Power management: {exc}', flush=True)
                         self.warned = True
-                self.changed.wait(.5)
+                self.changed.wait(5 if self.standby else .5)
         finally:
             self.blank(False)
             self.inhibit('')
