@@ -111,6 +111,14 @@ class Protection(unittest.TestCase):
         self.assertEqual(self.tv.published['level'], 0)
 
 
+class BusError(Exception):
+    def get_dbus_name(self):
+        return self.args[0]
+
+    def get_dbus_message(self):
+        return self.args[1]
+
+
 class BluetoothWake(unittest.TestCase):
     path = '/org/bluez/hci0/dev_AA_BB_CC_DD_EE_FF'
 
@@ -134,7 +142,10 @@ class BluetoothWake(unittest.TestCase):
         self.obj.GetManagedObjects.return_value = {self.path:{wake.DEVICE:self.props}}
         bus = Mock()
         bus.get_object.return_value = self.obj
-        dbus = SimpleNamespace(DBusException=OSError, Interface=lambda obj, name: obj, Boolean=bool, SystemBus=lambda:bus)
+        self.obj.Get.return_value = True
+        self.boolean = Mock(side_effect=lambda value, variant_level: bool(value))
+        dbus = SimpleNamespace(DBusException=BusError, Interface=lambda obj, name: obj,
+                               Boolean=self.boolean, SystemBus=lambda:bus)
         for p in [patch.dict(sys.modules, dbus=dbus), patch.object(wake,'SYS',root),
                   patch.object(wake,'ACPI',root/'acpi'), patch.object(wake,'last_result',''),
                   patch.object(wake.config_store,'read',return_value={'wake_remote':self.path})]:
@@ -165,9 +176,48 @@ class BluetoothWake(unittest.TestCase):
             wake.select(self.path)
             save.assert_called_once_with(wake_remote=self.path)
             self.props['WakeAllowed'] = True
+            self.obj.Get.return_value = False
             wake.select('')
             self.obj.Set.assert_called_with(wake.DEVICE,'WakeAllowed',False,timeout=4)
             save.assert_called_with(wake_remote='')
+
+    def test_busy_retries_only_after_readback(self):
+        busy = BusError('org.bluez.Error.Busy', 'Property change in progress')
+        self.obj.Set.side_effect = [busy, None]
+        self.obj.Get.side_effect = [False, True]
+        with patch.object(wake.time, 'sleep'), patch.object(wake.config_store, 'save') as save:
+            wake.select(self.path)
+            self.boolean.assert_called_once_with(True, variant_level=1)
+            self.assertEqual(self.obj.Set.call_count, 2)
+            save.assert_called_once_with(wake_remote=self.path)
+
+    def test_timeout_after_success_does_not_repeat_write(self):
+        self.obj.Set.side_effect = BusError('org.freedesktop.DBus.Error.NoReply', 'Timeout')
+        with patch.object(wake.config_store, 'save') as save:
+            wake.select(self.path)
+            self.obj.Set.assert_called_once()
+            save.assert_called_once_with(wake_remote=self.path)
+
+    def test_permanent_rejection_includes_reason_without_address(self):
+        self.obj.Set.side_effect = BusError('org.bluez.Error.Failed', 'Invalid Parameters AA:BB:CC:DD:EE:FF')
+        with patch.object(wake.config_store, 'save') as save:
+            with self.assertRaisesRegex(RuntimeError,'Set WakeAllowed: org.bluez.Error.Failed .*Invalid Parameters') as caught:
+                wake.select(self.path)
+            self.assertNotIn('AA:BB', str(caught.exception))
+            self.obj.Set.assert_called_once()
+            save.assert_not_called()
+
+    def test_still_off_and_persistent_busy_do_not_save(self):
+        self.obj.Get.return_value = False
+        with patch.object(wake.time, 'sleep'), patch.object(wake.config_store, 'save') as save:
+            with self.assertRaisesRegex(RuntimeError,'still reports WakeAllowed off'):
+                wake.select(self.path)
+            self.obj.Set.reset_mock()
+            self.obj.Set.side_effect = BusError('org.bluez.Error.Busy', 'Property change in progress')
+            with self.assertRaisesRegex(RuntimeError,'Busy'):
+                wake.select(self.path)
+            self.assertEqual(self.obj.Set.call_count, 3)
+            save.assert_not_called()
 
     def test_eligibility_and_failure(self):
         for key in ['Trusted','Paired','WakeAllowed','UUIDs']:
@@ -176,6 +226,6 @@ class BluetoothWake(unittest.TestCase):
                 self.assertFalse(wake.restore(True))
         self.obj.Connect.assert_not_called()
         self.obj.Set.assert_not_called()
-        self.obj.Connect.side_effect = RuntimeError()
+        self.obj.Connect.side_effect = BusError('org.bluez.Error.Failed','Connection failed')
         self.assertFalse(wake.restore(True))
         self.assertIn('failed',wake.last_result)

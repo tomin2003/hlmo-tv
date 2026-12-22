@@ -3,6 +3,7 @@
 from pathlib import Path
 import re
 import threading
+import time
 
 import config_store
 
@@ -67,6 +68,47 @@ def controller(path):
     return switches, firmware
 
 
+def bus_error(operation, exc):
+    name = exc.get_dbus_name() or 'D-Bus error'
+    detail = ' '.join((exc.get_dbus_message() or '').split())
+    # BlueZ sometimes includes a device object path in its error text.
+    detail = re.sub(r'/org/bluez/[^ ]+|(?:[0-9a-f]{2}:){5}[0-9a-f]{2}',
+                    'remote', detail, flags=re.I)[:120]
+    return f'{operation}: {name}' + (f' ({detail})' if detail else '')
+
+
+def set_wake_allowed(obj, enabled):
+    """Only save a selection after BlueZ reports the requested value."""
+    import dbus
+    props = dbus.Interface(obj, 'org.freedesktop.DBus.Properties')
+    value = dbus.Boolean(enabled, variant_level=1)
+    pending = None
+    for delay in (0, .2, .5):
+        if delay:
+            time.sleep(delay)
+        try:
+            props.Set(DEVICE, 'WakeAllowed', value, timeout=4)
+            pending = None
+        except dbus.DBusException as exc:
+            name = exc.get_dbus_name()
+            if name not in ('org.bluez.Error.Busy', 'org.bluez.Error.InProgress',
+                            'org.freedesktop.DBus.Error.NoReply', 'org.freedesktop.DBus.Error.Timeout'):
+                raise RuntimeError(bus_error('Set WakeAllowed', exc)) from exc
+            pending = exc
+        # A previous change may have completed while Set was pending. Never
+        # duplicate a timed-out write, and never retry a permanent rejection.
+        try:
+            if bool(props.Get(DEVICE, 'WakeAllowed', timeout=2)) == enabled:
+                return
+        except dbus.DBusException as exc:
+            raise RuntimeError(bus_error('Read WakeAllowed', exc)) from exc
+        if pending is None:
+            raise RuntimeError(f'BlueZ still reports WakeAllowed {"off" if enabled else "on"} after the change')
+        if pending.get_dbus_name() not in ('org.bluez.Error.Busy', 'org.bluez.Error.InProgress'):
+            break
+    raise RuntimeError(bus_error('Set WakeAllowed', pending)) from pending
+
+
 def configure(bus, path, props, enabled):
     import dbus
     obj = bus.get_object(BLUEZ, path)
@@ -79,8 +121,7 @@ def configure(bus, path, props, enabled):
             if read(switch) == 'disabled':
                 switch.write_text('enabled\n')
     if bool(props['WakeAllowed']) != enabled:
-        dbus.Interface(obj, 'org.freedesktop.DBus.Properties').Set(
-            DEVICE, 'WakeAllowed', dbus.Boolean(enabled), timeout=4)
+        set_wake_allowed(obj, enabled)
 
 
 def inventory():
@@ -127,7 +168,7 @@ def select(path):
                 raise
             last_result = ''
         except dbus.DBusException as exc:
-            raise RuntimeError('Could not configure Bluetooth wake') from exc
+            raise RuntimeError(bus_error('Bluetooth wake setup', exc)) from exc
 
 
 def restore(reconnect=False):
@@ -149,6 +190,9 @@ def restore(reconnect=False):
                 dbus.Interface(bus.get_object(BLUEZ, path), DEVICE).Connect(timeout=6)
             last_result = 'Wake configured · test with the power button nearby'
             return True
+        except RuntimeError as exc:
+            last_result = str(exc)
+            return False
         except Exception:
             last_result = 'Wake setup or reconnect failed · press a remote key to retry'
             return False
