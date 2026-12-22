@@ -57,7 +57,7 @@ The generated ISO is not part of this source repository.
 
 Select the normal live entry. Open Settings → Storage to see the actual operating mode. Use Network & Internet to connect, then Applications to set the Jellyfin server. A bare hostname uses HTTP port 8096. A full HTTPS URL preserves the specified port and reverse-proxy path. YouTube retains the existing TV user agent.
 
-Arrow keys navigate, Enter selects and Esc goes back. F12 goes Home. A managed remote can map Back, hold it to restart the launcher, and map F8 for the application keyboard. Sound automatically prefers connected Bluetooth headphones and offers HDMI and speaker outputs. Display changes retain the confirmation timer. SSH is off initially. Configure its key or password login under System.
+Arrow keys navigate, Enter selects and Esc goes back. F12 goes Home. Automatic hints follow connected remotes and fall back to keyboard shortcuts on disconnect. A managed remote can map Back, hold it to restart the launcher, and map F8 for the application keyboard. Sound automatically prefers connected Bluetooth headphones and offers HDMI and speaker outputs. Display changes retain the confirmation timer. SSH is off initially. Configure its key or password login under System.
 
 ### Screen protection and sleep
 

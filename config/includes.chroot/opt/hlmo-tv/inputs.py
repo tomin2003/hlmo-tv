@@ -5,10 +5,11 @@ import threading
 import time
 from evdev import InputDevice, ecodes as K, list_devices
 import device
+import appearance
 import remote
 from idle import idle
 from power_overlay import overlay
-from input_devices import group, matches, is_virtual, bluetooth_remote
+from input_devices import group, matches, is_virtual, bluetooth_remote, hint_source
 from key_state import KeyState
 from injection import VirtualRemote
 
@@ -136,6 +137,7 @@ def input_worker(stop, commands, mixer):
                         blocked[path].update(state.keys)
                         state.release()
             auto_groups={group(d) for path,d in devices.items() if bluetooth_remote(d,capabilities[path])}
+            appearance.hint_source=hint_source(devices.values(),mapping,auto_groups)
             for path,d in list(devices.items()):
                 wanted=overlay.visible or remote.should_grab(d,mapping) or group(d) in auto_groups or remote.quarantined(d)
                 try:
@@ -228,5 +230,6 @@ def input_worker(stop, commands, mixer):
                     except OSError:pass
                     native_back[path]=None
     finally:
+        appearance.hint_source='keyboard'
         for path in list(devices):remove(path)
         if virtual:virtual.close()

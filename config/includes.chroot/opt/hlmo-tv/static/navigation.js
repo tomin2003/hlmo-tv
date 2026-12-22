@@ -132,6 +132,7 @@ async function indicators(){
         bt.classList.toggle('radio-busy',!!d.bt_busy);
         bt.alt=bt.title=d.bt_busy?'Bluetooth discovering':d.bt_connected?'Bluetooth connected':d.bluetooth===false?'Bluetooth off':d.bt_connected===null?'Bluetooth connection status unavailable':'Bluetooth on';
         $('#clock').textContent=d.clock;
+        updateHintSource(d.hint_source);
     }catch(e){}
     finally{indicatorPolling=false}
 }

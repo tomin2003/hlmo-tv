@@ -500,7 +500,7 @@ function lineActions(title,subtitle,items) {
     return r;
 }
 
-const demo={theme:&#x27;aero&#x27;,sounds:&#x27;normal&#x27;,hints:&#x27;auto&#x27;,mapped:{ok:&#x27;KEY_OK&#x27;,home:&#x27;KEY_HOMEPAGE&#x27;,back:&#x27;KEY_BACK&#x27;}};
+const demo={theme:&#x27;aero&#x27;,sounds:&#x27;normal&#x27;,hints:&#x27;auto&#x27;,hint_source:&#x27;mapped&#x27;,mapped:{ok:&#x27;KEY_OK&#x27;,home:&#x27;KEY_HOMEPAGE&#x27;,back:&#x27;KEY_BACK&#x27;}};
 async function api(path,data){
     if(path===endpoint(&#x27;appearance&#x27;))return demo;
     if(data&amp;&amp;path.startsWith(endpoint(&#x27;appearance&#x27;)+&#x27;/&#x27;)){
@@ -643,8 +643,9 @@ const keyNames={UP:&#x27;↑&#x27;,DOWN:&#x27;↓&#x27;,LEFT:&#x27;←&#x27;,RIG
     ESC:&#x27;Esc&#x27;,BACK:&#x27;↩&#x27;,HOME:&#x27;⌂&#x27;,HOMEPAGE:&#x27;⌂&#x27;,VOLUMEUP:&#x27;Vol +&#x27;,VOLUMEDOWN:&#x27;Vol −&#x27;,
     PLAYPAUSE:&#x27;▶Ⅱ&#x27;,PREVIOUSSONG:&#x27;Prev&#x27;,NEXTSONG:&#x27;Next&#x27;,FASTFORWARD:&#x27;⏩&#x27;,REWIND:&#x27;⏪&#x27;};
 
-function hintGroups(mode,mapped={}){
-    const remote=mode===&#x27;remote&#x27;||(mode===&#x27;auto&#x27;&amp;&amp;Object.keys(mapped).length&gt;0);
+function hintGroups(mode,mapped={},source=&#x27;keyboard&#x27;){
+    const remote=mode===&#x27;remote&#x27;||(mode===&#x27;auto&#x27;&amp;&amp;source!==&#x27;keyboard&#x27;);
+    if(mode===&#x27;auto&#x27;&amp;&amp;source!==&#x27;mapped&#x27;)mapped={};
     function key(action,fallback){
         const name=(mapped[action]||&#x27;&#x27;).replace(/^(KEY|BTN)_/,&#x27;&#x27;);
         return keyNames[name]||(/^[A-Z0-9]{1,6}$/.test(name)?name:fallback);
@@ -654,18 +655,29 @@ function hintGroups(mode,mapped={}){
         [remote?key(&#x27;back&#x27;,&#x27;↩&#x27;):&#x27;Esc&#x27;,&#x27;Back&#x27;],[remote?key(&#x27;home&#x27;,&#x27;⌂&#x27;):&#x27;F12&#x27;,&#x27;Home&#x27;]];
 }
 
-let appearanceRevision=0;
+let appearanceRevision=0, hintMode=&#x27;auto&#x27;, hintSource=&#x27;keyboard&#x27;, hintMapping={};
+function updateHintSource(source){
+    if(!source||source===hintSource)return;
+    hintSource=source;
+    if(hintMode===&#x27;auto&#x27;)renderHints();
+}
 function applyAppearance(d){
     appearanceRevision++;
     document.documentElement.dataset.sounds=d.sounds||&#x27;normal&#x27;;
     document.documentElement.dataset.theme=Object.hasOwn(themes,d.theme)?d.theme:&#x27;classic&#x27;;
+    hintMode=d.hints||&#x27;auto&#x27;;
+    hintMapping=d.mapped||{};
+    hintSource=d.hint_source||hintSource;
+    renderHints();
+}
+function renderHints(){
     const footer=$(&#x27;#hints&#x27;);
-    const off=d.hints===&#x27;off&#x27;;
+    const off=hintMode===&#x27;off&#x27;;
     footer.setAttribute(&#x27;aria-hidden&#x27;,String(off));
     // Keep the exact line breaks and font metrics, even for custom mappings.
     if(off&amp;&amp;footer.childElementCount)return;
     footer.replaceChildren();
-    for(const [keys,actionName] of hintGroups(off?&#x27;auto&#x27;:d.hints,d.mapped)){
+    for(const [keys,actionName] of hintGroups(off?&#x27;auto&#x27;:hintMode,hintMapping,hintSource)){
         const group=el(&#x27;span&#x27;,undefined,footer);
         el(&#x27;kbd&#x27;,keys,group);
         el(&#x27;span&#x27;,actionName,group);
@@ -701,7 +713,7 @@ function appearanceMenu(d){
         button(dialogActions(),&#x27;Cancel&#x27;,()=&gt;closePrompt(true)).onfocus=restore;
         focus(selected);
     },&#x27;appearance-theme&#x27;);
-    row(details,&#x27;Control hints&#x27;,&#x27;Automatic uses saved button mappings&#x27;,hintModes[d.hints],()=&gt;{
+    row(details,&#x27;Control hints&#x27;,&#x27;Automatic follows connected remotes&#x27;,hintModes[d.hints],()=&gt;{
         choose(&#x27;Control hints&#x27;,Object.entries(hintModes).map(([id,label])=&gt;({id,label})),
                d.hints,id=&gt;action(&#x27;appearance&#x27;,&#x27;hints&#x27;,{value:id}));
     },&#x27;appearance-hints&#x27;);

@@ -2,7 +2,7 @@
 import subprocess, re, threading, time
 from pathlib import Path
 from flask import Blueprint, request, abort, current_app
-import idle, wake
+import appearance, idle, wake
 import device, storage, updates, volumes
 from appearance import preferences, THEMES, HINTS, SOUNDS
 settings = Blueprint('settings', __name__)
@@ -55,7 +55,7 @@ def status(category):
         from indicators import status as radio_status
         fmt=Path('/var/lib/hlmo-tv/time-format')
         clock_format=fmt.read_text().strip() if fmt.exists() else '24'
-        return dict(radio_status(),format=clock_format,clock=time.strftime('%H:%M' if clock_format=='24' else '%I:%M %p'))
+        return dict(radio_status(),hint_source=appearance.hint_source,format=clock_format,clock=time.strftime('%H:%M' if clock_format=='24' else '%I:%M %p'))
     abort(404)
 
 @settings.post('/api/settings/<category>/<action>')

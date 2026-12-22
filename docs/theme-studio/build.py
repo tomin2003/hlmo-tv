@@ -23,7 +23,7 @@ page=re.sub('/static/(icons/[^"]+)',lambda m:'data:image/svg+xml;base64,'+base64
 page=re.sub(' *<button data-category="(?!appearance).*?</button>','',page)
 js=read('framework.js').split('async function api')[0]+'const endpoint='+read('framework.js').split('const endpoint=')[1]
 js+="""
-const demo={theme:'aero',sounds:'normal',hints:'auto',mapped:{ok:'KEY_OK',home:'KEY_HOMEPAGE',back:'KEY_BACK'}};
+const demo={theme:'aero',sounds:'normal',hints:'auto',hint_source:'mapped',mapped:{ok:'KEY_OK',home:'KEY_HOMEPAGE',back:'KEY_BACK'}};
 async function api(path,data){
     if(path===endpoint('appearance'))return demo;
     if(data&&path.startsWith(endpoint('appearance')+'/')){

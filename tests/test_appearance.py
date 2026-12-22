@@ -25,13 +25,13 @@ class AppearanceTests(unittest.TestCase):
     def test_defaults_and_persistence(self):
         self.assertEqual(preferences({"theme":"showa"})["theme"], "mistral")
         self.assertEqual(preferences({'theme':'../other','hints':None}),
-                         dict(sounds='normal',theme='classic', hints='auto', mapped={}))
+                         dict(hint_source='keyboard',sounds='normal',theme='classic', hints='auto', mapped={}))
         with tempfile.TemporaryDirectory() as state, patch.object(config_store,'STATE',Path(state)):
             config_store.save(theme='aero', jellyfin='example')
             config_store.save(hints='off',sounds='quiet')
             saved=config_store.read()
             self.assertEqual(saved['jellyfin'],'example')
-            self.assertEqual(preferences(saved),dict(sounds='quiet',theme='aero', hints='off', mapped={}))
+            self.assertEqual(preferences(saved),dict(hint_source='keyboard',sounds='quiet',theme='aero', hints='off', mapped={}))
 
     def test_translate_only_saved_actions(self):
         remote=SimpleNamespace(KEYS={'up':103,'ok':28,'home':172},
@@ -39,6 +39,6 @@ class AppearanceTests(unittest.TestCase):
         mapping={'device':'private','keys':{'352':28,'103':103,'777':172,'bad':103,'2':999}}
         with patch.dict(sys.modules,remote=remote):
             self.assertEqual(preferences({'remote':mapping}),
-                             dict(sounds='normal',theme='classic',hints='auto',mapped={'up':'KEY_UP','ok':'KEY_OK','home':''}))
+                             dict(hint_source='keyboard',sounds='normal',theme='classic',hints='auto',mapped={'up':'KEY_UP','ok':'KEY_OK','home':''}))
             mapping.clear()
             self.assertEqual(preferences({'remote':mapping})['mapped'],{})

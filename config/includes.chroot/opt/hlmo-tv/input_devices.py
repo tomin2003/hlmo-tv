@@ -25,6 +25,18 @@ def bluetooth_remote(d, keys):
         ecodes.KEY_OK,ecodes.KEY_HOMEPAGE,ecodes.KEY_BACK)) or
         'remote' in d.name.lower())
 
+def hint_source(devices, mapping, auto_groups):
+    if mapping.get('keys') and any(matches(d, mapping.get('device')) for d in devices):
+        return 'mapped'
+    # Some remotes also advertise a full keyboard. Recognize their name
+    # for hints only, without changing which interfaces evdev grabs.
+    if auto_groups or any(getattr(d.info, 'bustype', None) == ecodes.BUS_BLUETOOTH and
+                          ('remote' in d.name.lower() or d.name.lower() == 'xiaomi rc')
+                          for d in devices):
+        return 'remote'
+    return 'keyboard'
+
+
 def discover():
     result=[]
     for path in list_devices():

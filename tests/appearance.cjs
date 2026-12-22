@@ -10,16 +10,25 @@ const ctx=vm.createContext({document:{documentElement:root},$:()=>footer,
 vm.runInContext(fs.readFileSync('config/includes.chroot/opt/hlmo-tv/static/appearance.js','utf8'),ctx);
 const keys=()=>footer.children.map(g=>g.children[0].text);
 const mapped={up:'KEY_W',ok:'KEY_SELECT',back:'KEY_BACK',home:'KEY_F3'};
-ctx.applyAppearance({theme:'aqua',hints:'auto',mapped});
+ctx.applyAppearance({theme:'aqua',hints:'auto',mapped,hint_source:'mapped'});
+assert.deepEqual(keys(),['W ↓ ← →','Select','↩','F3']);
+ctx.updateHintSource('keyboard');
+assert.deepEqual(keys(),['↑ ↓ ← →','Enter','Esc','F12']);
+ctx.updateHintSource('remote');
+assert.deepEqual(keys(),['↑ ↓ ← →','OK','↩','⌂']);
+ctx.updateHintSource('mapped');
 assert.deepEqual(keys(),['W ↓ ← →','Select','↩','F3']);
 for(const hints of ['keyboard','auto']){
-    ctx.applyAppearance({hints,mapped:hints==='auto'?{}:mapped});
+    ctx.applyAppearance({hints,mapped,hint_source:'keyboard'});
+    if(hints==='keyboard')ctx.updateHintSource('remote');
     assert.deepEqual(keys(),['↑ ↓ ← →','Enter','Esc','F12']);
 }
 ctx.applyAppearance({hints:'off'});
+ctx.updateHintSource('remote');
 assert.equal(footer['aria-hidden'],'true');
 assert.deepEqual(keys(),['↑ ↓ ← →','Enter','Esc','F12']);
 ctx.applyAppearance({theme:'aqua',hints:'remote',mapped:{home:''}});
+ctx.updateHintSource('keyboard');
 assert.equal(footer['aria-hidden'],'false');
 assert.deepEqual(keys(),['↑ ↓ ← →','OK','↩','⌂']);
 ctx.appearanceMenu({theme:'aqua',hints:'remote'});
@@ -27,6 +36,7 @@ rows[0].onclick();
 assert.equal(rows.length,10);
 assert.ok(rows.some(r=>r.title==='Mistral'));
 rows.find(r=>r.title==='Sakura').onfocus();
+ctx.updateHintSource('remote');
 assert.equal(root.dataset.theme,'sakura');
 ctx.promptCancel();
 assert.equal(root.dataset.theme,'aqua');

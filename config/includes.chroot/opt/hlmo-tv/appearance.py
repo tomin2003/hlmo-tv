@@ -5,6 +5,10 @@ HINTS = ('auto', 'remote', 'keyboard', 'off')
 SOUNDS = ('normal', 'quiet', 'off')
 
 
+# Only publish the type of the live input, never a device name or address.
+hint_source = 'keyboard'
+
+
 def theme_name(config):
     theme = config.get('theme')
     if theme == "showa":  # Earlier preview builds
@@ -30,6 +34,6 @@ def preferences(config):
             if action and isinstance(raw, str) and raw.isdecimal() and len(raw) <= 5:
                 name = ecodes.KEY.get(int(raw))
                 mapped[action] = name if isinstance(name, str) else ''
-    return dict(theme=theme_name(config),
+    return dict(theme=theme_name(config), hint_source=hint_source,
                 hints=hints if hints in HINTS else 'auto', mapped=mapped,
                 sounds=sounds if sounds in SOUNDS else 'normal')
