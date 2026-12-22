@@ -35,3 +35,8 @@ ctx.applyAppearance({theme:'cinema',sounds:'quiet'});
 assert.equal(root.dataset.sounds,'quiet');
 ctx.applyAppearance({theme:'aqua',sounds:'off'});
 assert.equal(root.dataset.sounds,'off');
+
+// The initial document already has the saved palette when the API is offline.
+root.dataset.theme='sakura';
+ctx.api=async()=>{throw new Error('offline')};
+ctx.refreshAppearance().then(()=>assert.equal(root.dataset.theme,'sakura'));

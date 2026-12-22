@@ -7,7 +7,9 @@ import threading
 import time
 
 from commands import execute
-from idle import idle, preferences
+import config_store
+from appearance import theme_name
+from idle import idle, DEFAULTS
 
 PATH = Path('/opt/hlmo-tv/extensions/feedback/power.json')
 ACTIONS = ('suspend', 'reboot', 'poweroff', 'cancel')
@@ -42,7 +44,7 @@ class PowerOverlay:
         self.revision += 1
         self.deadline = time.monotonic() + 3
         # The native wait reads the leading revision before sleeping.
-        data = dict(revision=self.revision, choices=self.choices, index=self.index,
+        data = dict(revision=self.revision, theme=self.theme, choices=self.choices, index=self.index,
                     confirm=self.confirm, error=self.error, working=bool(self.pending))
         tmp = PATH.with_suffix('.tmp')
         tmp.write_text(json.dumps(data, separators=(',', ':')))
@@ -56,7 +58,9 @@ class PowerOverlay:
                 if not self.pending:
                     self.close()
                 return
-            self.choices = ACTIONS if preferences()['manual'] else ACTIONS[1:]
+            config = config_store.read()
+            self.theme = theme_name(config)
+            self.choices = ACTIONS if config.get('manual', DEFAULTS['manual']) else ACTIONS[1:]
             self.index = 0
             self.confirm = None
             self.publish()

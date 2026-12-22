@@ -10,24 +10,32 @@
         poweroff:'M12 2v10M6 5a9 9 0 1 0 12 0',
         cancel:'M6 6l12 12M18 6 6 18'
     };
-    const css=`
+    const css=powerPalette+`
       :host{color-scheme:dark}
       *{box-sizing:border-box}
       .shade{position:absolute;inset:0;display:grid;place-items:center;
-        background:rgba(7,14,24,.46);-webkit-backdrop-filter:blur(1.05vh) saturate(.85);
+        background:var(--scrim);-webkit-backdrop-filter:blur(1.05vh) saturate(.85);
         backdrop-filter:blur(1.05vh) saturate(.85);font:500 2.45vmin system-ui,sans-serif;
-        color:#f6f9ff;text-align:left;letter-spacing:normal;direction:ltr}
-      .panel{width:53vmin;padding:3vmin;border-radius:3vmin;
-        background:linear-gradient(145deg,rgba(42,54,72,.89),rgba(15,24,38,.9));
+        color:var(--text);text-align:left;letter-spacing:normal;direction:ltr}
+      .panel{width:53vmin;padding:3vmin;border-radius:var(--radius);
+        background:var(--panel);border:1px solid var(--edge);
         box-shadow:inset 0 0 0 1px #ffffff36,0 2vmin 7vmin #0006}
+      @supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
+        .panel{background:var(--dialog)}
+      }
       h1{font-size:3.3vmin;margin:.5vmin 1.6vmin 2.5vmin;line-height:1.2}
-      p{font-size:2vmin;color:#d4deed;margin:0 1.6vmin 2.6vmin;overflow-wrap:anywhere}
-      .option{display:flex;align-items:center;gap:2vmin;border-radius:1.45vmin;
-        padding:1.55vmin 1.9vmin;margin-top:.65vmin;background:#ffffff09}
+      p{font-size:2vmin;color:var(--muted);margin:0 1.6vmin 2.6vmin;overflow-wrap:anywhere}
+      .option{display:flex;align-items:center;gap:2vmin;border-radius:var(--radius);
+        padding:1.55vmin 1.9vmin;margin-top:.65vmin;border:2px solid var(--rim);background:var(--idle)}
       svg{width:3.1vmin;height:3.1vmin;fill:none;stroke:currentColor;stroke-width:1.8;
         stroke-linecap:round;stroke-linejoin:round}
-      .selected{background:#dceeff;color:#12243a;box-shadow:0 .4vmin 2vmin #0003}
-      .danger{background:#ffdcd6;color:#571f1f}
+      .selected{background:var(--selected);border-color:var(--focus);
+        box-shadow:var(--focus-ring),var(--glow)}
+      .danger svg{color:var(--accent);stroke-width:2.4}
+      [data-theme=sakura] h1{font-family:Georgia,serif;font-weight:400}
+      [data-theme=mistral] h1{font-weight:300;letter-spacing:.08em;text-shadow:0 0 .7em var(--accent)}
+      [data-theme=cinema] h1{font-weight:300;border-bottom:1px solid var(--edge);padding-bottom:.3em}
+      :is([data-theme=aero],[data-theme=aqua]) .option{text-shadow:0 1px .24em #002744}
     `;
     const paused=new Map();
     let host, panel, previous='', holdUntil=0;
@@ -36,12 +44,13 @@
         if(text)node.textContent=text;
         parent.append(node);return node;
     }
-    function mount(){
+    function mount(theme){
         host=document.createElement('div');
         host.style.cssText='all:initial!important;position:fixed!important;inset:0!important;margin:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;pointer-events:auto!important';
         const root=host.attachShadow({mode:'closed'});
         element('style',root,css);
         const shade=element('div',root);shade.className='shade';
+        shade.setAttribute('data-theme',theme);
         panel=element('section',shade);panel.className='panel';
         panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Power');
         document.documentElement.append(host);
@@ -57,7 +66,11 @@
         svg.append(path);row.append(svg);element('span',row,labels[id]);
     }
     function draw(state){
-        if(!host?.isConnected)mount();
+        if(!host?.isConnected){
+            // Local theme previews can differ from the saved theme used in media apps.
+            const preview=location.origin==='http://127.0.0.1:8080'&&document.documentElement.dataset.theme;
+            mount(preview||state.theme||'classic');
+        }
         panel.replaceChildren();
         const id=state.choices[state.index];
         if(state.error){

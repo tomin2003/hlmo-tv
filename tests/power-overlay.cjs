@@ -7,7 +7,7 @@ class Node {
     constructor(){this.style={};this.children=[]}
     append(node){this.children.push(node);node.isConnected=true}
     attachShadow(){return root=new Node()}
-    setAttribute(){}
+    setAttribute(name,value){this[name]=value}
     showPopover(){}
     replaceChildren(){this.children=[]}
     remove(){this.isConnected=false}
@@ -20,13 +20,18 @@ const doc={activeElement:focus,documentElement:new Node(),createElement:()=>new 
 const win={__hlmoReadPower:()=>raw,__hlmoPowerPainted:r=>acks.push(r),
     addEventListener:(name,fn)=>handlers[name]=fn};
 const update=revision=>{
-    raw=JSON.stringify({revision,choices:['suspend','reboot','poweroff','cancel'],index:revision-1,confirm:null});
+    raw=JSON.stringify({revision,theme:'sakura',choices:['suspend','reboot','poweroff','cancel'],index:revision-1,confirm:null});
     poll();
 };
-vm.runInNewContext(script,{window:win,document:doc,performance:{now:()=>now},
+const powerPalette=fs.readFileSync('config/includes.chroot/opt/hlmo-tv/static/palette.css','utf8');
+const location={origin:'https://media.example'};
+vm.runInNewContext(script,{window:win,document:doc,location,powerPalette,performance:{now:()=>now},
     requestAnimationFrame:fn=>frames.push(fn),setInterval:fn=>{poll=fn}});
 update(1);
 assert.ok(playing.paused&&paused.paused);
+assert.equal(root.children[1]['data-theme'],'sakura');
+assert.ok(root.children[0].textContent.includes(powerPalette));
+assert.match(root.children[0].textContent,/background:var\(--selected\)/);
 assert.match(root.children[0].textContent,/backdrop-filter:blur/);
 assert.equal(doc.documentElement.children.length,1);
 frames.shift()();assert.deepEqual(acks,[]);
@@ -48,4 +53,8 @@ assert.equal(playing.plays,1);
 assert.equal(paused.plays,0);
 assert.equal(doc.activeElement,focus);
 assert.equal(doc.documentElement.children[0].isConnected,false);
+location.origin='http://127.0.0.1:8080';
+doc.documentElement.dataset={theme:'mistral'};
+update(1);
+assert.equal(root.children[1]['data-theme'],'mistral');
 console.log('PASS power overlay, frame acknowledgement, input guard, focus and selective playback restore');

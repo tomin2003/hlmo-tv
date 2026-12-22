@@ -7,7 +7,10 @@ def check():
     client=app.test_client()
     origin='http://127.0.0.1:8080'
     headers={'X-HLMO-Token':TOKEN,'Origin':origin}
-    assert client.get('/',base_url=origin).status_code==200
+    with patch('app.config_store.read',return_value={'theme':'sakura'}):
+        page=client.get('/',base_url=origin)
+        assert page.status_code==200 and page.cache_control.no_store
+        assert b'data-theme="sakura"' in page.data.split(b'<head>')[0]
     assert client.get('/api/apps',base_url='http://foreign.example').status_code==403
     assert client.post('/api/launch',base_url=origin,json={'app':'YouTube'}).status_code==403
     assert client.post('/api/launch',base_url=origin,headers={**headers,'Origin':'https://media.example'},json={'app':'YouTube'}).status_code==403

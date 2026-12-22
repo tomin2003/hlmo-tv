@@ -1,6 +1,5 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-:root{color-scheme:dark;--bg:#111820;--surface:#202c38;--panel:#18232e;--text:#f5f7fa;--muted:#b2becc;--accent:#8cc9ff;--focus:#e9f4ff}
 body{margin:0;height:100vh;overflow:hidden;background:var(--bg);color:var(--text);font:clamp(15px,1.65vw,28px) system-ui,sans-serif;display:flex;flex-direction:column;padding:3.1vh 5vw 2.7vh;gap:1.5vh}
 header{display:flex;justify-content:space-between;align-items:center;gap:1em;flex:none}
 .brand{letter-spacing:.12em;font-weight:650;color:var(--muted);white-space:nowrap}
@@ -13,7 +12,7 @@ h2{font-size:1.15em;font-weight:600;margin:0 0 .6em}
 button,input{font:inherit;color:inherit}
 button{border:2px solid transparent;border-radius:.65em;background:var(--surface);cursor:pointer;min-width:0;padding:.5em .75em;transition:none}
 button:focus,input:focus{outline:none;border-color:var(--focus);background:#34475b;box-shadow:0 0 0 2px #8cc9ff55}
-button:disabled{opacity:.45;cursor:default}
+button:disabled{opacity:.74;color:var(--muted);cursor:default}
 .quick{padding:.3em .6em;font-size:.8em;min-height:2.4em}
 .quick{display:flex;align-items:center;gap:.4em}
 .quick img{flex:none}
@@ -73,7 +72,6 @@ footer{color:var(--muted);font-size:.7em;flex:none;white-space:nowrap}
 
 .ipv4-octets,.ipv4-weights{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.35em}
 .ipv4-octets button{font-size:1.35em;font-variant-numeric:tabular-nums}
-.ipv4-octets button[aria-pressed=true],.ipv4-weights button[aria-pressed=true]{background:#456773;color:#fff}
 .ipv4-port{display:grid;gap:.5em}
 
 /* Discovery feedback does not alter the focus or radio state. */

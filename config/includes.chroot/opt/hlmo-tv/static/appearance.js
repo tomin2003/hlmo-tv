@@ -41,7 +41,7 @@ async function refreshAppearance(){
         const d=await api(endpoint('appearance'));
         if(revision===appearanceRevision)applyAppearance(d);
     }catch(e){
-        if(revision===appearanceRevision)applyAppearance({theme:'classic',hints:'auto'});
+        if(revision===appearanceRevision)applyAppearance({theme:document.documentElement.dataset.theme,hints:'auto'});
     }
 }
 function appearanceMenu(d){

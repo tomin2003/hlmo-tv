@@ -8,10 +8,20 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'config/includes.chroot/opt/hlmo-tv'))
 import config_store
-from appearance import preferences
+from appearance import preferences, launcher_html, THEMES
 
 
 class AppearanceTests(unittest.TestCase):
+    def test_initial_theme_precedes_styles(self):
+        static = Path(__file__).resolve().parents[1]/'config/includes.chroot/opt/hlmo-tv/static'
+        template = (static/'index.html').read_text()
+        for theme in THEMES:
+            html = launcher_html(template, {'theme':theme})
+            self.assertIn(f'data-theme="{theme}"', html.split('<head>')[0])
+            self.assertIn('/static/palette.css', html)
+        self.assertIn('data-theme="mistral"', launcher_html(template, {'theme':'showa'}))
+        self.assertEqual(launcher_html(template, {'theme':'"><script>'}), template)
+
     def test_defaults_and_persistence(self):
         self.assertEqual(preferences({"theme":"showa"})["theme"], "mistral")
         self.assertEqual(preferences({'theme':'../other','hints':None}),

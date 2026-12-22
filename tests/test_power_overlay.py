@@ -20,7 +20,7 @@ class Popup(unittest.TestCase):
         self.root = Path(tmp.name)
         self.menu = power.PowerOverlay()
         for p in (patch.object(power, 'PATH', self.root/'power.json'),
-                  patch.object(power, 'preferences', return_value={'manual':True}),
+                  patch.object(power.config_store, 'read', return_value={'theme':'sakura'}),
                   patch.object(power, 'perform')):
             p.start()
             self.addCleanup(p.stop)
@@ -30,6 +30,15 @@ class Popup(unittest.TestCase):
         data = json.loads(power.PATH.read_text())
         self.menu.acknowledge(data['revision'])
         return data
+
+    def test_current_theme_on_each_open(self):
+        self.assertEqual(self.frame()['theme'], 'sakura')
+        self.menu.close()
+        power.config_store.read.return_value = {'theme':'showa'}
+        self.menu.toggle()
+        self.assertEqual(self.frame()['theme'], 'mistral')
+        self.menu.key('next')
+        self.assertEqual(self.frame()['theme'], 'mistral')
 
     def test_no_blind_selection_or_stale_ack(self):
         self.menu.key('ok')
@@ -107,7 +116,7 @@ class Popup(unittest.TestCase):
     def test_disabled_suspend_and_toggle(self):
         self.menu.toggle()
         self.assertFalse(power.PATH.exists())
-        power.preferences.return_value = {'manual':False}
+        power.config_store.read.return_value = {'manual':False}
         self.menu.toggle()
         self.assertNotIn('suspend',self.frame()['choices'])
         self.menu.key('previous')
