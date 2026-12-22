@@ -3,6 +3,7 @@
     const profiles = new Set(policy.profiles);
     const jellyfin = policy.jellyfin && location.origin === new URL(policy.jellyfin).origin;
     const youtube = /(^|\.)youtube\.com$/.test(location.hostname);
+    const leanback = location.origin === 'https://www.youtube.com' && /^\/tv(?:\/|$)/.test(location.pathname);
     if (!profiles.size || (!jellyfin && !youtube)) return;
 
     const groups = {
@@ -41,12 +42,72 @@
         const match = /;\s*codecs\s*=\s*(?:"([^"]+)"|'([^']+)'|([^;\s]+))/i.exec(type);
         return match && !(match[1] || match[2] || match[3]).split(',').every(supportsToken);
     }
-    function filter(target, key, reject) {
+    function filter(target, key, reject, normalize) {
         const original = target?.[key];
         if (typeof original !== 'function') return;
         target[key] = function(type, ...rest) {
-            return blocked(type) ? reject : original.call(this, type, ...rest);
+            if (blocked(type)) return reject;
+            const query = normalize ? normalize(type) : type;
+            return query === null && typeof type === 'string' ? reject : original.call(this, query, ...rest);
         };
+    }
+    // Cobalt's MSE MIME queries can include width, height, framerate and
+    // bitrate. Standard WebKit may ignore or reject those extra attributes.
+    // Emulate only the measured AVC capability, then ask the real browser
+    // whether it accepts the remaining MIME type and codecs.
+    function normalizeAvcHfr(type) {
+        if (!leanback || typeof type !== 'string' || !/^\s*video\/mp4\s*(?:;|$)/i.test(type))
+            return type;
+        const codec = /;\s*codecs\s*=\s*(?:"([^"]+)"|'([^']+)'|([^;\s]+))/i.exec(type);
+        const avc = (codec?.[1] || codec?.[2] || codec?.[3] || '').split(',')
+            .map(token => /^avc[13]\.([0-9a-f]{2})[0-9a-f]{4}$/i.exec(token.trim()))
+            .find(Boolean);
+        const profile = 'h264-' + ({'4d':'main', '64':'high'})[avc?.[1]?.toLowerCase()];
+        const cap = policy.hfr?.[profile];
+        if (!profiles.has(profile) || !cap ||
+            !['width','height','framerate','bitrate'].every(key => Number.isFinite(cap[key]) && cap[key] > 0))
+            return type;
+        const kept = [], parts = [];
+        let quote = '', start = 0;
+        for (let i=0; i<type.length; i++) {
+            const char = type[i];
+            if (quote) {
+                if (char === '\\') i++;
+                else if (char === quote) quote = '';
+            } else if (char === '"' || char === "'") quote = char;
+            else if (char === ';') { parts.push(type.slice(start,i)); start = i+1; }
+        }
+        if (quote) return type;
+        parts.push(type.slice(start));
+        const values = {};
+        let nonSdr = false;
+        for (const part of parts) {
+            const param = /^\s*([\w-]+)\s*=\s*(.*?)\s*$/.exec(part);
+            const key = param?.[1]?.toLowerCase();
+            const value = param?.[2]?.replace(/^(["'])(.*)\1$/, '$2');
+            if (key === 'eotf') {
+                if (value?.toLowerCase() === 'bt709') continue;
+                nonSdr = true;
+            }
+            if (!['width','height','framerate','bitrate'].includes(key)) {
+                kept.push(part);
+                continue;
+            }
+            const number = Number(value);
+            if (Object.hasOwn(values,key) || !/^\d+(?:\.\d+)?$/.test(value) ||
+                !Number.isFinite(number) || number <= 0 ||
+                (key !== 'framerate' && !Number.isInteger(number))) return null;
+            values[key] = number;
+        }
+        if (!Object.keys(values).length) return type;
+        // Reject obviously impossible capability-test values and never
+        // report an unmeasured HFR mode. For normal-rate requests beyond the
+        // HFR sample, retain WebKit's existing negotiation unchanged.
+        if (values.framerate > cap.framerate || values.width > 8192 ||
+            values.height > 8192 || values.bitrate > 200000000) return null;
+        const outside = Object.keys(values).some(key => values[key] > cap[key]);
+        if (outside || nonSdr) return values.framerate > 30 ? null : type;
+        return kept.join(';');
     }
     // Cobalt's TV platform API lets the player use a different maximum video
     // container size without lying about the UI viewport or hardware output.
@@ -68,8 +129,7 @@
         return videoHeight > 0 && next && next[1] > videoHeight ? next.join('x') : '';
     }
     function installYouTubeResolutionHint(sources) {
-        if (policy.youtubeResolutionBoost === false || window.top !== window ||
-            location.origin !== 'https://www.youtube.com' || !/^\/tv(?:\/|$)/.test(location.pathname))
+        if (policy.youtubeResolutionBoost === false || window.top !== window || !leanback)
             return;
         try {
             if (!videoContainerOverride()) return;
@@ -98,10 +158,10 @@
         }
     }
     if (youtube) {
-        filter(HTMLMediaElement.prototype, 'canPlayType', '');
+        filter(HTMLMediaElement.prototype, 'canPlayType', '', normalizeAvcHfr);
         const sources = new Set([window.MediaSource, window.ManagedMediaSource, window.WebKitMediaSource]);
         for (const source of sources) {
-            filter(source, 'isTypeSupported', false);
+            filter(source, 'isTypeSupported', false, normalizeAvcHfr);
         }
         const media = navigator.mediaCapabilities;
         if (media?.decodingInfo) {

@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# One synthetic black frame per profile, used to verify decoder output at boot.
+# One synthetic black frame per profile, plus motion samples for AVC HFR.
 set -euo pipefail
 cd "$(dirname "$0")/../config/includes.chroot/opt/hlmo-tv/media-samples"
 sample() {
@@ -21,3 +21,12 @@ sample vp9-2 libvpx-vp9 yuv420p10le
 sample av1-8 libaom-av1 yuv420p -cpu-used 8
 sample av1-10 libaom-av1 yuv420p10le -cpu-used 8
 sample mpeg2-main mpeg2video yuv420p
+
+mkdir -p hfr
+for profile in main high; do
+    ffmpeg -nostdin -loglevel error -y -f lavfi -i 'testsrc2=size=1920x1080:rate=60,format=yuv420p' \
+        -frames:v 60 -threads 1 -c:v libx264 -preset veryfast -profile:v "$profile" -level:v 4.2 \
+        -b:v 8M -maxrate 8M -bufsize 8M -g 60 -color_range tv -colorspace bt709 \
+        -color_trc bt709 -color_primaries bt709 -fflags +bitexact -flags:v +bitexact \
+        -map_metadata -1 "hfr/h264-$profile-1080p60.mkv"
+done

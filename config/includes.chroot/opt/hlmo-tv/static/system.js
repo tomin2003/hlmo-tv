@@ -19,6 +19,9 @@ function systemMenu(d){
         row(details,'Hardware video decoding',
             profiles.length ? profiles.map(([profile,decoder])=>profile+' ('+decoder+')').join(', ') : 'Browser software fallback',
             d.media.complete ? '' : 'Probe incomplete');
+        const hfr=Object.entries(d.media.hfr||{});
+        row(details,'Hardware high-frame-rate test',
+            hfr.length ? hfr.map(([profile,cap])=>profile+' · '+cap.width+'×'+cap.height+' @ '+cap.framerate+' fps').join(', ') : 'No verified HFR profile','');
     }
     row(details,'Recent warnings',d.logs.length?d.logs.length+' recent entries':'No recent service warnings','›',()=>{
         openPrompt('logs','Recent service warnings');

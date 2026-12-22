@@ -16,7 +16,7 @@ function browser(origin, profiles, deny = () => false, options = {}) {
     Object.assign(page, options.geometry, options.platform);
     page.window = page;
     page.top = options.subframe ? {} : page;
-    vm.runInNewContext(script, page)({jellyfin:jf, profiles, youtubeResolutionBoost:options.boost});
+    vm.runInNewContext(script, page)({jellyfin:jf, profiles, youtubeResolutionBoost:options.boost, hfr:options.hfr});
     return page;
 }
 const mime = codec => 'video/mp4; codecs="'+codec+', mp4a.40.2"';
@@ -156,5 +156,33 @@ const mime = codec => 'video/mp4; codecs="'+codec+', mp4a.40.2"';
     hdReady.innerWidth = 1920;
     hdReady.innerHeight = 1080;
     assert.equal(hint(hdReady), '');
+    // Cobalt's extended MIME attributes are adapted only for a measured AVC
+    // profile and never override a native rejection of the base codec.
+    const cap = {width:1920,height:1080,framerate:60,bitrate:8000000};
+    const hfr = {'h264-high':cap};
+    const extended = mime('avc1.64002a')+'; width=1920; height=1080; framerate="60"; bitrate=8000000; eotf=bt709';
+    const extra = type => /;\s*(width|height|framerate|bitrate)\s*=/i.test(type);
+    const hfrReady = tv(['h264-high'], {hfr}, extra);
+    assert.equal(hfrReady.MediaSource.isTypeSupported(extended), true);
+    assert.equal(new hfrReady.HTMLMediaElement().canPlayType(extended), 'probably');
+    assert.equal(hfrReady.MediaSource.isTypeSupported(mime('avc1.64002a')), true);
+    for (const query of [
+        extended.replace('"60"', '120'), extended.replace('"60"', '9999'),
+        extended.replace('width=1920','width=3840'),
+        extended.replace('height=1080','height=2160'),
+        extended.replace('bitrate=8000000','bitrate=8000001'),
+        extended.replace('eotf=bt709','eotf=smpte2084'),
+        extended+'; framerate=30', extended.replace('"60"','NaN')
+    ]) assert.equal(hfrReady.MediaSource.isTypeSupported(query), false, query);
+    assert.equal(tv(['h264-high'], {hfr}, () => true).MediaSource.isTypeSupported(extended), false);
+    assert.equal(tv(['h264-high'], {}, extra).MediaSource.isTypeSupported(extended), false);
+    assert.equal(tv(['h264-main'], {hfr}, extra).MediaSource.isTypeSupported(extended), false);
+    assert.equal(tv(['h264-main','h264-high'], {hfr}, extra).MediaSource.isTypeSupported(
+        extended.replace('64002a','4d402a')), false);
+    assert.equal(tv(['h264-high'], {hfr,path:'/watch'}, extra).MediaSource.isTypeSupported(extended), false);
+    assert.equal(tv(['vp9-0','h264-high'], {hfr}, extra).MediaSource.isTypeSupported(
+        extended.replace('avc1.64002a','vp09.00.40.08')), false);
+    assert.equal(tv(['h264-high'], {hfr}, extra).MediaSource.isTypeSupported(
+        extended.replace('width=1920','width=3840').replace('"60"','30')), false);
     console.log('Media negotiation passed for Jellyfin, YouTube and software fallback.');
 })().catch(err=>{console.error(err);process.exitCode=1;});

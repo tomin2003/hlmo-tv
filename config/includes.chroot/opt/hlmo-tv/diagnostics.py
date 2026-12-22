@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from media_probe import SAMPLES
+from media_probe import SAMPLES, HFR_SAMPLES, HFR_CAPS
 
 POLICY = Path('/opt/hlmo-tv/extensions/feedback/media.json')
 
@@ -30,9 +30,10 @@ def gpu_devices():
 def probe(env, credentials):
     allowed = {p.stem for p in SAMPLES.glob('*.mkv')}
     profiles = {}
+    hfr_decoders = {}
     try:
         result = subprocess.run([sys.executable, str(Path(__file__).with_name('media_probe.py'))],
-                                **credentials, env=env, capture_output=True, timeout=25)
+                                **credentials, env=env, capture_output=True, timeout=30)
         output = result.stdout
         complete = result.returncode == 0
     except subprocess.TimeoutExpired as exc:
@@ -46,11 +47,16 @@ def probe(env, credentials):
             item = json.loads(line)
         except (ValueError, UnicodeError):
             continue
-        if (isinstance(item, list) and len(item) == 2 and
-                all(isinstance(s, str) for s in item) and item[0] in allowed and
-                re.fullmatch(r'[a-zA-Z0-9_]+', item[1])):
+        if not isinstance(item, list) or not all(isinstance(s, str) for s in item):
+            continue
+        if len(item) == 2 and item[0] in allowed and re.fullmatch(r'[a-zA-Z0-9_]+', item[1]):
             profiles[item[0]] = item[1]
-    return dict(devices=gpu_devices(), profiles=profiles, complete=complete)
+        elif (len(item) == 3 and item[0] == 'hfr' and item[1] in HFR_SAMPLES and
+              HFR_SAMPLES[item[1]].is_file() and re.fullmatch(r'[a-zA-Z0-9_]+', item[2])):
+            hfr_decoders[item[1]] = item[2]
+    hfr = {profile:HFR_CAPS.copy() for profile, decoder in hfr_decoders.items()
+           if profiles.get(profile) == decoder}
+    return dict(devices=gpu_devices(), profiles=profiles, hfr=hfr, complete=complete)
 
 
 def configure(env, credentials):
@@ -73,6 +79,7 @@ def configure(env, credentials):
 def publish(report, jellyfin):
     url = urlsplit(jellyfin)
     data = dict(profiles=sorted(report['profiles']), jellyfin=f'{url.scheme}://{url.netloc}' if url.netloc else '',
+                hfr={} if os.environ.get('HLMO_YOUTUBE_HFR_NATIVE') == '1' else report.get('hfr', {}),
                 youtubeResolutionBoost=os.environ.get('HLMO_YOUTUBE_NATIVE_RESOLUTION') != '1')
     with tempfile.NamedTemporaryFile(dir=POLICY.parent, mode='w', delete=False) as tmp:
         try:

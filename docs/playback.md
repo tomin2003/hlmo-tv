@@ -12,6 +12,12 @@ On displays between standard video resolutions, HLMO TV can hint the next higher
 
 The hint is provided only when a YouTube codec has passed the hardware probe and WPE's real MSE format check. Software-only playback, Jellyfin, native platform implementations and browser codec filtering are unchanged. YouTube still chooses its adaptive quality and may ignore the hint; the probe does not establish smooth playback at the higher resolution. If needed, set `HLMO_YOUTUBE_NATIVE_RESOLUTION=1` in `/etc/default/hlmo-media` and restart `hlmo-tv.service` to disable the hint.
 
+## YouTube high-frame-rate streams
+
+The boot probe separately tests H.264 Main and High with synthetic 1920×1080, 60 fps, Level 4.2 SDR samples encoded with an 8 Mbps bitrate limit. The hardware decoder must output all 60 frames without drops within one second, including pipeline startup. The samples can be regenerated with `tools/make-media-samples`. A successful profile appears in System diagnostics under Hardware high-frame-rate test and in the Hardware playback journal entry.
+
+Cobalt-compatible extended MIME queries on YouTube Leanback can include width, height, framerate, bitrate and transfer function. For a measured AVC profile within its tested limits, HLMO TV checks the corresponding standard MIME type with WPE rather than relying on WebKit to interpret those platform-specific parameters. Native format rejection is preserved. Additional codecs and non-Leanback sites are unchanged. This test does not guarantee real-world HFR playback, and YouTube may still omit a stream. To disable the additional capability handling, set `HLMO_YOUTUBE_HFR_NATIVE=1` in `/etc/default/hlmo-media` and restart the service.
+
 ## Drivers
 
 The image includes Intel and Mesa VA drivers, GStreamer's VA and NVIDIA decoders, and Debian's NVIDIA DKMS and NVDEC userspace. The build compiles the NVIDIA module for the image kernel. Normal boot attempts the packaged NVIDIA driver on NVIDIA graphics devices, with Nouveau available for devices the module cannot bind. Secure Boot can reject the image-built DKMS module. Nouveau's decoding support varies by generation. Live updates pin the NVIDIA userspace to the booted module version. Installed systems can update the driver and kernel together.
@@ -21,6 +27,7 @@ The image includes Intel and Mesa VA drivers, GStreamer's VA and NVIDIA decoders
 1. On each boot mode, open System diagnostics. Compare the reported GPU and profiles with the following commands.
 2. On Jellyfin play an 8-bit H.264 file and an HEVC Main10 file. Open Playback Info and the server dashboard to check Direct Play, remux or transcode and the outgoing video codec. On YouTube open Stats for nerds and check Codecs and dropped frames.
    On a 1366×768 display, try a video known to have 1080p available. Check whether 1080p now appears in the quality menu and whether Current / Optimal Res, dropped frames, remote menus and the unchanged display mode are correct. Repeat on 720p and 1080p displays, after changing display mode, and with the hint disabled.
+   For HFR, compare a known 1080p30 upload and a known 1080p60 upload. Record the tested HFR profiles, the quality options, actual stream resolution/frame rate, codec and dropped frames. Repeat with native HFR negotiation to isolate the effect of the additional MIME handling.
 3. For an actual decoder trace, temporarily set the following in `/etc/default/hlmo-media` and restart `hlmo-tv.service`. GStreamer traces can contain media URLs. Remove the settings and trace after testing.
 
 ```sh
