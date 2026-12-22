@@ -17,10 +17,18 @@ for(const theme of [...themes,'future']){
     const context={window:win,document:doc,location:{origin:'http://127.0.0.1:8080'},
         devicePixelRatio:2,innerWidth:1920,innerHeight:1080,setInterval:(fn,ms)=>timers[ms]=fn};
     vm.runInNewContext(script('protection'),context);
-    assert.match(style.transform,/translate\(1.5px,0px\)/);
+    assert.equal(style.transform,'translate(1.5px,0px)');
     const offsets=new Set();
     for(let i=0;i<8;i++){timers[60000]();offsets.add(style.transform)}
     assert.equal(offsets.size,8);
+    for(const ratio of [1,1.25,1.5,2]){
+        context.devicePixelRatio=ratio;
+        events.resize();
+        for(const [x,y] of [[3,0],[3,3],[0,3],[-3,3],[-3,0],[-3,-3],[0,-3],[3,-3]]){
+            assert.equal(style.transform,`translate(${x/ratio}px,${y/ratio}px)`);
+            timers[60000]();
+        }
+    }
     const press=repeat=>{
         let consumed=0;
         events.keydown({repeat,preventDefault(){consumed++},stopImmediatePropagation(){consumed++}});
