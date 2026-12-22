@@ -72,7 +72,8 @@ def configure(env, credentials):
 
 def publish(report, jellyfin):
     url = urlsplit(jellyfin)
-    data = dict(profiles=sorted(report['profiles']), jellyfin=f'{url.scheme}://{url.netloc}' if url.netloc else '')
+    data = dict(profiles=sorted(report['profiles']), jellyfin=f'{url.scheme}://{url.netloc}' if url.netloc else '',
+                youtubeResolutionBoost=os.environ.get('HLMO_YOUTUBE_NATIVE_RESOLUTION') != '1')
     with tempfile.NamedTemporaryFile(dir=POLICY.parent, mode='w', delete=False) as tmp:
         try:
             json.dump(data, tmp)

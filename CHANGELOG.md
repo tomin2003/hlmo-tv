@@ -1,3 +1,7 @@
+# v0.22.0-rc.1 (2026-12-22)
+
+- Hint the next standard YouTube stream resolution on intermediate-resolution displays with a hardware-probed, browser-supported codec, without changing output modes or UI scaling. Add an administrator opt-out; physical playback validation remains pending.
+
 # v0.21.0 (2026-12-22, 830cee3)
 
 - Request power-off on active DRM outputs during standby, pause rendering and reduce polling and CPU boost. Keep Bluetooth input available. Output power control depends on the driver.

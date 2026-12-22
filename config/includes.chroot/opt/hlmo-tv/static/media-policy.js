@@ -48,9 +48,59 @@
             return blocked(type) ? reject : original.call(this, type, ...rest);
         };
     }
+    // Cobalt's TV platform API lets the player use a different maximum video
+    // container size without lying about the UI viewport or hardware output.
+    // Round the physical 16:9 video area up to the next standard stream tier.
+    function videoContainerOverride() {
+        const valid = value => Number.isFinite(value) && value > 0;
+        const dpr = valid(window.devicePixelRatio) ? window.devicePixelRatio : 1;
+        let width = window.innerWidth, height = window.innerHeight;
+        if (!valid(width) || !valid(height)) {
+            width = window.screen?.width;
+            height = window.screen?.height;
+        }
+        if (!valid(width) || !valid(height)) return '';
+        const videoHeight = Math.round(Math.min(height, width * 9 / 16) * dpr);
+        const tiers = [[256,144], [426,240], [640,360], [854,480], [1280,720],
+            [1920,1080], [2560,1440], [3840,2160]];
+        const next = tiers.find(([, h]) => h >= videoHeight);
+        // Do not change exact tiers or reduce the normal limit on >4K displays.
+        return videoHeight > 0 && next && next[1] > videoHeight ? next.join('x') : '';
+    }
+    function installYouTubeResolutionHint(sources) {
+        if (policy.youtubeResolutionBoost === false || window.top !== window ||
+            location.origin !== 'https://www.youtube.com' || !/^\/tv(?:\/|$)/.test(location.pathname))
+            return;
+        try {
+            if (!videoContainerOverride()) return;
+            // Require at least one hardware-probed YouTube codec also exposed
+            // through WPE's real MSE support. This does not certify resolution
+            // or frame rate; never force a stream or change codec negotiation.
+            const types = [
+                'video/mp4; codecs="avc1.420028"',
+                'video/mp4; codecs="avc1.4d4028"',
+                'video/mp4; codecs="avc1.640028"',
+                'video/webm; codecs="vp09.00.40.08"',
+                'video/webm; codecs="vp09.02.40.10"',
+                'video/mp4; codecs="av01.0.08M.08"',
+                'video/mp4; codecs="av01.0.08M.10"'
+            ];
+            if (!types.some(type => [...sources].some(source => source?.isTypeSupported?.(type))))
+                return;
+            // Add only this capability, preserving any native implementation
+            // or other platform APIs. If injection is unavailable, fail open.
+            window.h5vcc ??= {};
+            window.h5vcc.system ??= {};
+            if (!('getVideoContainerSizeOverride' in window.h5vcc.system))
+                window.h5vcc.system.getVideoContainerSizeOverride = videoContainerOverride;
+        } catch {
+            // The optional quality hint must never prevent playback.
+        }
+    }
     if (youtube) {
         filter(HTMLMediaElement.prototype, 'canPlayType', '');
-        for (const source of new Set([window.MediaSource, window.ManagedMediaSource, window.WebKitMediaSource])) {
+        const sources = new Set([window.MediaSource, window.ManagedMediaSource, window.WebKitMediaSource]);
+        for (const source of sources) {
             filter(source, 'isTypeSupported', false);
         }
         const media = navigator.mediaCapabilities;
@@ -62,6 +112,7 @@
                     ? {...result, supported:false, smooth:false, powerEfficient:false} : result;
             };
         }
+        installYouTubeResolutionHint(sources);
     }
 
     if (!jellyfin) return;

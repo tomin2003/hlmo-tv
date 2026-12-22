@@ -35,10 +35,14 @@ class Media(unittest.TestCase):
         self.assertFalse(report['profiles'])
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'media.json'
-            with patch.object(diagnostics, 'POLICY', path):
+            with patch.object(diagnostics, 'POLICY', path), patch.dict(os.environ, {'HLMO_YOUTUBE_NATIVE_RESOLUTION':'0'}):
                 diagnostics.publish(report, 'https://media.example:8443/prefix/web/')
-            self.assertEqual(json.loads(path.read_text()), {'jellyfin':'https://media.example:8443', 'profiles':[]})
+            self.assertEqual(json.loads(path.read_text()), {'jellyfin':'https://media.example:8443', 'profiles':[],
+                                                          'youtubeResolutionBoost':True})
             self.assertEqual(path.stat().st_mode & 0o777, 0o644)
+            with patch.object(diagnostics, 'POLICY', path), patch.dict(os.environ, {'HLMO_YOUTUBE_NATIVE_RESOLUTION':'1'}):
+                diagnostics.publish(report, '')
+            self.assertFalse(json.loads(path.read_text())['youtubeResolutionBoost'])
 
     def test_nested_cache_ownership_migration(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(storage, 'STATE', Path(tmp)):
