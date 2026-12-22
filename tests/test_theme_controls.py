@@ -35,6 +35,7 @@ class ThemeControls(unittest.TestCase):
         window.__hlmoPowerPainted=()=>{};
         window.setInterval=fn=>{poll=fn};
         """ + overlay + """
+        function verify(){
         const [status,idle,disabled,on,off]=document.querySelectorAll('.row,button[aria-pressed]');
         const style=node=>getComputedStyle(node);
         const fill=node=>style(node).backgroundColor+style(node).backgroundImage;
@@ -63,13 +64,17 @@ class ThemeControls(unittest.TestCase):
                     check('midpoint highlight',image.includes('46%')||image.includes('48%'),true);
                 }
             }
+            // Close the top-layer power popup before focusing the picker.
+            raw='';poll();
             off.focus();
+            check('picker focus',document.activeElement===off,true);
             check('focused picker contrast',fill(off)!==fill(on),true);
             check('focus outline',style(off).outlineStyle!=='none',true);
             off.blur();
-            raw='';poll();
         }
         document.body.textContent='PASS';
+        }
+        window.addEventListener('load',verify);
         </script>"""
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp)/'controls.html'
