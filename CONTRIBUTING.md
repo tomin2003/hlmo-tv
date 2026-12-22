@@ -21,3 +21,15 @@ The maintainer can open a pull request under the GitHub Actions bot identity ins
 4. If GitHub asks to approve workflow runs on a bot-created PR, approve the source CI runs. Review, approve and merge the pull request normally. The opener never approves or merges PRs itself.
 
 The workflow does not check out or execute code from the proposed branch. Re-running it for an existing bot-authored open PR requests review again without creating a duplicate. Existing human-authored PRs are left unchanged.
+
+## Release versions
+
+For new releases, update `config/includes.chroot/opt/hlmo-tv/VERSION` without a leading v and put the matching version at the top of CHANGELOG.md. Tag the reviewed commit with a leading v. Source tests compare the changelog with Settings and check the tag on GitHub Actions tag pushes.
+
+The five retrospective tags from v0.18.1 to v0.21.0 preserve the original source commits, including their 0.18 version file. To build one with the corresponding Settings label, run this from a full checkout containing the helper, then build inside the new directory using that revision's instructions.
+
+```sh
+python3 tools/milestones.py v0.20.0 ../hlmo-0.20.0
+```
+
+With no arguments the helper lists the milestones and checks ancestry and any local tags. It never pushes or moves tags. The detached build directory has one intentional local edit to VERSION. Existing installations keep their old label until updated.
