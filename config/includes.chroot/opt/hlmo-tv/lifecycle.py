@@ -20,7 +20,7 @@ def run(app,commands,recovery,display_state,apps,user_agent):
     import diagnostics
     import pairing
     import settings
-    from idle import idle, monitor_remote
+    from idle import idle
     stop = threading.Event()
     try:
         restore_wifi()
@@ -36,7 +36,6 @@ def run(app,commands,recovery,display_state,apps,user_agent):
                              or settings.volumes.lock.locked() or settings.updates.lock.locked())
     power_thread = threading.Thread(target=idle.run, args=(stop,), daemon=True)
     power_thread.start()
-    threading.Thread(target=monitor_remote, args=(stop,), daemon=True).start()
     HOME = "http://127.0.0.1:8080/"
     proc = None
     compositor=None

@@ -58,16 +58,10 @@ Record ISO SHA-256, firmware mode, kernel version, GPU driver, result and releva
 - The system manager is privileged. Local OS accounts are trusted. TPM-backed secrets, encrypted live persistence, vendor DRM streaming and HDMI-CEC are outside this implementation.
 - No new rights or provenance have been established for the supplied branded artwork. Review NOTICE.md before publishing.
 
-## Display protection and suspend (#28 and #29)
+## Display protection and standby
 
-These are hardware checks to run on a disposable image. The automated fixtures
-simulate time, BlueZ, logind and the kernel wake path. They cannot establish
-that firmware supplies power to a Bluetooth controller during sleep.
-
-1. Start with a ThinkCentre and a paired, trusted Xiaomi BLE remote. Keep the
-   physical power button accessible. Record the model, BIOS, Bluetooth adapter,
-   kernel and selected mode from Settings → Display. Test s2idle and deep/S3
-   separately where available. Leave automatic suspend off initially.
+1. Start with a paired remote and a keyboard. Leave both standby timers off.
+   Confirm Power offers Standby, Restart, Power off and Cancel.
 2. Select Aggressive (OLED). On each theme check the edges at native resolution,
    the focused row, scroll position and dialogs during the one-minute orbit.
    Check dimming at 60 and 120 seconds, black at 180 seconds and optional
@@ -77,44 +71,28 @@ that firmware supplies power to a Bluetooth controller during sleep.
 3. Play Jellyfin and YouTube past the idle timeout, including fullscreen and
    muted video. Check for an HLMO TV sleep lock in `systemd-inhibit --list`.
    Pause and wait five seconds for the playback lock to expire. Confirm the
-   idle sequence starts again. Check package updates block manual and automatic
-   sleep. A missing playback heartbeat should keep the display awake.
-4. Select the BLE remote and refresh wake status. Compare WakeAllowed,
-   controller wake nodes and the matching PCI row in `/proc/acpi/wakeup` before
-   and after reconnect and reboot. Test manual suspend, remote wake, then
-   power-button wake. Check the first wake key is consumed, the remote reconnects
-   and the display, sound, current page and focus survive. Repeat with the
-   remote out of range, then bring it back and check the reported status.
-5. Enable the 15-minute timeout. Leave a paused app open, resume and check its
-   session. Repeat with active playback and verify no suspend. Disable automatic
-   sleep and Bluetooth wake and check the selected device's WakeAllowed clears.
-   Shared USB and ACPI wake switches are left enabled so other devices can use
-   them. Record actual wake results separately from reported capabilities.
+   idle sequence starts again. Check package updates block standby and a
+   missing heartbeat prevents automatic entry.
+4. Set Idle standby to 15 minutes. Leave a paused app open, allow standby
+   to start, wake with the remote and verify the same app is open. Repeat
+   with active playback and verify that the app stays awake.
+5. Turn Idle standby off. Start a 15-minute Sleep timer, check the remaining
+   minutes and verify Off cancels it. Set it again, start a video and use
+   the remote during playback. Confirm standby occurs at expiry, without a
+   prompt. Wake and check the countdown has cleared.
 
 ### Software standby
 
 With a local keyboard available, open a playing app, confirm Power → Standby
 and hold the confirmation button briefly. The screen should remain dark and
-audio paused past 60 seconds and past the automatic suspend deadline. Check
+audio paused past 60 seconds and past the idle deadline. Check
 the panel backlight or HDMI-CEC TV power separately from a black image.
 Over Ethernet compare `nmcli radio`, `bluetoothctl show`, and the CPU policies
 under `/sys/devices/system/cpu/cpufreq/policy*/` before, during and after.
 Use a remote volume key to wake. Check the volume is unchanged, the app is
 still open, and the next press works. Repeat with Wi-Fi initially off and
-with manual suspend disabled. Verify that restarting the launcher during
+with a previously saved idle interval. Verify that restarting the launcher during
 standby restores a previously enabled Wi-Fi radio.
-
-### Comparing suspend modes
-
-In Display → Sleep and wake, note the current Sleep mode. On systems with
-multiple modes, select s2idle and then deep in separate trials. The setting
-lasts until changed or rebooted. Keep automatic suspend off while testing
-and have the physical power button within reach. For each trial record
-WakeAllowed before suspend, use Power → Suspend, wait 20 seconds, then try
-the same remote key. If necessary resume with the physical button. Check
-`journalctl -k -b -g 'PM: suspend entry'` for the actual mode. Restore the
-original mode and idle timeout afterwards. A failure to enable WakeAllowed
-while awake is a separate result from a failure to resume.
 
 ### In-app power menu
 
@@ -124,7 +102,7 @@ frame stays visible, audio pauses, D-pad changes only the menu and Cancel is
 selected first on the confirmation screen. Dismiss with Back, Power and the
 45-second timeout. Check URL, focus, scroll and playback position, including
 that previously paused media stays paused. Check a held direction cannot leak
-into the app. Test a blocked sleep request and a successful suspend/resume.
+into the app. Test a blocked standby request and a successful standby/wake cycle.
 
 On a local test page with a counter driven by a JavaScript timer, check that
 the counter stops between menu repaints and resumes on dismissal. Check the

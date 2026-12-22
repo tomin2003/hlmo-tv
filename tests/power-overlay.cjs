@@ -20,7 +20,7 @@ const doc={activeElement:focus,documentElement:new Node(),createElement:()=>new 
 const win={__hlmoReadPower:()=>raw,__hlmoPowerPainted:r=>acks.push(r),
     addEventListener:(name,fn)=>handlers[name]=fn};
 const update=revision=>{
-    raw=JSON.stringify({revision,theme:'sakura',choices:['suspend','reboot','poweroff','cancel'],index:revision-1,confirm:null});
+    raw=JSON.stringify({revision,theme:'sakura',choices:['standby','reboot','poweroff','cancel'],index:revision-1,confirm:null});
     poll();
 };
 const powerPalette=fs.readFileSync('config/includes.chroot/opt/hlmo-tv/static/palette.css','utf8');

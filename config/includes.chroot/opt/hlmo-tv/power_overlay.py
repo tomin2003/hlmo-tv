@@ -9,17 +9,15 @@ import time
 from commands import execute
 import config_store
 from appearance import theme_name
-from idle import idle, DEFAULTS
+from idle import idle
 from standby import standby
 
 PATH = Path('/opt/hlmo-tv/extensions/feedback/power.json')
-ACTIONS = ('standby', 'suspend', 'reboot', 'poweroff', 'cancel')
+ACTIONS = ('standby', 'reboot', 'poweroff', 'cancel')
 
 
 def perform(action):
-    if action == 'suspend':
-        idle.suspend()
-    elif action in ('reboot', 'poweroff'):
+    if action in ('reboot', 'poweroff'):
         execute('systemctl', '--no-block', action, timeout=5)
     else:
         raise ValueError('Unknown power action')
@@ -60,13 +58,16 @@ class PowerOverlay:
                 if not self.pending:
                     self.close()
                 return
-            config = config_store.read()
-            self.theme = theme_name(config)
-            manual = config.get('manual', DEFAULTS['manual'])
-            self.choices = tuple(a for a in ACTIONS if manual or a != 'suspend')
-            self.index = 0
-            self.confirm = None
-            self.publish()
+            self.open()
+
+    def open(self, pending=None):
+        self.theme = theme_name(config_store.read())
+        self.choices = ACTIONS
+        self.index = 0
+        self.confirm = None
+        self.wake_requested.clear()
+        self.pending = pending
+        self.publish()
 
     def acknowledge(self, revision):
         with self.lock:
@@ -116,9 +117,11 @@ class PowerOverlay:
         return value != 0
 
     def poll(self, stop=None, alive=None):
-        # Called by the launcher thread. Never wait for logind in evdev.
+        # Called by the launcher thread. The input thread stays free to wake the TV.
         with self.lock:
             if not self.visible:
+                if idle.claim_standby():
+                    self.open('standby')
                 return
             if time.monotonic() >= self.deadline:
                 self.close()
@@ -126,17 +129,10 @@ class PowerOverlay:
             if not self.pending or self.painted != self.revision:
                 return
             action = self.pending
-            # Give the last media heartbeat time to expire after pause.
-            if action == 'suspend' and (time.monotonic() < idle.playing_until
-                                        or idle.reason == 'Media playing'):
-                return
-            if action == 'resuming':
-                if idle.hdmi_grace > time.monotonic():
-                    self.close()
-                return
         try:
             if action == 'standby':
-                standby(stop, alive, self.wake_requested)
+                if not self.wake_requested.is_set():
+                    standby(stop, alive, self.wake_requested)
                 idle.activity()
             else:
                 perform(action)
@@ -146,12 +142,7 @@ class PowerOverlay:
                 self.error = str(exc)[:160]
                 self.publish()
         else:
-            if action == 'suspend':
-                with self.lock:
-                    self.pending = 'resuming'
-                    self.deadline = time.monotonic() + 10
-            else:
-                self.close()
+            self.close()
 
 
 overlay = PowerOverlay()

@@ -82,13 +82,12 @@ class Popup(unittest.TestCase):
             self.assertTrue(self.menu.consume_standby(1))
             self.assertTrue(self.menu.wake_requested.is_set())
             self.menu.poll()
-            sleep.assert_called_once()
+            sleep.assert_not_called()
         self.assertFalse(self.menu.visible)
         self.assertFalse(self.menu.consume_standby(1))
         power.perform.assert_not_called()
 
     def test_restart_once_after_confirmed_frame(self):
-        self.menu.key('next')
         self.menu.key('next')
         self.frame()
         self.menu.key('ok')
@@ -103,36 +102,31 @@ class Popup(unittest.TestCase):
         power.perform.assert_called_once_with('reboot')
         self.assertFalse(power.PATH.exists())
 
-    def test_suspend_waits_for_playback_and_wake(self):
-        self.menu.key('next')
-        self.frame()
-        self.menu.key('ok')
-        self.menu.key('next')
-        self.frame()
-        self.menu.key('ok')
-        self.frame()
-        with patch.object(power.idle, 'playing_until', float('inf')):
+    def test_timer_goes_directly_to_black_and_waits_for_paint(self):
+        self.menu.close()
+        with patch.object(power.idle, 'claim_standby', return_value=True), \
+             patch.object(power, 'standby') as sleep:
             self.menu.poll()
+            self.menu.poll()
+            sleep.assert_not_called()
+            frame = self.frame()
+            self.assertTrue(frame['working'])
+            self.assertEqual(frame['choices'][frame['index']], 'standby')
+            self.menu.poll()
+            sleep.assert_called_once()
+            self.assertFalse(self.menu.visible)
             power.perform.assert_not_called()
-        self.menu.poll()
-        self.menu.poll()
-        power.perform.assert_called_once_with('suspend')
-        self.assertTrue(self.menu.visible)
-        with patch.object(power.idle, 'hdmi_grace', float('inf')):
-            self.menu.poll()
-        self.assertFalse(self.menu.visible)
 
-    def test_inhibitor_error_does_not_navigate(self):
-        self.menu.key('next')
-        power.perform.side_effect = RuntimeError('Sleep blocked by update')
+    def test_standby_error_does_not_navigate(self):
         self.frame()
         self.menu.key('ok')
         self.menu.key('next')
         self.frame()
         self.menu.key('ok')
         self.frame()
-        self.menu.poll()
-        self.assertEqual(self.frame()['error'],'Sleep blocked by update')
+        with patch.object(power, 'standby', side_effect=RuntimeError('Update active')):
+            self.menu.poll()
+        self.assertEqual(self.frame()['error'],'Update active')
         self.menu.key('ok')
         self.assertFalse(self.menu.visible)
 

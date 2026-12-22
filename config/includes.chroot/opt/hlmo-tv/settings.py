@@ -43,9 +43,7 @@ def status(category):
     if category=='display':
         result = current_app.config['HLMO_DISPLAY']('status',{})
         if request.args.get('preview') == '1': return result
-        return dict(result, **idle.preferences(), **wake.inventory(),
-                    wake_remote=device.read().get('wake_remote',''),
-                    sleepStatus=idle.idle.status(),
+        return dict(result, **idle.preferences(), timer=idle.idle.timer_status(),
                     backlight=any(wake.SYS.glob('class/backlight/*/bl_power')))
     if category=='ssh': return device.ssh_status()
     if category=='remote':
@@ -55,7 +53,7 @@ def status(category):
         from indicators import status as radio_status
         fmt=Path('/var/lib/hlmo-tv/time-format')
         clock_format=fmt.read_text().strip() if fmt.exists() else '24'
-        return dict(radio_status(),hint_source=appearance.hint_source,format=clock_format,clock=time.strftime('%H:%M' if clock_format=='24' else '%I:%M %p'))
+        return dict(radio_status(),timer=idle.idle.timer_status(),hint_source=appearance.hint_source,format=clock_format,clock=time.strftime('%H:%M' if clock_format=='24' else '%I:%M %p'))
     abort(404)
 
 @settings.post('/api/settings/<category>/<action>')
@@ -109,10 +107,8 @@ def change(category,action):
         return device.set_ssh(d.get('on') is True)
     if category=='display' and action=='idle':
         key, value = val('key'), d.get('value')
-        if key == 'wake_remote' and isinstance(value, str):
-            wake.select(value)
-        elif key == 'sleep_mode' and isinstance(value, str):
-            wake.set_sleep_mode(value)
+        if key == 'sleep_timer' and type(value) is int and value in idle.SLEEP_TIMES:
+            idle.idle.set_timer(value)
         elif key in idle.OPTIONS and type(value) is type(idle.DEFAULTS[key]) and value in idle.OPTIONS[key]:
             device.save(**{key:value})
         else:
@@ -144,12 +140,9 @@ def change(category,action):
         if action == 'menu':
             current_app.config['HLMO_COMMANDS'].put('Power')
             return {'ok':True}
-        if action not in ('poweroff','suspend','reboot'): abort(404)
+        if action not in ('poweroff','reboot'): abort(404)
         if d.get('confirmed') is not True: abort(400)
-        if action == 'suspend':
-            idle.idle.suspend()
-        else:
-            run('systemctl','--no-block',action,timeout=5)
+        run('systemctl','--no-block',action,timeout=5)
         return {'ok':True}
     # A pending agent request must not wait behind network activation.
     if category=='bluetooth' and action=='reply':

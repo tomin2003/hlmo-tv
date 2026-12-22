@@ -41,7 +41,7 @@ class ThemeControls(unittest.TestCase):
         const fill=node=>style(node).backgroundColor+style(node).backgroundImage;
         for(const theme of ['classic','aqua','cinema','midnight','mistral','sakura','aero']){
             document.documentElement.dataset.theme=theme;
-            raw=JSON.stringify({theme,choices:['suspend','cancel'],index:0,confirm:null,revision:1});
+            raw=JSON.stringify({theme,choices:['standby','cancel'],index:0,confirm:null,revision:1});
             poll();
             const [selected,other]=shadow.querySelectorAll('.option');
             function check(label, actual, expected){

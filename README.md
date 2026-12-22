@@ -65,7 +65,7 @@ Select the normal live entry. Open Settings → Storage to see the actual operat
 
 Arrow keys navigate, Enter selects and Esc goes back. F12 goes Home. Automatic hints follow connected remotes and fall back to keyboard shortcuts on disconnect. A managed remote can map Back, hold it to restart the launcher, and map F8 for the application keyboard. Sound automatically prefers connected Bluetooth headphones and offers HDMI and speaker outputs. Display changes retain the confirmation timer. SSH is off initially. Configure its key or password login under System.
 
-### Screen protection and sleep
+### Screen protection and standby
 
 Under **Settings → Display**, choose Off (default), Standard or Aggressive (OLED).
 The launcher shifts up to three physical pixels once a minute. Standard dims
@@ -73,7 +73,7 @@ after 2 and 4 minutes and turns black after 6. OLED dims after 1 and 2 minutes
 and turns black after 3. Optional blanking powers down supported backlights
 after 15 or 10 minutes respectively. HDMI displays without backlight controls
 keep a black picture. The first remote press wakes the screen. Detected HTML
-audio and video playback pauses the timers. Pixel shifting cannot guarantee
+audio and video playback pauses screen protection and idle standby. Pixel shifting cannot guarantee
 burn-in prevention or replace panel maintenance.
 
 Press Power (F11) to show a translucent power menu over the current app.
@@ -98,17 +98,22 @@ need a moment to reconnect or require a retry.
 Standby powers down supported backlights and requests TV standby and wake
 when HDMI is connected and exactly one Linux CEC adapter is present. Other
 displays show black and can still draw power. Standby does not require
-Bluetooth WakeAllowed. It remains available when manual suspend is disabled.
+Bluetooth WakeAllowed. The launcher no longer requests Linux suspend or
+changes Bluetooth, ACPI or USB wake permissions.
 
-Manual suspend is available from Power. Automatic suspend is off by default
-and has its own 15, 30, 60 or 120 minute timer. Select a trusted BLE input
-device under Bluetooth wake to enable its BlueZ wake permission and the
-associated controller wake path. Check [wake behavior](docs/validation.md#display-protection-and-suspend-28-and-29)
-with the physical power button within reach before enabling automatic sleep.
-Firmware and controller support vary. Turning Bluetooth wake off clears the
-selected device permission when available and leaves shared controller wake
-switches enabled. Settings persist only on writable persistent systems.
+**Settings → Display → Standby** offers two independent timers, both off
+by default.
 
+- **Sleep timer** enters standby once after 15, 30, 45, 60, 90 or 120 minutes,
+  even during playback. The row shows minutes remaining. Choose Off to cancel.
+  Entering standby or restarting the launcher clears this countdown.
+- **Idle standby** waits for 15, 30, 60 or 120 minutes without input or
+  playback. It reuses the saved automatic suspend interval. This preference
+  survives reboot on persistent systems.
+
+Both wait for a responsive browser and defer during busy operations such as
+updates. The first timer to expire enters standby without a confirmation
+dialog. See [standby checks](docs/validation.md#software-standby).
 
 ## Source layout
 

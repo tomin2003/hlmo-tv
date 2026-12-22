@@ -13,7 +13,7 @@ function displayMenu(d){
     const modes=connected.length?connected[0].modes.filter(m=>connected.every(o=>o.modes.includes(m))):[];
     const modeOpts=[{id:'auto',label:'Automatic / preferred'}].concat(modes.concat(d.rates||[]).map(m=>({id:m,label:m.replace('x',' × ').replace('@',' @ ') +(m.includes('@')?' Hz':'')})));
     row(details,'Resolution',d.mode==='auto'?'Automatic / preferred':d.mode,'›',()=>choose('Display resolution',modeOpts,d.mode,m=>requestDisplay(d.selected,m)),'display-mode');
-    if(d.remotes)protectionMenu(d);
+    if(d.timer)protectionMenu(d);
     heading('Detected connectors');
     for(const o of d.outputs)row(details,o.name,o.connected?o.modes.length+' supported resolutions':'No cable detected',o.connected?'Connected':'Disconnected');
     empty('Changes are tested temporarily. Confirm when the picture is visible, or wait 20 seconds to revert.');
@@ -57,19 +57,22 @@ function protectionMenu(d){
     if(d.protection!=='off')toggle('blank','Blank display',d.backlight?
         'Power down supported backlights after 10 min (OLED) or 15 min (Standard)':
         'No backlight control detected. Screen stays black.');
-    heading('Sleep and wake');
-    toggle('manual','Manual suspend','Allow Suspend from the power menu');
-    picker('minutes','Automatic suspend','Idle time without playback · test wake first',
-        [0,15,30,60,120].map(id=>({id,label:id?id+' min':'Off'})));
-    picker('wake_remote','Bluetooth wake','Paired, trusted BLE input devices only',
-        [{id:'',label:'Off'},...d.remotes]);
-    const current=d.remotes.find(r=>r.id===d.wake_remote);
-    if(d.sleep_mode && d.sleep_modes.length>1){
-        const labels={s2idle:'Suspend to idle (s2idle)',shallow:'Light suspend (shallow)',deep:'Suspend to RAM (S3/deep)'};
-        picker('sleep_mode','Sleep mode','Applies to manual and automatic suspend until reboot',
-            d.sleep_modes.map(id=>({id,label:labels[id]})));
-    }else row(details,'Sleep modes',d.modes);
-    if(current)row(details,'Remote status',current.subtitle);
-    empty([d.sleepStatus,d.wakeStatus,'Remote wake depends on firmware. Use the physical power button if needed.'].filter(Boolean).join(' · '));
-    row(details,'Refresh wake status','','↻',()=>load('display',true),'wake-refresh');
+    heading('Standby');
+    const durations=values=>values.map(id=>({id,label:id?id+' min':'Off'}));
+    const timer=row(details,'Sleep timer','Enter standby once, even during playback',timerLabel(d.timer),
+        ()=>choose('Sleep timer',durations([0,15,30,45,60,90,120]),Number(timer.dataset.minutes),
+            value=>save('sleep_timer',value)),'sleep_timer');
+    timer.dataset.minutes=d.timer.minutes;
+    picker('minutes','Idle standby','After inactivity without playback',durations([0,15,30,60,120]));
+    empty('Standby disconnects Wi-Fi. Press any remote key to wake.');
+}
+function timerLabel(timer){
+    if(!timer.minutes)return 'Off';
+    return timer.remaining?timer.remaining+' min left':'Standby pending';
+}
+function updateSleepTimer(timer){
+    const row=$('#details [data-focus="sleep_timer"]');
+    if(!row)return;
+    row.dataset.minutes=timer.minutes;
+    row.querySelector('.row-value').textContent=timerLabel(timer);
 }

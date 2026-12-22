@@ -47,23 +47,30 @@ console.log('PASS protection across '+themes.length+' themes, orbit, dimming, wa
 
 {
     const rows=new Map();
-    let saved;
-    const context={details:{},heading(){},empty(){},load(){},
-        row:(_,title,description,label,select)=>rows.set(title,{label,select}),
+    let saved,choice=45;
+    const context={details:{},heading(){},empty(){},$:()=>rows.get('Sleep timer'),
+        row:(_,title,description,label,select)=>{
+            const row={label,select,dataset:{},querySelector(){return this}};
+            rows.set(title,row);
+            return row;
+        },
         choose:(title,options,current,save)=>{
-            assert.equal(current,'deep');
-            assert.equal(options.map(o=>o.id).join(','),'s2idle,deep');
-            save('s2idle');
+            assert.ok(options.some(o=>o.id===choice));
+            save(choice);
         },
         action:(category,action,{key,value})=>{saved=[category,action,key,value]}};
     vm.runInNewContext(script('display'),context);
-    const data={protection:'off',remotes:[],sleep_modes:['s2idle','deep'],sleep_mode:'deep'};
-    context.protectionMenu(data);
-    assert.match(rows.get('Sleep mode').label,/deep/);
-    rows.get('Sleep mode').select();
-    assert.deepEqual(saved,['display','idle','sleep_mode','s2idle']);
-    rows.clear();
-    context.protectionMenu({...data,sleep_modes:['deep'],modes:'[S3/deep]'});
-    assert.equal(rows.has('Sleep mode'),false);
-    assert.equal(rows.get('Sleep modes').select,undefined);
+    context.protectionMenu({protection:'off',minutes:0,timer:{minutes:0,remaining:0}});
+    const timer=rows.get('Sleep timer');
+    assert.equal(timer.label,'Off');
+    timer.select();
+    assert.deepEqual(saved,['display','idle','sleep_timer',45]);
+    context.updateSleepTimer({minutes:45,remaining:38});
+    assert.equal(timer.textContent,'38 min left');
+    choice=0;
+    timer.select();
+    assert.deepEqual(saved,['display','idle','sleep_timer',0]);
+    choice=30;
+    rows.get('Idle standby').select();
+    assert.deepEqual(saved,['display','idle','minutes',30]);
 }

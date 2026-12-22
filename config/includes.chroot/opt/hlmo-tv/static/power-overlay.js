@@ -3,10 +3,9 @@
 (function installPowerOverlay(){
     const read=window.__hlmoReadPower, painted=window.__hlmoPowerPainted;
     if(typeof read!=='function')return;
-    const labels={standby:'Standby', suspend:'Suspend', reboot:'Restart', poweroff:'Power off', cancel:'Cancel'};
+    const labels={standby:'Standby', reboot:'Restart', poweroff:'Power off', cancel:'Cancel'};
     const icons={
         standby:'M3 4h18v13H3zM8 21h8M12 17v4',
-        suspend:'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z',
         reboot:'M4 10a8 8 0 1 1 1 7M4 4v6h6',
         poweroff:'M12 2v10M6 5a9 9 0 1 0 12 0',
         cancel:'M6 6l12 12M18 6 6 18'
@@ -88,7 +87,7 @@
         }else{
             element('h1',panel,id==='standby'?'Enter standby?':labels[id]+' HLMO TV?');
             element('p',panel,id==='standby'?'Wi-Fi will disconnect. Press any remote key to wake.':
-                id==='suspend'?'Use the physical power button if remote wake fails.':'This will end the current session.');
+                'This will end the current session.');
             option('cancel',!state.confirm);option(id,state.confirm,id==='poweroff'||id==='reboot');
         }
         // Give the compositor a frame before WebKit parks its page thread.
