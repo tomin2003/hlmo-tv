@@ -22,6 +22,7 @@ class ThemeControls(unittest.TestCase):
         <button class="row">Wi-Fi</button><button class="row" disabled>Update</button></div>
         <div id="prompt"><div class="ipv4-weights"><button aria-pressed="true">128</button>
         <button aria-pressed="false">32</button></div></div>
+        <footer id="hints"><span><kbd>OK</kbd>Select</span></footer>
         <script>
         window.addEventListener('error', event=>{
             document.body.textContent='FAIL '+event.message;
@@ -53,6 +54,15 @@ class ThemeControls(unittest.TestCase):
             check('power selection',fill(selected),fill(on));
             check('power idle',fill(other),fill(off));
             check('power text',style(selected).color,style(on).color);
+            if(theme==='aero'){
+                const hints=document.querySelector('#hints');
+                check('hint reflection',style(hints).backgroundImage,style(idle).backgroundImage);
+                for(const node of [idle,on]){
+                    const image=style(node).backgroundImage;
+                    check('horizontal reflection',image.startsWith('linear-gradient(rgb'),true);
+                    check('midpoint highlight',image.includes('46%')||image.includes('48%'),true);
+                }
+            }
             off.focus();
             check('focused picker contrast',fill(off)!==fill(on),true);
             check('focus outline',style(off).outlineStyle!=='none',true);

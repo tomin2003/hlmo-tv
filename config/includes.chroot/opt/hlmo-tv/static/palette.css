@@ -46,11 +46,10 @@
     --edge:#ebffffa8;--focus:white;--radius:1em;--glow:0 0 1em #c7ff9a;
     --tile:linear-gradient(165deg,#cfffff54,#006e9977 48%,#0047709e 49%,#0076978e);
     --active-tile:linear-gradient(165deg,#bcfffa74,#006a8592 48%,#004366b1 49%,#00888da2);
-    --selected:linear-gradient(165deg,#88dbd8,#007b91 48%,#005379 49%,#048696);
-}
-[data-theme=aero]{
-    --idle:linear-gradient(165deg,#b3faff35,#50ced71c 46%,#00294330 49%,#00999e35),#00375199;
-    --rim:#beffff42;
+    --selected:linear-gradient(#89e9e2,#007b91 48%,#005379 49%,#048696);
+    --sheen:linear-gradient(#a2fff957,#43e5df2e 46%,#00294366 50%,#00bdbb35);
+    --idle:var(--sheen),#003e54ad;
+    --rim:#beffff57;
 }
 [data-theme=aqua]{
     --idle:linear-gradient(#78ccff55,#3b9bea30 46%,#05265455 50%,#08bcef26),#07396cb3;

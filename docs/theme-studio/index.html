@@ -158,11 +158,10 @@ footer{color:var(--muted);font-size:.7em;flex:none;white-space:nowrap}
     --edge:#ebffffa8;--focus:white;--radius:1em;--glow:0 0 1em #c7ff9a;
     --tile:linear-gradient(165deg,#cfffff54,#006e9977 48%,#0047709e 49%,#0076978e);
     --active-tile:linear-gradient(165deg,#bcfffa74,#006a8592 48%,#004366b1 49%,#00888da2);
-    --selected:linear-gradient(165deg,#88dbd8,#007b91 48%,#005379 49%,#048696);
-}
-[data-theme=aero]{
-    --idle:linear-gradient(165deg,#b3faff35,#50ced71c 46%,#00294330 49%,#00999e35),#00375199;
-    --rim:#beffff42;
+    --selected:linear-gradient(#89e9e2,#007b91 48%,#005379 49%,#048696);
+    --sheen:linear-gradient(#a2fff957,#43e5df2e 46%,#00294366 50%,#00bdbb35);
+    --idle:var(--sheen),#003e54ad;
+    --rim:#beffff57;
 }
 [data-theme=aqua]{
     --idle:linear-gradient(#78ccff55,#3b9bea30 46%,#05265455 50%,#08bcef26),#07396cb3;
@@ -243,8 +242,14 @@ footer{color:var(--muted);font-size:.7em;flex:none;white-space:nowrap}
 :root[data-theme=cinema] #apps button{flex-direction:row;gap:1.2em;min-height:12vw}
 :root[data-theme=cinema] #apps img{width:4vw;height:4vw}
 :root[data-theme=cinema] h1{font-weight:300;border-bottom:1px solid #fff4;padding-bottom:.3em}
-:root[data-theme=aero] :is(#settings,footer){background:#003e62db;border-radius:.8em;padding:.35em .8em}
-:root[data-theme=aero] footer{align-self:flex-start}
+:root[data-theme=aero] #settings{background:#003e62db;padding:.35em .8em}
+:root[data-theme=aero] #hints{
+    align-self:flex-start;max-width:100%;padding:.35em .8em;
+    background:var(--sheen),#00394ee6;
+    border-radius:.8em;color:var(--text);text-shadow:0 1px 2px #001c32;
+    box-shadow:inset 0 0 0 1px var(--rim),inset 0 1px #efffff80,0 .16em .5em #00213e66;
+}
+:root[data-theme=aero] #hints kbd{color:#c6fffa}
 /* Keep the skyline below the launcher tiles. */
 :root[data-theme=aero] #home{transform:translateY(-3.5vh)}
 :root[data-theme=aero] :is(header,#settings){
@@ -299,7 +304,6 @@ footer{color:var(--muted);font-size:.7em;flex:none;white-space:nowrap}
         background:linear-gradient(150deg,#ffffff16,transparent 52%),color-mix(in srgb,var(--panel) 82%,transparent);
         box-shadow:inset 0 1px #ffffff42,0 1em 3em #0007;
     }
-    :root[data-theme=aero] footer{background:#003e62bd}
     :root[data-theme=aero] #settings{
         background:var(--reflection),linear-gradient(#55799094,#1539599e 12%,#04172b99 58%,#07365491);
         -webkit-backdrop-filter:blur(.38em) saturate(125%);
@@ -1034,11 +1038,10 @@ window.audition=playUISound;&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;"></iframe>
     --edge:#ebffffa8;--focus:white;--radius:1em;--glow:0 0 1em #c7ff9a;
     --tile:linear-gradient(165deg,#cfffff54,#006e9977 48%,#0047709e 49%,#0076978e);
     --active-tile:linear-gradient(165deg,#bcfffa74,#006a8592 48%,#004366b1 49%,#00888da2);
-    --selected:linear-gradient(165deg,#88dbd8,#007b91 48%,#005379 49%,#048696);
-}
-[data-theme=aero]{
-    --idle:linear-gradient(165deg,#b3faff35,#50ced71c 46%,#00294330 49%,#00999e35),#00375199;
-    --rim:#beffff42;
+    --selected:linear-gradient(#89e9e2,#007b91 48%,#005379 49%,#048696);
+    --sheen:linear-gradient(#a2fff957,#43e5df2e 46%,#00294366 50%,#00bdbb35);
+    --idle:var(--sheen),#003e54ad;
+    --rim:#beffff57;
 }
 [data-theme=aqua]{
     --idle:linear-gradient(#78ccff55,#3b9bea30 46%,#05265455 50%,#08bcef26),#07396cb3;
@@ -1119,8 +1122,14 @@ window.audition=playUISound;&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;"></iframe>
 :root[data-theme=cinema] #apps button{flex-direction:row;gap:1.2em;min-height:12vw}
 :root[data-theme=cinema] #apps img{width:4vw;height:4vw}
 :root[data-theme=cinema] h1{font-weight:300;border-bottom:1px solid #fff4;padding-bottom:.3em}
-:root[data-theme=aero] :is(#settings,footer){background:#003e62db;border-radius:.8em;padding:.35em .8em}
-:root[data-theme=aero] footer{align-self:flex-start}
+:root[data-theme=aero] #settings{background:#003e62db;padding:.35em .8em}
+:root[data-theme=aero] #hints{
+    align-self:flex-start;max-width:100%;padding:.35em .8em;
+    background:var(--sheen),#00394ee6;
+    border-radius:.8em;color:var(--text);text-shadow:0 1px 2px #001c32;
+    box-shadow:inset 0 0 0 1px var(--rim),inset 0 1px #efffff80,0 .16em .5em #00213e66;
+}
+:root[data-theme=aero] #hints kbd{color:#c6fffa}
 /* Keep the skyline below the launcher tiles. */
 :root[data-theme=aero] #home{transform:translateY(-3.5vh)}
 :root[data-theme=aero] :is(header,#settings){
@@ -1175,7 +1184,6 @@ window.audition=playUISound;&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;"></iframe>
         background:linear-gradient(150deg,#ffffff16,transparent 52%),color-mix(in srgb,var(--panel) 82%,transparent);
         box-shadow:inset 0 1px #ffffff42,0 1em 3em #0007;
     }
-    :root[data-theme=aero] footer{background:#003e62bd}
     :root[data-theme=aero] #settings{
         background:var(--reflection),linear-gradient(#55799094,#1539599e 12%,#04172b99 58%,#07365491);
         -webkit-backdrop-filter:blur(.38em) saturate(125%);

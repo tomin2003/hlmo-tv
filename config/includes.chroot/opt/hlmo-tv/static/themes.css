@@ -64,8 +64,14 @@
 :root[data-theme=cinema] #apps button{flex-direction:row;gap:1.2em;min-height:12vw}
 :root[data-theme=cinema] #apps img{width:4vw;height:4vw}
 :root[data-theme=cinema] h1{font-weight:300;border-bottom:1px solid #fff4;padding-bottom:.3em}
-:root[data-theme=aero] :is(#settings,footer){background:#003e62db;border-radius:.8em;padding:.35em .8em}
-:root[data-theme=aero] footer{align-self:flex-start}
+:root[data-theme=aero] #settings{background:#003e62db;padding:.35em .8em}
+:root[data-theme=aero] #hints{
+    align-self:flex-start;max-width:100%;padding:.35em .8em;
+    background:var(--sheen),#00394ee6;
+    border-radius:.8em;color:var(--text);text-shadow:0 1px 2px #001c32;
+    box-shadow:inset 0 0 0 1px var(--rim),inset 0 1px #efffff80,0 .16em .5em #00213e66;
+}
+:root[data-theme=aero] #hints kbd{color:#c6fffa}
 /* Keep the skyline below the launcher tiles. */
 :root[data-theme=aero] #home{transform:translateY(-3.5vh)}
 :root[data-theme=aero] :is(header,#settings){
@@ -120,7 +126,6 @@
         background:linear-gradient(150deg,#ffffff16,transparent 52%),color-mix(in srgb,var(--panel) 82%,transparent);
         box-shadow:inset 0 1px #ffffff42,0 1em 3em #0007;
     }
-    :root[data-theme=aero] footer{background:#003e62bd}
     :root[data-theme=aero] #settings{
         background:var(--reflection),linear-gradient(#55799094,#1539599e 12%,#04172b99 58%,#07365491);
         -webkit-backdrop-filter:blur(.38em) saturate(125%);
