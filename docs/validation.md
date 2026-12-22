@@ -57,3 +57,36 @@ Record ISO SHA-256, firmware mode, kernel version, GPU driver, result and releva
 - The package updater does not download or replace HLMO TV images. Native video fullscreen and WebKit process visibility of the runtime feedback file require physical testing.
 - The system manager is privileged. Local OS accounts are trusted. TPM-backed secrets, encrypted live persistence, vendor DRM streaming and HDMI-CEC are outside this implementation.
 - No new rights or provenance have been established for the supplied branded artwork. Review NOTICE.md before publishing.
+
+## Display protection and suspend (#28 and #29)
+
+These are hardware checks to run on a disposable image. The automated fixtures
+simulate time, BlueZ, logind and the kernel wake path. They cannot establish
+that firmware supplies power to a Bluetooth controller during sleep.
+
+1. Start with a ThinkCentre and a paired, trusted Xiaomi BLE remote. Keep the
+   physical power button accessible. Record the model, BIOS, Bluetooth adapter,
+   kernel and selected mode from Settings → Display. Test s2idle and deep/S3
+   separately where available. Leave automatic suspend off initially.
+2. Select Aggressive (OLED). On each theme check the edges at native resolution,
+   the focused row, scroll position and dialogs during the one-minute orbit.
+   Check dimming at 60 and 120 seconds, black at 180 seconds and optional
+   backlight blanking at 600 seconds. Press and hold a direction or Power.
+   Verify the display wakes without moving focus or opening the power menu.
+   Check the next separate key works.
+3. Play Jellyfin and YouTube past the idle timeout, including fullscreen and
+   muted video. Check for an HLMO TV sleep lock in `systemd-inhibit --list`.
+   Pause and wait five seconds for the playback lock to expire. Confirm the
+   idle sequence starts again. Check package updates block manual and automatic
+   sleep. A missing playback heartbeat should keep the display awake.
+4. Select the BLE remote and refresh wake status. Compare WakeAllowed,
+   controller wake nodes and the matching PCI row in `/proc/acpi/wakeup` before
+   and after reconnect and reboot. Test manual suspend, remote wake, then
+   power-button wake. Check the first wake key is consumed, the remote reconnects
+   and the display, sound, current page and focus survive. Repeat with the
+   remote out of range, then bring it back and check the reported status.
+5. Enable the 15-minute timeout. Leave a paused app open, resume and check its
+   session. Repeat with active playback and verify no suspend. Disable automatic
+   sleep and Bluetooth wake and check the selected device's WakeAllowed clears.
+   Shared USB and ACPI wake switches are left enabled so other devices can use
+   them. Record actual wake results separately from reported capabilities.

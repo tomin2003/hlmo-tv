@@ -2,6 +2,7 @@
 import subprocess, re, threading, time
 from pathlib import Path
 from flask import Blueprint, request, abort, current_app
+import idle, wake
 import device, storage, updates, volumes
 from appearance import preferences, THEMES, HINTS, SOUNDS
 settings = Blueprint('settings', __name__)
@@ -39,7 +40,13 @@ def status(category):
         from volume_state import read
         return read()
     if category=='apps': return {'jellyfin':device.read()['jellyfin']}
-    if category=='display': return current_app.config['HLMO_DISPLAY']('status',{})
+    if category=='display':
+        result = current_app.config['HLMO_DISPLAY']('status',{})
+        if request.args.get('preview') == '1': return result
+        return dict(result, **idle.preferences(), **wake.inventory(),
+                    wake_remote=device.read().get('wake_remote',''),
+                    sleepStatus=idle.idle.status(),
+                    backlight=any(wake.SYS.glob('class/backlight/*/bl_power')))
     if category=='ssh': return device.ssh_status()
     if category=='remote':
         import remote
@@ -100,6 +107,16 @@ def change(category,action):
     if category=='ssh':
         if action!='toggle': abort(404)
         return device.set_ssh(d.get('on') is True)
+    if category=='display' and action=='idle':
+        key, value = val('key'), d.get('value')
+        if key == 'wake_remote' and isinstance(value, str):
+            wake.select(value)
+        elif key in idle.OPTIONS and type(value) is type(idle.DEFAULTS[key]) and value in idle.OPTIONS[key]:
+            device.save(**{key:value})
+        else:
+            abort(400)
+        idle.idle.activity()
+        return status('display')
     if category=='display':
         return current_app.config['HLMO_DISPLAY'](action,d)
     if category=='remote':
@@ -124,7 +141,10 @@ def change(category,action):
     if category=='power':
         if action not in ('poweroff','suspend','reboot'): abort(404)
         if d.get('confirmed') is not True: abort(400)
-        run('systemctl','--no-block',action,timeout=5)
+        if action == 'suspend':
+            idle.idle.suspend()
+        else:
+            run('systemctl','--no-block',action,timeout=5)
         return {'ok':True}
     # A pending agent request must not wait behind network activation.
     if category=='bluetooth' and action=='reply':

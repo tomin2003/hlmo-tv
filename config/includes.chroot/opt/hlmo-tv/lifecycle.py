@@ -16,12 +16,20 @@ class ApplianceRequestHandler(WSGIRequestHandler):
 
 def run(app,commands,recovery,display_state,apps,user_agent):
     import diagnostics
+    import pairing
+    import settings
+    from idle import idle, monitor_remote
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
     server = make_server("127.0.0.1", 8080, app, threaded=True, request_handler=ApplianceRequestHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=input_worker, args=(stop,commands,mixer_state), daemon=True).start()
+    idle.busy = lambda: bool(display_state.preview or pairing.busy or settings.lock.locked()
+                             or settings.volumes.lock.locked() or settings.updates.lock.locked())
+    power_thread = threading.Thread(target=idle.run, args=(stop,), daemon=True)
+    power_thread.start()
+    threading.Thread(target=monitor_remote, args=(stop,), daemon=True).start()
     HOME = "http://127.0.0.1:8080/"
     proc = None
     compositor=None
@@ -73,6 +81,10 @@ def run(app,commands,recovery,display_state,apps,user_agent):
             return False
     def read_browser(child,epoch):
         for line in child.stderr:
+            if line in ('HLMO:media:0\n','HLMO:media:1\n'):
+                if epoch == serial:
+                    idle.heartbeat(line.strip().endswith('1'))
+                continue
             # Keep diagnostic categories without recording pages or tokens.
             if re.search(r'(eglInitialize|gbm_create|drmModeSetCrtc|permission denied|failed to initialize)',line,re.I):
                 print('Graphics initialization warning: check DRM connector, device access and driver.',flush=True)
@@ -179,7 +191,9 @@ def run(app,commands,recovery,display_state,apps,user_agent):
                 next_probe=time.monotonic()+2
                 audio_recovery.poll()
                 hdmi=device.preferred_hdmi()
-                if hdmi!=last_hdmi and not display_state.preview:
+                with idle.lock:
+                    idle.resumed(time.monotonic())
+                if hdmi!=last_hdmi and not display_state.preview and time.monotonic() >= idle.hdmi_grace:
                     last_hdmi=hdmi
                     if device.read()['audio']=='auto':
                         audio_recovery.hdmi()
@@ -238,6 +252,9 @@ def run(app,commands,recovery,display_state,apps,user_agent):
             else: navigate(name)
             commands.finish(name)
     finally:
+        stop.set()
+        idle.changed.set()
+        power_thread.join(timeout=4)
         close()
         server.shutdown()
         server.server_close()

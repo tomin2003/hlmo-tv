@@ -8,7 +8,7 @@ function powerMenu(){
     focus(first);
 }
 function powerConfirm(actionName,label,question){
-    confirmDialog(question,'Any active playback will be interrupted.',async()=>{
+    confirmDialog(question,actionName==='suspend'?'Pause playback first. Use the physical power button if remote wake fails.':'Any active playback will be interrupted.',async()=>{
         try{await api(endpoint('power',actionName),{confirmed:true});message(label+' requested')}
         catch(e){message(e.message)}
     },label);

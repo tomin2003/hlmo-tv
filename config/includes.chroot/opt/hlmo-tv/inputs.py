@@ -6,6 +6,7 @@ import time
 from evdev import InputDevice, ecodes as K, list_devices
 import device
 import remote
+from idle import idle
 from input_devices import group, matches, is_virtual, bluetooth_remote
 from key_state import KeyState
 from injection import VirtualRemote
@@ -152,6 +153,11 @@ def input_worker(stop, commands, mixer):
                                 if state:blocked[path].update(d.active_keys())
                             continue
                         if e.type!=K.EV_KEY:continue
+                        if e.value and idle.activity():
+                            if state:
+                                blocked[path].add(e.code)
+                                state.release()
+                            continue
                         if not state:
                             if remote.learning(d):continue
                             if e.code in (K.KEY_ESC,K.KEY_BACK):
