@@ -21,44 +21,75 @@ def service(*args):
     return subprocess.check_output(['systemctl', *args, UNIT], text=True, timeout=40).strip()
 
 
-def cog_child(pid):
-    if pid.isdecimal() and int(pid) > 0:
-        for path in Path('/proc').glob('[0-9]*/status'):
-            try:
-                status = path.read_bytes().splitlines()
-            except OSError:
-                continue  # Short-lived processes can exit during enumeration.
-            if b'Name:\tcog' in status and b'PPid:\t' + pid.encode() in status:
-                return path.parent.name
+def cog_descendant(pid, proc=Path('/proc')):
+    # The systemd drop-in runs dbus-run-session -> Python -> Cog. Build a
+    # parent map from one scan and ignore browsers outside this service.
+    if not pid.isdecimal() or int(pid) == 0:
+        return None
+    parents = {}
+    browsers = set()
+    for path in proc.glob('[0-9]*/status'):
+        try:
+            fields = dict(line.split(b':', 1) for line in path.read_bytes().splitlines()
+                          if line.startswith((b'Name:', b'PPid:')))
+            child = path.parent.name
+            parents[child] = fields[b'PPid'].strip().decode('ascii')
+            if fields[b'Name'].strip().lower() == b'cog':
+                browsers.add(child)
+        except (OSError, KeyError, UnicodeError):
+            continue  # Short-lived processes can exit during enumeration.
+    for browser in parents:
+        current = browser
+        seen = set()
+        while current in parents and current not in seen:
+            seen.add(current)
+            current = parents[current]
+            if current == pid:
+                if browser in browsers:
+                    return browser
+                # GLib can change the main thread name independently of the executable.
+                try:
+                    if (proc/browser/'exe').readlink().name == 'cog':
+                        return browser
+                except OSError:
+                    pass
+                break
     return None
 
 
 def ready():
-    """Require the same running launcher, its Cog child and the loopback API."""
+    """Require the same running launcher, its Cog descendant and the loopback API."""
     deadline = time.monotonic() + 30
     stable = None
+    reason = 'no startup sample'
     while time.monotonic() < deadline:
         pid = service('show', '-p', 'MainPID', '--value')
         conn = http.client.HTTPConnection('127.0.0.1', 8080, timeout=2)
         try:
-            cog = cog_child(pid)
+            if not pid.isdecimal() or int(pid) == 0:
+                raise OSError('systemd has no running MainPID')
+            cog = cog_descendant(pid)
             if not cog:
-                raise OSError('Waiting for Cog')
+                raise OSError(f'no Cog process under service PID {pid}')
             conn.request('GET', '/api/apps')
             response = conn.getresponse()
-            if response.status == 200 and json.load(response).get('apps'):
-                if not stable or stable[:2] != (pid, cog):
-                    stable = (pid, cog, time.monotonic())
-                elif time.monotonic() - stable[2] >= 3:
-                    return
-            else:
-                stable = None
-        except (OSError, ValueError, http.client.HTTPException):
+            if response.status != 200:
+                raise OSError(f'launcher API returned HTTP {response.status}')
+            data = json.load(response)
+            if not isinstance(data, dict) or not data.get('apps'):
+                raise ValueError('launcher API returned no apps')
+            reason = f'service PID {pid} and Cog PID {cog} did not stay stable'
+            if not stable or stable[:2] != (pid, cog):
+                stable = (pid, cog, time.monotonic())
+            elif time.monotonic() - stable[2] >= 3:
+                return
+        except (OSError, ValueError, http.client.HTTPException) as exc:
+            reason = str(exc)
             stable = None
         finally:
             conn.close()
         time.sleep(.5)
-    raise RuntimeError('Launcher and Cog did not become ready within 30 seconds')
+    raise RuntimeError(f'Launcher readiness timed out after 30 seconds: {reason}')
 
 
 def stage(archive, work):
@@ -149,6 +180,23 @@ def activate(files, check=False):
     print('Launcher and Cog ready. Previous files saved for --rollback.')
 
 
+def recover(pending, action):
+    files = load(pending)
+    restored = snapshot(files) == files
+    if action != 'rollback' and not restored:
+        sys.exit('Interrupted deployment. Run --rollback first.')
+    if action == 'rollback':
+        service('stop')
+        install(files)
+        service('start')
+    # A previous probe may have failed after the rollback actually finished.
+    # Only retire its recovery point after checking both disk and runtime.
+    ready()
+    if action != 'check':
+        pending.unlink()
+    print('Previous launcher verified.', flush=True)
+
+
 def main():
     action = sys.argv[1]
     if not (APP/'app.py').is_file():
@@ -159,17 +207,9 @@ def main():
         BACKUPS.mkdir(mode=0o700, parents=True, exist_ok=True)
         pending = BACKUPS/'pending.zip'
         if pending.exists():
-            if action != 'rollback':
-                sys.exit('Interrupted deployment. Run --rollback first.')
-            files = load(pending)
-            snapshot(files)  # Reject paths that have become symlinks.
-            service('stop')
-            install(files)
-            service('start')
-            ready()
-            pending.unlink()
-            print('Interrupted deployment restored.')
-            return
+            recover(pending, action)
+            if action == 'rollback':
+                return
         if action == 'rollback':
             previous = BACKUPS/'previous.zip'
             if not previous.exists():

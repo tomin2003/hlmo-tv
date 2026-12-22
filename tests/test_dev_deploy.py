@@ -66,6 +66,30 @@ class Deploy(unittest.TestCase):
         self.service.assert_not_called()
         self.assertEqual(list(self.backup.iterdir()), [])
 
+    def test_retry_after_rollback_probe_failed(self):
+        pending = self.backup/'pending.zip'
+        target.save(pending, {'app.py':b'old','static/new.js':None})
+        target.recover(pending,'check')
+        self.assertTrue(pending.exists())
+        self.ready.side_effect = [RuntimeError('unhealthy'), None]
+        with self.assertRaisesRegex(RuntimeError,'unhealthy'):
+            target.recover(pending,'deploy')
+        self.assertTrue(pending.exists())
+        target.recover(pending,'deploy')
+        self.assertFalse(pending.exists())
+        self.service.assert_not_called()
+
+    def test_partial_install_requires_explicit_rollback(self):
+        pending = self.backup/'pending.zip'
+        target.save(pending, {'app.py':b'previous'})
+        with self.assertRaisesRegex(SystemExit,'--rollback'):
+            target.recover(pending,'deploy')
+        self.assertTrue(pending.exists())
+        self.service.assert_not_called()
+        target.recover(pending,'rollback')
+        self.assertEqual((self.app/'app.py').read_bytes(), b'previous')
+        self.assertFalse(pending.exists())
+
     def test_package_and_stage(self):
         client = runpy.run_path(str(ROOT/'tools/dev-deploy'))
         payload = client['package'](False)
@@ -89,13 +113,30 @@ class Deploy(unittest.TestCase):
 
 
 class Startup(unittest.TestCase):
+    def test_cog_under_session_wrapper_and_direct_launch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc = Path(tmp)
+            for pid, name, parent in [(5,'cog',1), (10,'dbus-run-sessio',1),
+                                      (20,'python3',10), (30,'cog',20)]:
+                folder = proc/str(pid)
+                folder.mkdir()
+                (folder/'status').write_text(f'Name:\t{name}\nPPid:\t{parent}\n')
+            self.assertEqual(target.cog_descendant('10',proc),'30')
+            self.assertEqual(target.cog_descendant('20',proc),'30')
+            self.assertIsNone(target.cog_descendant('0',proc))
+            (proc/'30/status').write_text('Name:\tlauncher\nPPid:\t20\n')
+            (proc/'30/exe').symlink_to('/usr/bin/cog')
+            self.assertEqual(target.cog_descendant('10',proc),'30')
+            (proc/'20/status').unlink()
+            self.assertIsNone(target.cog_descendant('10',proc))
+
     def test_api_alone_is_insufficient(self):
         with patch.object(target,'service',return_value='321'), \
              patch.object(target.time,'monotonic',side_effect=[0,1,31]), \
              patch.object(target.time,'sleep'), \
-             patch.object(target,'cog_child',return_value=None), \
+             patch.object(target,'cog_descendant',return_value=None), \
              patch.object(target.http.client,'HTTPConnection') as conn:
-            with self.assertRaises(RuntimeError):
+            with self.assertRaisesRegex(RuntimeError,'no Cog process under service PID 321'):
                 target.ready()
             conn.return_value.request.assert_not_called()
 
@@ -103,7 +144,7 @@ class Startup(unittest.TestCase):
         with patch.object(target,'service',return_value='321'), \
              patch.object(target.time,'monotonic',side_effect=[0,1,1,5,5]), \
              patch.object(target.time,'sleep'), \
-             patch.object(target,'cog_child',return_value='123'), \
+             patch.object(target,'cog_descendant',return_value='123'), \
              patch.object(target.http.client,'HTTPConnection') as conn:
             response = conn.return_value.getresponse.return_value
             response.status = 200

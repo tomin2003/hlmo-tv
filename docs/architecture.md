@@ -51,6 +51,9 @@ files or restarting the TV service. The second deploys. Repeat it after edits.
 The last command is optional and restores the previous deployment. A
 successful rollback swaps the two versions. If a deployment was interrupted
 during installation, use `--rollback` to restore its saved files first.
+If the previous files were already restored and only the startup check
+failed, a normal retry verifies those files and the running service before
+continuing. A dry run leaves the recovery archive in place.
 
 - The client checks JavaScript syntax and sends the current contents of
   Git-tracked files under `config/includes.chroot/opt/hlmo-tv`, including
@@ -61,7 +64,7 @@ during installation, use `--rollback` to restore its saved files first.
   build hook and exercises the Flask API before stopping the service.
 - Only changed files are installed. A restart closes the current app.
   The tool saves one rollback under `/var/backups/hlmo-tv-dev`. It checks
-  for a stable launcher process, Cog child and local app list for three
+  for a stable service PID, Cog descendant and local app list for three
   seconds within a 30-second startup window. If installation or startup
   fails, it attempts to restore and restart the previous launcher. Check
   `sudo journalctl -u hlmo-tv -b -n 80` for startup problems.
