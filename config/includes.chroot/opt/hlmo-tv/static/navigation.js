@@ -63,7 +63,7 @@ function navigate(key) {
         }
         // A read-only tail may extend beyond the final actionable row.
         // On the way back, reveal that row before moving focus upward.
-        if(inDetails&&key==='ArrowUp'&&current.getBoundingClientRect().top<details.getBoundingClientRect().top){
+        if(inDetails&&key==='ArrowUp'&&current.getBoundingClientRect().bottom<=details.getBoundingClientRect().top){
             focus(current);return;
         }
         if(inDetails&&['network','storage','updates','display'].includes(category)&&['ArrowUp','ArrowDown'].includes(key)){

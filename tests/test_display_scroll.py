@@ -45,7 +45,7 @@ class DisplayScroll(unittest.TestCase):
                 assert(details.scrollTop>before,theme+' tail scrolling');
                 assert(details.scrollHeight-details.clientHeight-details.scrollTop<=1,theme+' bottom');
                 assert(document.activeElement===last,theme+' read-only rows not actionable');
-                if(last.getBoundingClientRect().top<details.getBoundingClientRect().top){
+                if(last.getBoundingClientRect().bottom<=details.getBoundingClientRect().top){
                     navigate('ArrowUp');
                     assert(document.activeElement===last,theme+' return to last setting');
                 }
