@@ -177,7 +177,7 @@ def input_worker(stop, commands, mixer):
                                 if state:blocked[path].update(d.active_keys())
                             continue
                         if e.type!=K.EV_KEY:continue
-                        if e.value and idle.activity():
+                        if e.value and (overlay.consume_standby(e.value) or idle.activity()):
                             if state:
                                 blocked[path].add(e.code)
                                 state.release()

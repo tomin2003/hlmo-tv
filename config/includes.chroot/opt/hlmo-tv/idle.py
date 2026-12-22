@@ -51,6 +51,7 @@ class Idle:
         self.retry_after = self.hdmi_grace = 0
         self.failure = ''
         self.panels = set()
+        self.standby = False
         self.lock = threading.RLock()
 
     def heartbeat(self, playing):
@@ -84,7 +85,18 @@ class Idle:
             self.changed.set()
             return now < self.guard_until
 
+    def set_standby(self, active):
+        with self.lock:
+            self.standby = active
+            self.last = time.monotonic()
+            self.blank(active)
+            if not active:
+                self.hdmi_grace = self.last + 8
+            self.changed.set()
+
     def blocked(self, now):
+        if self.standby:
+            return 'Standby active'
         if now < self.playing_until:
             return 'Media playing'
         if self.busy():
@@ -178,7 +190,7 @@ class Idle:
             preset = self.options['protection']
             level = stage(preset, elapsed)
             self.publish(level, preset, now < self.guard_until)
-            self.blank(level == 4 and self.options['blank'])
+            self.blank(self.standby or (level == 4 and self.options['blank']))
         self.reason = reason
         self.inhibit(reason)
         if now >= self.retry_after and self.options['minutes'] and elapsed >= self.options['minutes'] * 60:

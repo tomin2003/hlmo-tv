@@ -81,6 +81,19 @@ network activity and compositor animations can continue. On dismissal the
 extension asks the same media elements to resume if their source is unchanged.
 The app's own playback policy can prevent automatic resume.
 
+Power → Standby keeps Linux and Bluetooth running. Press any remote or
+keyboard key to return to the same app. The first press is consumed. Standby
+pauses media, switches off Wi-Fi (including Wi-Fi SSH sessions), and requests
+the CPU's power-saving preference or governor where available. Ethernet stays
+up. On wake the launcher restores the previous CPU settings and re-enables
+Wi-Fi if it was on. NetworkManager handles reconnection. Streaming apps may
+need a moment to reconnect or require a retry.
+
+Standby powers down supported backlights and requests TV standby and wake
+when HDMI is connected and exactly one Linux CEC adapter is present. Other
+displays show black and can still draw power. Standby does not require
+Bluetooth WakeAllowed. It remains available when manual suspend is disabled.
+
 Manual suspend is available from Power. Automatic suspend is off by default
 and has its own 15, 30, 60 or 120 minute timer. Select a trusted BLE input
 device under Bluetooth wake to enable its BlueZ wake permission and the

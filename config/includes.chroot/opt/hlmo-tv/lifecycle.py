@@ -4,6 +4,7 @@ from pathlib import Path
 from werkzeug.serving import make_server, WSGIRequestHandler
 from inputs import input_worker
 from power_overlay import overlay
+from standby import restore_wifi
 from mixer import mixer_state
 from audio_recovery import AudioRecovery
 import device,browser_user
@@ -21,11 +22,16 @@ def run(app,commands,recovery,display_state,apps,user_agent):
     import settings
     from idle import idle, monitor_remote
     stop = threading.Event()
+    try:
+        restore_wifi()
+    except (RuntimeError, OSError, subprocess.TimeoutExpired):
+        print('<4>Could not restore Wi-Fi after standby', flush=True)
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())
     server = make_server("127.0.0.1", 8080, app, threaded=True, request_handler=ApplianceRequestHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    threading.Thread(target=input_worker, args=(stop,commands,mixer_state), daemon=True).start()
+    input_thread = threading.Thread(target=input_worker, args=(stop,commands,mixer_state), daemon=True)
+    input_thread.start()
     idle.busy = lambda: bool(display_state.preview or pairing.busy or settings.lock.locked()
                              or settings.volumes.lock.locked() or settings.updates.lock.locked())
     power_thread = threading.Thread(target=idle.run, args=(stop,), daemon=True)
@@ -97,6 +103,9 @@ def run(app,commands,recovery,display_state,apps,user_agent):
                 print('Graphics initialization warning: check DRM connector, device access and driver.',flush=True)
             match=re.search(r'> (Page load error|TLS Error|Crash!|Out of memory!): (.*)',line)
             if match:
+                # The intentional radio outage must not replace the parked app with Home.
+                if overlay.pending == 'standby' and match.group(1) == 'Page load error':
+                    continue
                 try: errors.put_nowait((epoch,match.group(1),'Browser reported a navigation failure.'))
                 except queue.Full: pass
     def start(url=HOME,output=None,mode=None):
@@ -195,7 +204,8 @@ def run(app,commands,recovery,display_state,apps,user_agent):
         last_hdmi=device.preferred_hdmi()
         next_probe=0
         while not stop.is_set():
-            overlay.poll()
+            overlay.poll(stop, lambda: input_thread.is_alive() and proc is not None and proc.poll() is None and
+                         (compositor is None or compositor.poll() is None))
             if time.monotonic()>=next_probe:
                 next_probe=time.monotonic()+2
                 audio_recovery.poll()

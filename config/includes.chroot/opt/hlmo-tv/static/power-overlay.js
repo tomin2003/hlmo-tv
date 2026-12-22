@@ -3,8 +3,9 @@
 (function installPowerOverlay(){
     const read=window.__hlmoReadPower, painted=window.__hlmoPowerPainted;
     if(typeof read!=='function')return;
-    const labels={suspend:'Suspend', reboot:'Restart', poweroff:'Power off', cancel:'Cancel'};
+    const labels={standby:'Standby', suspend:'Suspend', reboot:'Restart', poweroff:'Power off', cancel:'Cancel'};
     const icons={
+        standby:'M3 4h18v13H3zM8 21h8M12 17v4',
         suspend:'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z',
         reboot:'M4 10a8 8 0 1 1 1 7M4 4v6h6',
         poweroff:'M12 2v10M6 5a9 9 0 1 0 12 0',
@@ -17,6 +18,8 @@
         background:var(--scrim);-webkit-backdrop-filter:blur(1.05vh) saturate(.85);
         backdrop-filter:blur(1.05vh) saturate(.85);font:500 2.45vmin system-ui,sans-serif;
         color:var(--text);text-align:left;letter-spacing:normal;direction:ltr}
+      .shade[data-standby=yes]{background:black;backdrop-filter:none;-webkit-backdrop-filter:none}
+      .shade[data-standby=yes] .panel{display:none}
       .panel{width:53vmin;padding:3vmin;border-radius:var(--radius);
         background:var(--panel);border:1px solid var(--edge);
         box-shadow:inset 0 0 0 1px #ffffff36,0 2vmin 7vmin #0006}
@@ -38,7 +41,7 @@
       :is([data-theme=aero],[data-theme=aqua]) .option{text-shadow:0 1px .24em #002744}
     `;
     const paused=new Map();
-    let host, panel, previous='', holdUntil=0;
+    let host, shade, panel, previous='', holdUntil=0;
     function element(tag,parent,text){
         const node=document.createElement(tag);
         if(text)node.textContent=text;
@@ -49,7 +52,7 @@
         host.style.cssText='all:initial!important;position:fixed!important;inset:0!important;margin:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;pointer-events:auto!important';
         const root=host.attachShadow({mode:'closed'});
         element('style',root,css);
-        const shade=element('div',root);shade.className='shade';
+        shade=element('div',root);shade.className='shade';
         shade.setAttribute('data-theme',theme);
         panel=element('section',shade);panel.className='panel';
         panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Power');
@@ -73,6 +76,7 @@
         }
         panel.replaceChildren();
         const id=state.choices[state.index];
+        shade.setAttribute('data-standby',state.working&&id==='standby'?'yes':'no');
         if(state.error){
             element('h1',panel,'Action unavailable');element('p',panel,state.error);
             option('cancel',true);
@@ -82,9 +86,10 @@
             element('h1',panel,'Power');
             state.choices.forEach((choice,i)=>option(choice,i===state.index));
         }else{
-            element('h1',panel,labels[id]+' HLMO TV?');
-            element('p',panel,id==='suspend'?'Use the physical power button if remote wake fails.':'This will end the current session.');
-            option('cancel',!state.confirm);option(id,state.confirm,id!=='suspend');
+            element('h1',panel,id==='standby'?'Enter standby?':labels[id]+' HLMO TV?');
+            element('p',panel,id==='standby'?'Wi-Fi will disconnect. Press any remote key to wake.':
+                id==='suspend'?'Use the physical power button if remote wake fails.':'This will end the current session.');
+            option('cancel',!state.confirm);option(id,state.confirm,id==='poweroff'||id==='reboot');
         }
         // Give the compositor a frame before WebKit parks its page thread.
         requestAnimationFrame(()=>requestAnimationFrame(()=>{

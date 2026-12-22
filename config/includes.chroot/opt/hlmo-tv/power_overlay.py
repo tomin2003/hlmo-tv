@@ -10,9 +10,10 @@ from commands import execute
 import config_store
 from appearance import theme_name
 from idle import idle, DEFAULTS
+from standby import standby
 
 PATH = Path('/opt/hlmo-tv/extensions/feedback/power.json')
-ACTIONS = ('suspend', 'reboot', 'poweroff', 'cancel')
+ACTIONS = ('standby', 'suspend', 'reboot', 'poweroff', 'cancel')
 
 
 def perform(action):
@@ -32,6 +33,7 @@ class PowerOverlay:
         self.pending = None
         self.error = ''
         self.deadline = 0
+        self.wake_requested = threading.Event()
 
     def close(self):
         with self.lock:
@@ -60,7 +62,8 @@ class PowerOverlay:
                 return
             config = config_store.read()
             self.theme = theme_name(config)
-            self.choices = ACTIONS if config.get('manual', DEFAULTS['manual']) else ACTIONS[1:]
+            manual = config.get('manual', DEFAULTS['manual'])
+            self.choices = tuple(a for a in ACTIONS if manual or a != 'suspend')
             self.index = 0
             self.confirm = None
             self.publish()
@@ -97,6 +100,7 @@ class PowerOverlay:
                 if self.confirm is None:
                     self.confirm = False  # Default to Cancel on the confirmation page.
                 elif self.confirm:
+                    self.wake_requested.clear()
                     self.pending = selected
                 else:
                     self.confirm = None
@@ -104,7 +108,14 @@ class PowerOverlay:
                 return
             self.publish()
 
-    def poll(self):
+    def consume_standby(self, value):
+        if self.pending != 'standby':
+            return False
+        if value == 1:
+            self.wake_requested.set()
+        return value != 0
+
+    def poll(self, stop=None, alive=None):
         # Called by the launcher thread. Never wait for logind in evdev.
         with self.lock:
             if not self.visible:
@@ -124,7 +135,11 @@ class PowerOverlay:
                     self.close()
                 return
         try:
-            perform(action)
+            if action == 'standby':
+                standby(stop, alive, self.wake_requested)
+                idle.activity()
+            else:
+                perform(action)
         except (RuntimeError, OSError, subprocess.TimeoutExpired) as exc:
             with self.lock:
                 self.pending = None

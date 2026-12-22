@@ -91,6 +91,19 @@ that firmware supplies power to a Bluetooth controller during sleep.
    Shared USB and ACPI wake switches are left enabled so other devices can use
    them. Record actual wake results separately from reported capabilities.
 
+### Software standby
+
+With a local keyboard available, open a playing app, confirm Power → Standby
+and hold the confirmation button briefly. The screen should remain dark and
+audio paused past 60 seconds and past the automatic suspend deadline. Check
+the panel backlight or HDMI-CEC TV power separately from a black image.
+Over Ethernet compare `nmcli radio`, `bluetoothctl show`, and the CPU policies
+under `/sys/devices/system/cpu/cpufreq/policy*/` before, during and after.
+Use a remote volume key to wake. Check the volume is unchanged, the app is
+still open, and the next press works. Repeat with Wi-Fi initially off and
+with manual suspend disabled. Verify that restarting the launcher during
+standby restores a previously enabled Wi-Fi radio.
+
 ### Comparing suspend modes
 
 In Display → Sleep and wake, note the current Sleep mode. On systems with

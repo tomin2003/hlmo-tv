@@ -67,7 +67,28 @@ class Popup(unittest.TestCase):
         self.assertFalse(self.menu.visible)
         power.perform.assert_not_called()
 
+    def test_standby_requires_black_frame_and_new_press(self):
+        self.assertEqual(self.frame()['choices'][0], 'standby')
+        self.menu.key('ok')
+        self.menu.key('next')
+        self.frame()
+        self.menu.key('ok')
+        with patch.object(power, 'standby') as sleep:
+            self.menu.poll()
+            sleep.assert_not_called()
+            self.assertTrue(self.frame()['working'])
+            self.assertTrue(self.menu.consume_standby(2))
+            self.assertFalse(self.menu.wake_requested.is_set())
+            self.assertTrue(self.menu.consume_standby(1))
+            self.assertTrue(self.menu.wake_requested.is_set())
+            self.menu.poll()
+            sleep.assert_called_once()
+        self.assertFalse(self.menu.visible)
+        self.assertFalse(self.menu.consume_standby(1))
+        power.perform.assert_not_called()
+
     def test_restart_once_after_confirmed_frame(self):
+        self.menu.key('next')
         self.menu.key('next')
         self.frame()
         self.menu.key('ok')
@@ -83,6 +104,7 @@ class Popup(unittest.TestCase):
         self.assertFalse(power.PATH.exists())
 
     def test_suspend_waits_for_playback_and_wake(self):
+        self.menu.key('next')
         self.frame()
         self.menu.key('ok')
         self.menu.key('next')
@@ -101,6 +123,7 @@ class Popup(unittest.TestCase):
         self.assertFalse(self.menu.visible)
 
     def test_inhibitor_error_does_not_navigate(self):
+        self.menu.key('next')
         power.perform.side_effect = RuntimeError('Sleep blocked by update')
         self.frame()
         self.menu.key('ok')
@@ -120,7 +143,7 @@ class Popup(unittest.TestCase):
         self.menu.toggle()
         self.assertNotIn('suspend',self.frame()['choices'])
         self.menu.key('previous')
-        self.assertEqual(self.frame()['index'],2)
+        self.assertEqual(self.frame()['index'],3)
         self.menu.key('ok')
         self.assertFalse(self.menu.visible)
 

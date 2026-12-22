@@ -65,7 +65,7 @@ function protectionMenu(d){
         [{id:'',label:'Off'},...d.remotes]);
     const current=d.remotes.find(r=>r.id===d.wake_remote);
     if(d.sleep_mode && d.sleep_modes.length>1){
-        const labels={s2idle:'Suspend to idle (s2idle)',shallow:'Standby (shallow)',deep:'Suspend to RAM (S3/deep)'};
+        const labels={s2idle:'Suspend to idle (s2idle)',shallow:'Light suspend (shallow)',deep:'Suspend to RAM (S3/deep)'};
         picker('sleep_mode','Sleep mode','Applies to manual and automatic suspend until reboot',
             d.sleep_modes.map(id=>({id,label:labels[id]})));
     }else row(details,'Sleep modes',d.modes);

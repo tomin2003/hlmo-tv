@@ -21,6 +21,10 @@ static gboolean park_page(gpointer data)
     if (power_current(POWER_PATH, revision)) {
         g_printerr("HLMO:painted:%u\n", revision);
         power_wait(POWER_PATH, revision, 50000);
+        /* Standby can outlast the normal menu timeout. Keep checking the
+         * launcher-owned revision until wake, shutdown or overlay removal. */
+        if (power_current(POWER_PATH, revision))
+            return G_SOURCE_CONTINUE;
     }
     return G_SOURCE_REMOVE;
 }
