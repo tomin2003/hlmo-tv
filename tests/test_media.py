@@ -7,11 +7,12 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 APP = Path(__file__).resolve().parents[1] / 'config/includes.chroot/opt/hlmo-tv'
 sys.path.insert(0, str(APP))
 import diagnostics
+import media_probe
 import storage
 
 
@@ -35,10 +36,57 @@ class Media(unittest.TestCase):
         self.assertFalse(report['profiles'])
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'media.json'
-            with patch.object(diagnostics, 'POLICY', path):
+            with patch.object(diagnostics, 'POLICY', path), patch.dict(os.environ, {'HLMO_YOUTUBE_NATIVE_RESOLUTION':'0', 'HLMO_YOUTUBE_HFR_NATIVE':'0'}):
                 diagnostics.publish(report, 'https://media.example:8443/prefix/web/')
-            self.assertEqual(json.loads(path.read_text()), {'jellyfin':'https://media.example:8443', 'profiles':[]})
+            self.assertEqual(json.loads(path.read_text()), {'jellyfin':'https://media.example:8443', 'profiles':[],
+                                                          'hfr':{}, 'youtubeResolutionBoost':True})
             self.assertEqual(path.stat().st_mode & 0o777, 0o644)
+            with patch.object(diagnostics, 'POLICY', path), patch.dict(os.environ, {'HLMO_YOUTUBE_NATIVE_RESOLUTION':'1'}):
+                diagnostics.publish(report, '')
+            self.assertFalse(json.loads(path.read_text())['youtubeResolutionBoost'])
+
+    def test_hfr_results_require_matching_profile_and_decoder(self):
+        lines = [
+            ['h264-main', 'vah264dec'], ['h264-high', 'vah264dec'],
+            ['hfr', 'h264-main', 'vah264dec'],
+            ['hfr', 'h264-high', 'otherdec'],
+            ['hfr', 'vp9-0', 'vavp9dec'],
+            ['hfr', 'h264-main', 'invalid:99'],
+        ]
+        result = SimpleNamespace(stdout=b'\n'.join(json.dumps(x).encode() for x in lines), returncode=0)
+        with patch.object(subprocess, 'run', return_value=result):
+            report = diagnostics.probe({}, {})
+        self.assertEqual(report['profiles'], {'h264-main':'vah264dec', 'h264-high':'vah264dec'})
+        self.assertEqual(report['hfr'], {'h264-main':media_probe.HFR_CAPS})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'media.json'
+            with patch.object(diagnostics, 'POLICY', path):
+                for disable in ('0', '1'):
+                    with patch.dict(os.environ, {'HLMO_YOUTUBE_HFR_NATIVE':disable}):
+                        diagnostics.publish(report, '')
+                    published = json.loads(path.read_text())
+                    self.assertEqual(published['hfr'], report['hfr'] if disable == '0' else {})
+                    self.assertEqual(published['profiles'], ['h264-high','h264-main'])
+
+    def test_hfr_requires_all_frames_at_realtime_speed(self):
+        for rendered, dropped, elapsed, eos, expected in [
+                (60, 0, .8, True, True), (59, 0, .8, True, False),
+                (60, 1, .8, True, False), (60, 0, 1.1, True, False),
+                (60, 0, .8, False, False)]:
+            with self.subTest(rendered=rendered, dropped=dropped, elapsed=elapsed, eos=eos):
+                gst = MagicMock()
+                pipe = gst.parse_launch.return_value
+                sink = MagicMock()
+                stats = MagicMock()
+                stats.get_value.side_effect = {'rendered':rendered, 'dropped':dropped}.__getitem__
+                sink.get_property.side_effect = {'last-sample':True, 'stats':stats}.__getitem__
+                pipe.get_by_name.side_effect = lambda name: sink if name == 'sink' else MagicMock()
+                pipe.get_bus.return_value.timed_pop_filtered.return_value = SimpleNamespace(
+                    type=gst.MessageType.EOS if eos else gst.MessageType.ERROR)
+                with patch.object(media_probe.time, 'monotonic', side_effect=[10, 10+elapsed]):
+                    self.assertEqual(media_probe.outputs_frame(gst, 'sample', 'h264parse', 'vah264dec',
+                                                               frames=60, seconds=1), expected)
+                pipe.set_state.assert_called_with(gst.State.NULL)
 
     def test_nested_cache_ownership_migration(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(storage, 'STATE', Path(tmp)):

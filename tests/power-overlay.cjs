@@ -17,6 +17,7 @@ const media=paused=>({paused,isConnected:true,plays:0,
 const playing=media(false),paused=media(true),focus={};
 const doc={activeElement:focus,documentElement:new Node(),createElement:()=>new Node(),
     createElementNS:()=>new Node(),querySelectorAll:()=>[playing,paused],addEventListener(){}};
+doc.documentElement.dataset={};
 const win={__hlmoReadPower:()=>raw,__hlmoPowerPainted:r=>acks.push(r),
     addEventListener:(name,fn)=>handlers[name]=fn};
 const update=revision=>{
@@ -53,15 +54,28 @@ assert.equal(playing.plays,1);
 assert.equal(paused.plays,0);
 assert.equal(doc.activeElement,focus);
 assert.equal(doc.documentElement.children[0].isConnected,false);
+// External pages never receive the launcher audio-generation marker.
+raw=JSON.stringify({revision:3,choices:['standby'],index:0,working:true});
+poll();
+assert.equal(doc.documentElement.dataset.hlmoAudioReset,undefined);
+raw='';poll();
 location.origin='http://127.0.0.1:8080';
 doc.documentElement.dataset={theme:'mistral'};
 update(1);
 assert.equal(root.children[1]['data-theme'],'mistral');
+assert.equal(doc.documentElement.dataset.hlmoAudioReset,undefined);
 raw=JSON.stringify({revision:5,choices:['standby'],index:0,working:true});
 poll();
 assert.equal(root.children[1]['data-standby'],'yes');
+assert.equal(doc.documentElement.dataset.hlmoAudioReset,'5');
 assert.ok(playing.paused);
 raw=JSON.stringify({revision:6,choices:['standby'],index:0,error:'Wi-Fi unavailable'});
 poll();
 assert.equal(root.children[1]['data-standby'],'no');
-console.log('PASS power overlay, frame acknowledgement, input guard, focus and selective playback restore');
+assert.equal(doc.documentElement.dataset.hlmoAudioReset,'5');
+raw='';poll();
+assert.equal(doc.documentElement.dataset.hlmoAudioReset,'5');
+raw=JSON.stringify({revision:7,choices:['standby'],index:0,working:true});
+poll();
+assert.equal(doc.documentElement.dataset.hlmoAudioReset,'7');
+console.log('PASS power overlay, frame acknowledgement, input guard, focus, selective playback restore and local standby audio generation');

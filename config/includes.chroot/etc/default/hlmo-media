@@ -1,3 +1,7 @@
 # Additional GStreamer ranks, applied after automatic hardware discovery.
 # GST_PLUGIN_FEATURE_RANK=vah264dec:350
 # GST_DEBUG=2
+# Disable YouTube's automatic higher stream tier without changing display modes:
+# HLMO_YOUTUBE_NATIVE_RESOLUTION=1
+# Keep the browser's native YouTube frame-rate format queries:
+# HLMO_YOUTUBE_HFR_NATIVE=1

@@ -3,6 +3,7 @@
     const profiles = new Set(policy.profiles);
     const jellyfin = policy.jellyfin && location.origin === new URL(policy.jellyfin).origin;
     const youtube = /(^|\.)youtube\.com$/.test(location.hostname);
+    const leanback = location.origin === 'https://www.youtube.com' && /^\/tv(?:\/|$)/.test(location.pathname);
     if (!profiles.size || (!jellyfin && !youtube)) return;
 
     const groups = {
@@ -41,17 +42,126 @@
         const match = /;\s*codecs\s*=\s*(?:"([^"]+)"|'([^']+)'|([^;\s]+))/i.exec(type);
         return match && !(match[1] || match[2] || match[3]).split(',').every(supportsToken);
     }
-    function filter(target, key, reject) {
+    function filter(target, key, reject, normalize) {
         const original = target?.[key];
         if (typeof original !== 'function') return;
         target[key] = function(type, ...rest) {
-            return blocked(type) ? reject : original.call(this, type, ...rest);
+            if (blocked(type)) return reject;
+            const query = normalize ? normalize(type) : type;
+            return query === null && typeof type === 'string' ? reject : original.call(this, query, ...rest);
         };
     }
+    // Cobalt's MSE MIME queries can include width, height, framerate and
+    // bitrate. Standard WebKit may ignore or reject those extra attributes.
+    // Emulate only the measured AVC capability, then ask the real browser
+    // whether it accepts the remaining MIME type and codecs.
+    function normalizeAvcHfr(type) {
+        if (!leanback || typeof type !== 'string' || !/^\s*video\/mp4\s*(?:;|$)/i.test(type))
+            return type;
+        const codec = /;\s*codecs\s*=\s*(?:"([^"]+)"|'([^']+)'|([^;\s]+))/i.exec(type);
+        const avc = (codec?.[1] || codec?.[2] || codec?.[3] || '').split(',')
+            .map(token => /^avc[13]\.([0-9a-f]{2})[0-9a-f]{4}$/i.exec(token.trim()))
+            .find(Boolean);
+        const profile = 'h264-' + ({'4d':'main', '64':'high'})[avc?.[1]?.toLowerCase()];
+        const cap = policy.hfr?.[profile];
+        if (!profiles.has(profile) || !cap ||
+            !['width','height','framerate','bitrate'].every(key => Number.isFinite(cap[key]) && cap[key] > 0))
+            return type;
+        const kept = [], parts = [];
+        let quote = '', start = 0;
+        for (let i=0; i<type.length; i++) {
+            const char = type[i];
+            if (quote) {
+                if (char === '\\') i++;
+                else if (char === quote) quote = '';
+            } else if (char === '"' || char === "'") quote = char;
+            else if (char === ';') { parts.push(type.slice(start,i)); start = i+1; }
+        }
+        if (quote) return type;
+        parts.push(type.slice(start));
+        const values = {};
+        let nonSdr = false;
+        for (const part of parts) {
+            const param = /^\s*([\w-]+)\s*=\s*(.*?)\s*$/.exec(part);
+            const key = param?.[1]?.toLowerCase();
+            const value = param?.[2]?.replace(/^(["'])(.*)\1$/, '$2');
+            if (key === 'eotf') {
+                if (value?.toLowerCase() === 'bt709') continue;
+                nonSdr = true;
+            }
+            if (!['width','height','framerate','bitrate'].includes(key)) {
+                kept.push(part);
+                continue;
+            }
+            const number = Number(value);
+            if (Object.hasOwn(values,key) || !/^\d+(?:\.\d+)?$/.test(value) ||
+                !Number.isFinite(number) || number <= 0 ||
+                (key !== 'framerate' && !Number.isInteger(number))) return null;
+            values[key] = number;
+        }
+        if (!Object.keys(values).length) return type;
+        // Reject obviously impossible capability-test values and never
+        // report an unmeasured HFR mode. For normal-rate requests beyond the
+        // HFR sample, retain WebKit's existing negotiation unchanged.
+        if (values.framerate > cap.framerate || values.width > 8192 ||
+            values.height > 8192 || values.bitrate > 200000000) return null;
+        const outside = Object.keys(values).some(key => values[key] > cap[key]);
+        if (outside || nonSdr) return values.framerate > 30 ? null : type;
+        return kept.join(';');
+    }
+    // Cobalt's TV platform API lets the player use a different maximum video
+    // container size without lying about the UI viewport or hardware output.
+    // Round the physical 16:9 video area up to the next standard stream tier.
+    function videoContainerOverride() {
+        const valid = value => Number.isFinite(value) && value > 0;
+        const dpr = valid(window.devicePixelRatio) ? window.devicePixelRatio : 1;
+        let width = window.innerWidth, height = window.innerHeight;
+        if (!valid(width) || !valid(height)) {
+            width = window.screen?.width;
+            height = window.screen?.height;
+        }
+        if (!valid(width) || !valid(height)) return '';
+        const videoHeight = Math.round(Math.min(height, width * 9 / 16) * dpr);
+        const tiers = [[256,144], [426,240], [640,360], [854,480], [1280,720],
+            [1920,1080], [2560,1440], [3840,2160]];
+        const next = tiers.find(([, h]) => h >= videoHeight);
+        // Do not change exact tiers or reduce the normal limit on >4K displays.
+        return videoHeight > 0 && next && next[1] > videoHeight ? next.join('x') : '';
+    }
+    function installYouTubeResolutionHint(sources) {
+        if (policy.youtubeResolutionBoost === false || window.top !== window || !leanback)
+            return;
+        try {
+            if (!videoContainerOverride()) return;
+            // Require at least one hardware-probed YouTube codec also exposed
+            // through WPE's real MSE support. This does not certify resolution
+            // or frame rate; never force a stream or change codec negotiation.
+            const types = [
+                'video/mp4; codecs="avc1.420028"',
+                'video/mp4; codecs="avc1.4d4028"',
+                'video/mp4; codecs="avc1.640028"',
+                'video/webm; codecs="vp09.00.40.08"',
+                'video/webm; codecs="vp09.02.40.10"',
+                'video/mp4; codecs="av01.0.08M.08"',
+                'video/mp4; codecs="av01.0.08M.10"'
+            ];
+            if (!types.some(type => [...sources].some(source => source?.isTypeSupported?.(type))))
+                return;
+            // Add only this capability, preserving any native implementation
+            // or other platform APIs. If injection is unavailable, fail open.
+            window.h5vcc ??= {};
+            window.h5vcc.system ??= {};
+            if (!('getVideoContainerSizeOverride' in window.h5vcc.system))
+                window.h5vcc.system.getVideoContainerSizeOverride = videoContainerOverride;
+        } catch {
+            // The optional quality hint must never prevent playback.
+        }
+    }
     if (youtube) {
-        filter(HTMLMediaElement.prototype, 'canPlayType', '');
-        for (const source of new Set([window.MediaSource, window.ManagedMediaSource, window.WebKitMediaSource])) {
-            filter(source, 'isTypeSupported', false);
+        filter(HTMLMediaElement.prototype, 'canPlayType', '', normalizeAvcHfr);
+        const sources = new Set([window.MediaSource, window.ManagedMediaSource, window.WebKitMediaSource]);
+        for (const source of sources) {
+            filter(source, 'isTypeSupported', false, normalizeAvcHfr);
         }
         const media = navigator.mediaCapabilities;
         if (media?.decodingInfo) {
@@ -62,6 +172,7 @@
                     ? {...result, supported:false, smooth:false, powerEfficient:false} : result;
             };
         }
+        installYouTubeResolutionHint(sources);
     }
 
     if (!jellyfin) return;

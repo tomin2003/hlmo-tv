@@ -1,3 +1,9 @@
+# v0.22.0-rc.1 (2026-12-23)
+
+- Hint the next standard YouTube stream resolution on intermediate-resolution displays with a hardware-probed, browser-supported codec, without changing output modes or UI scaling. Add an administrator opt-out; physical playback validation remains pending.
+- Recreate the launcher sound context after manual or timed standby instead of reusing a potentially stale audio stream. Keep theme, volume and sound preferences unchanged.
+- Probe hardware H.264 Main and High at 1080p60 and adapt measured YouTube Leanback capability queries to WPE's native MIME checks. Show the verified high-frame-rate profiles in diagnostics; retain native negotiation when the test fails or is disabled.
+
 # v0.21.0 (2026-12-22, 830cee3)
 
 - Request power-off on active DRM outputs during standby, pause rendering and reduce polling and CPU boost. Keep Bluetooth input available. Output power control depends on the driver.
