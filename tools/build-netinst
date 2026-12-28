@@ -71,13 +71,20 @@ for initrd in install.amd/initrd.gz install.amd/gtk/initrd.gz; do
     )
     chmod u+w "$work/disc/$initrd"
     gzip -n -9 < "$work/initrd" > "$work/disc/$initrd"
-    gzip -dc "$work/disc/$initrd" | cpio --quiet -i --to-stdout preseed.cfg > "$work/actual-preseed"
-    cmp config/netinst/preseed.cfg "$work/actual-preseed"
-    components=(hlmo/choose hlmo/finish)
-    if [[ "$initrd" == */gtk/* ]]; then components+=(hlmo/setup hlmo/regions hlmo/start etc/gtk-2.0/gtkrc root/.gtkrc-2.0); fi
+    # Debian already supplies gtkrc and the banner. --to-stdout concatenates
+    # duplicate members. Verify the last entry for each path, as boot sees it.
+    components=(preseed.cfg hlmo/choose hlmo/finish)
+    if [[ "$initrd" == */gtk/* ]]; then
+        components+=("$banner" hlmo/setup hlmo/regions hlmo/start etc/gtk-2.0/gtkrc root/.gtkrc-2.0)
+    fi
+    check=$(mktemp -d "$work/verify.XXXXXXXX")
+    (
+        cd "$check"
+        gzip -dc "$work/disc/$initrd" |
+            cpio --quiet -idu --no-absolute-filenames --no-preserve-owner "${components[@]}"
+    )
     for component in "${components[@]}"; do
-        cpio --quiet -i --to-stdout "$component" < "$work/initrd" |
-            cmp "$work/preseed/$component" -
+        cmp "$work/preseed/$component" "$check/$component"
     done
 done
 

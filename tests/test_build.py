@@ -145,7 +145,17 @@ esac
         self.env["BASE_DISC"] = str(disc)
         self.fake("cpio", r'''
 case " $* " in
-    *" -o "*) for last do :; done; tar --no-recursion -cf "$last" -T - ;;
+    *" -o "*)
+        for last do :; done
+        # Simulate the original Debian entry plus the appended HLMO override.
+        mkdir -p base/etc/gtk-2.0
+        echo Debian > base/etc/gtk-2.0/gtkrc
+        tar -cf "$last" -C base etc/gtk-2.0/gtkrc
+        tar --no-recursion -rf "$last" -T -
+        if [ "${FAIL_STAGE:-}" = theme ] && tar -tf "$last" | grep -q '^hlmo/setup$'; then
+            tar -rf "$last" -C base etc/gtk-2.0/gtkrc
+        fi ;;
+    *" -idu "*) shift 4; tar -xf - "$@" ;;
     *) for last do :; done; tar -xOf - "$last" ;;
 esac
 ''')
@@ -193,6 +203,10 @@ else:
         self.assertEqual(manifest["iso_sha256"], hashlib.sha256(old).hexdigest())
         (self.repo / "config/netinst/preseed.cfg").write_text("changed preseed")
         (self.repo / "config/includes.chroot/opt/hlmo-tv/app.py").write_text("# new payload")
+        wrong_theme = build(FAIL_STAGE="theme")
+        self.assertNotEqual(wrong_theme.returncode, 0)
+        self.assertIn("gtkrc", wrong_theme.stdout + wrong_theme.stderr)
+        self.assertEqual(output.read_bytes(), old)
         self.assertNotEqual(build(FAIL_STAGE="netinst").returncode, 0)
         self.assertEqual(output.read_bytes(), old)
         self.assertEqual(self.manifest(output), manifest)
