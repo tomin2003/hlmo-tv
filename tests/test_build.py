@@ -148,12 +148,12 @@ case " $* " in
     *" -o "*)
         for last do :; done
         # Simulate the original Debian entry plus the appended HLMO override.
-        mkdir -p base/etc/gtk-2.0
-        echo Debian > base/etc/gtk-2.0/gtkrc
-        tar -cf "$last" -C base etc/gtk-2.0/gtkrc
+        mkdir -p base/usr/share/graphics
+        echo Debian > base/usr/share/graphics/logo_debian.png
+        tar -cf "$last" -C base usr/share/graphics/logo_debian.png
         tar --no-recursion -rf "$last" -T -
-        if [ "${FAIL_STAGE:-}" = theme ] && tar -tf "$last" | grep -q '^hlmo/setup$'; then
-            tar -rf "$last" -C base etc/gtk-2.0/gtkrc
+        if [ "${FAIL_STAGE:-}" = theme ] && tar -tf "$last" | grep -q '^usr/share/graphics/logo_debian.png$'; then
+            tar -rf "$last" -C base usr/share/graphics/logo_debian.png
         fi ;;
     *" -idu "*) shift 4; tar -xf - "$@" ;;
     *) for last do :; done; tar -xOf - "$last" ;;
@@ -205,7 +205,7 @@ else:
         (self.repo / "config/includes.chroot/opt/hlmo-tv/app.py").write_text("# new payload")
         wrong_theme = build(FAIL_STAGE="theme")
         self.assertNotEqual(wrong_theme.returncode, 0)
-        self.assertIn("gtkrc", wrong_theme.stdout + wrong_theme.stderr)
+        self.assertIn("logo_debian.png", wrong_theme.stdout + wrong_theme.stderr)
         self.assertEqual(output.read_bytes(), old)
         self.assertNotEqual(build(FAIL_STAGE="netinst").returncode, 0)
         self.assertEqual(output.read_bytes(), old)

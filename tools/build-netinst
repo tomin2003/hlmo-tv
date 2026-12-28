@@ -10,7 +10,7 @@ if [[ "${1:-}" = --help || "${1:-}" = -h ]]; then
     exit 0
 fi
 [[ $# -ge 1 && $# -le 2 ]] || { echo 'Pass a verified Debian 13 amd64 netinst ISO and optional output.' >&2; exit 2; }
-require_commands cc xorriso gzip cpio git tar flock sha256sum
+require_commands xorriso gzip cpio git tar flock sha256sum
 base=$(realpath "${1}")
 output=$(realpath -m "${2:-hlmo-tv-netinst-amd64.iso}")
 test -f "$base"
@@ -38,22 +38,13 @@ xorriso -osirrox on -indev "$base" \
     -extract /install.amd/gtk/initrd.gz "$work/disc/install.amd/gtk/initrd.gz" \
     -extract /md5sum.txt "$work/disc/md5sum.txt" >/dev/null 2>&1
 grep -Eq 'Debian GNU/Linux 13.*amd64' "$work/disc/.disk/info"
-mkdir -p "$work/payload/hooks" "$work/disc/hlmo"
-cp -a config/includes.chroot "$work/payload/root"
-cp -a config/hooks/live/*.hook.chroot "$work/payload/hooks/"
-cp config/netinst/detect-hardware.py "$work/payload/"
-cat config/package-lists/{hlmo-tv,platform}.list.chroot | sort -u > "$work/payload/common-packages"
-grep -E '^(linux-headers-amd64|nvidia-kernel-dkms|nvidia-driver-libs|nvidia-egl-icd|libnvidia-egl-gbm1|libcuda1|libnvcuvid1|nvidia-vaapi-driver|nvidia-modprobe)$' \
-    config/package-lists/hardware.list.chroot > "$work/payload/nvidia-packages"
-/bin/sh config/netinst/install-target --check-payload "$work/payload"
-tar --owner=0 --group=0 --exclude=__pycache__ -cf "$work/disc/hlmo/payload.tar" -C "$work/payload" .
-cp config/netinst/install-target "$work/disc/hlmo/"
+sh config/netinst/build-payload "$work/disc/hlmo"
 
 mkdir "$work/preseed"
-sh config/installer/build "$work/preseed"
 cp config/netinst/preseed.cfg "$work/preseed/preseed.cfg"
 banner=usr/share/graphics/logo_debian.png
-test -s "$work/preseed/$banner"
+mkdir -p "$work/preseed/$(dirname "$banner")"
+cp "config/includes.installer/$banner" "$work/preseed/$banner"
 # d-i supports an initrd preseed, including both graphical and text boot paths.
 for initrd in install.amd/initrd.gz install.amd/gtk/initrd.gz; do
     test -f "$work/disc/$initrd"
@@ -61,20 +52,20 @@ for initrd in install.amd/initrd.gz install.amd/gtk/initrd.gz; do
     (
         cd "$work/preseed"
         {
-            printf '%s\n' preseed.cfg hlmo hlmo/choose hlmo/finish
+            printf '%s\n' preseed.cfg
             if [[ "$initrd" == */gtk/* ]]; then
-                printf '%s\n' "$banner" etc/gtk-2.0 hlmo/setup hlmo/regions hlmo/start hlmo/wallpaper.png etc/gtk-2.0/gtkrc root/.gtkrc-2.0
+                printf '%s\n' "$banner"
             fi
         } |
             cpio --quiet -o -A -H newc --owner=0:0 -F "$work/initrd"
     )
     chmod u+w "$work/disc/$initrd"
     gzip -n -9 < "$work/initrd" > "$work/disc/$initrd"
-    # Debian already supplies gtkrc and the banner. --to-stdout concatenates
+    # Debian already supplies the banner. --to-stdout concatenates
     # duplicate members. Verify the last entry for each path, as boot sees it.
-    components=(preseed.cfg hlmo/choose hlmo/finish)
+    components=(preseed.cfg)
     if [[ "$initrd" == */gtk/* ]]; then
-        components+=("$banner" hlmo/setup hlmo/regions hlmo/start hlmo/wallpaper.png etc/gtk-2.0/gtkrc root/.gtkrc-2.0)
+        components+=("$banner")
     fi
     check=$(mktemp -d "$work/verify.XXXXXXXX")
     (

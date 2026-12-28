@@ -15,6 +15,7 @@ node tests/appearance.cjs
 node tests/sounds.cjs
 node tests/navigation.cjs
 node tests/settings-consolidation.cjs
+node tests/setup-ui.cjs
 
 for path in config/includes.chroot/opt/hlmo-tv/static/*.js tests/*.cjs; do
     node --check "$path"
@@ -27,6 +28,11 @@ done
 bash -n tools/build
 bash -n tools/build-common
 bash -n tools/build-netinst
+bash -n tools/build-setup
+sh -n config/netinst/build-payload
+sh -n config/appliance-setup/stage
+node --check config/appliance-setup/static/setup.js
+for path in config/appliance-setup/{display,browser,enable.hook.chroot}; do sh -n "$path"; done
 sh -n config/netinst/install-target
 bash -n tools/verify-image
 bash -n tools/test

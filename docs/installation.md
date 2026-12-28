@@ -1,13 +1,25 @@
 # Boot and installation
 
-Build the two hybrid ISOs as described in the README. Each supports BIOS or UEFI boot. The live ISO boots the appliance directly with all supported drivers and optional persistence, and its offline installer copies the bundled filesystem to disk. The netinstall ISO uses Debian Installer to install a minimal base and then provisions the same HLMO TV application and services from its included payload. The netinstall requires an internet connection.
+## Standalone graphical HLMO Setup (experimental)
 
-1. Boot the ISO with a disposable target disk first. Choose the live entry to check the display, sound and remote.
-2. Choose **Graphical install**. Choose your country and, if needed, a time zone. Type a letter to jump through countries. On netinstall select automatic (DHCP) or manual IP configuration. Debian handles Wi-Fi discovery, credentials and address entry using a GTK 2 theme built from Mistral colors, wallpaper and the same outline icon. Offline installation skips networking.
-3. If early graphics were unavailable, select the region here. Choose the drive by model, size and device name. **All data on the selected drive will be lost if you confirm.** Check the target again on Debian’s final write screen. Cancel if anything looks wrong.
-4. Remove the ISO and boot the installed disk. Open Settings → System → Storage & persistence. It should report Installed. SSH should start disabled. Enabling SSH should generate host keys unique to this installation.
+Build with `sudo ./tools/build-setup` on Debian 13. The live ISO boots a small Debian runtime with Xorg and Firefox in kiosk mode. The local setup service runs independently from the renderer, so a display restart does not restart an installation. The installed system uses the usual HLMO TV services and Cog browser instead.
 
-The offline installer copies the bundled driver set and restores the Debian APT sources for future updates. The netinstaller handles network firmware and saves its network configuration through NetworkManager. Its target receives CPU microcode and graphics packages based on detected PCI devices, with NVIDIA's Debian detection tool determining eligibility for the bundled driver series. Live-session login data stays on its own volume. Test the installer with the persistent drive disconnected to reduce ambiguity at target selection.
+1. Boot the setup ISO on an amd64 machine or VM. Disable Secure Boot for this first implementation.
+2. Connect Ethernet or select a Wi-Fi access point and enter its password. The installer checks access to the Debian archive before proceeding.
+3. Choose a country and, when needed, a time zone. The installed system uses that time zone and automatic network time.
+4. Choose a drive by model, capacity and device path. Drives in use, read-only media and drives smaller than 16 GiB are excluded. Review the selected drive and explicitly confirm that it may be erased.
+5. The background installer creates a GPT layout, installs Debian from the signed archive, provisions HLMO TV and installs GRUB for the current firmware mode. The progress screen reports actual stages and optional command output. Installation cannot be cancelled safely after the disk write starts.
+6. Restart and disconnect installation media when the firmware starts. First boot offers optional Bluetooth remote pairing.
+
+The target receives a locked `hlmotv` account, English (US), hostname `hlmo-tv`, automatic archive selection and saved NetworkManager profiles. SSH starts disabled. The setup environment provides DHCP and personal/open Wi-Fi via the existing NetworkManager helpers. Enterprise, hidden networks, manual IP configuration, Secure Boot and custom partitioning are not implemented in the new UI. Use the native recovery installer if needed.
+
+A failure before disk writes enables retry. After disk writes, errors retain technical details and require restarting the installer. There is no automatic rollback of an erased drive.
+
+## Native recovery and offline media
+
+The existing full live ISO (`./tools/build`) supports live boot, optional persistence and offline installation using Debian's native installer. The legacy `./tools/build-netinst VERIFIED-DEBIAN-13-AMD64.iso` creates a native netinstall recovery image. Both retain an interactive whole-disk target confirmation and a locked appliance account. The experimental standalone setup does not invoke Debian Installer or its GTK frontend.
+
+The native recovery image remains the versioned netinstall release artifact pending validation of the new builder and full install. The full live installer remains available when internet is unavailable.
 
 ## Graphics recovery
 
@@ -25,12 +37,8 @@ Record the first panic line and call trace on a failed normal boot. Record the c
 
 
 
-## Setup defaults and recovery
-
-Both installers use English (US), a US keyboard during setup, hostname `hlmo-tv`, a locked `hlmotv` account and a guided whole-disk layout. Common regional keyboard layouts are applied on the installed system with US as the fallback. Netinstall uses `deb.debian.org` automatically. Both skip scanning additional installation media, task selection and the package survey.
-
-Debian handles network setup, partitioning, write confirmation, the base installation and reboot. Native progress bars retain their actual progress and all interactive warnings remain available. During HLMO provisioning press Enter for details. Esc from drive selection goes back to region. Esc from region or booting with `hlmo.advanced=1` uses Debian's disk chooser with the same appliance defaults. Text mode and unavailable graphics also use that chooser. Existing RAID, LVM or unusual firmware may require extra prompts.
-
 ## VMware smoke test
 
-Build a new ISO from this branch. Launcher deployment cannot change the boot media. Attach two disposable blank virtual disks of different sizes, with no physical disks passed through. Boot Graphical install, select Hungary and the second disk, and decline the write confirmation on the first pass. Check both disks remain unchanged. Repeat and accept only for the disposable second disk. Verify the installed clock uses Europe/Budapest, SSH is disabled, and first boot offers remote pairing. Repeat for BIOS and UEFI, with networking disconnected on the offline image. Check that the text installer still offers drive selection.
+Use new disposable VMs and attach two virtual disks with different capacities. Do not pass physical disks through. Boot `hlmo-tv-setup-amd64.iso` with Ethernet NAT, select Hungary and the second disk, and back out from the erase review. Check both disks remain unchanged. Repeat, confirm only the second disk and verify the installed system boots from it after removing the ISO. Check Europe/Budapest, SSH disabled, Bluetooth setup, preserved network connection and absence of setup-only services on the target. Repeat for BIOS and UEFI with Secure Boot off. Test a failed archive connection before erasure, a disconnect during package installation, an installer restart before confirmation, and booting the legacy recovery and offline images.
+
+**Status:** source-level and staged-payload tests are available. Actual ISO builds, graphical boots, destructive disk operations and Wi-Fi authentication still need disposable-VM and hardware validation.

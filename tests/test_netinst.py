@@ -63,15 +63,14 @@ class Netinstall(unittest.TestCase):
         preseed = (config/'includes.installer/preseed.cfg').read_text()
         self.assertIn('d-i live-installer/enable boolean true', preseed)
         self.assertIn('d-i apt-setup/use_mirror boolean false', preseed)
-        self.assertIn('in-target /usr/lib/hlmo-tv/image-sources', (config/'installer/finish').read_text())
+        self.assertIn('in-target /usr/lib/hlmo-tv/image-sources', preseed)
         self.assertIn('d-i apt-setup/use_mirror boolean true', (config/'netinst/preseed.cfg').read_text())
 
     def test_guided_install_still_requires_disk_confirmation(self):
         for name in ('includes.installer', 'netinst'):
             preseed = (ROOT/'config'/name/'preseed.cfg').read_text()
             mode = 'net' if name == 'netinst' else 'live'
-            for item in ('partman/early_command string /bin/sh /hlmo/choose',
-                         f'preseed/late_command string /bin/sh /hlmo/finish {mode}',
+            for item in ('preseed/late_command string',
                          'netcfg/hostname string hlmo-tv', 'debian-installer/locale string en_US.UTF-8',
                          'apt-setup/cdrom/set-first boolean false', 'pkgsel/run_tasksel boolean false',
                          'popularity-contest/participate boolean false'):
@@ -88,7 +87,7 @@ class Netinstall(unittest.TestCase):
                 self.assertNotIn(f'd-i {key} boolean true', preseed)
         self.assertIn('LB_DEBIAN_INSTALLER_GUI="true"', (ROOT/'config/binary').read_text())
         self.assertTrue((ROOT/'config/includes.installer/usr/share/graphics/logo_debian.png').is_file())
-        self.assertIn('prepare-installed', (ROOT/'config/installer/finish').read_text())
+        self.assertIn('prepare-installed', (ROOT/'config/includes.installer/preseed.cfg').read_text())
         self.assertIn('prepare-installed', (ROOT/'config/netinst/install-target').read_text())
 
     def test_intel_and_vm(self):

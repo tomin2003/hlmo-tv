@@ -21,7 +21,7 @@ The [interactive Theme Studio](https://tomin2003.github.io/hlmo-tv/theme-studio/
 | Power | Power menu over the current app, software standby and two standby timers, restart and power off |
 | Display | Resolution/output selection with automatic rollback, pixel shifting and idle dimming/blanking, supported backlight and HDMI-CEC power control |
 | Connectivity | Wi-Fi, Ethernet and Bluetooth status, network selection, device pairing and optional SSH |
-| Installation | Offline live media, optional persistence, disk installation and a separate Debian-based netinstaller |
+| Installation | Standalone graphical HLMO Setup netinstaller, offline live media and native Debian recovery installer |
 | Maintenance | Scheduled Debian package updates, manual upgrades, diagnostics, configurable storage resets, SSH launcher deployment and rollback |
 
 Hardware acceleration, display power control and peripherals depend on the machine, drivers and connected equipment. HLMO TV is not a certified Android TV runtime and does not provide vendor DRM streaming certification.
@@ -38,7 +38,7 @@ Automatic control hints follow currently connected remotes, including custom map
 
 ## First boot
 
-1. Boot the normal live entry or choose Graphical install from the installer menu. Connect to the network if prompted on netinstall. Choose your region and the drive to erase, then check the final write confirmation. The appliance account starts locked with SSH disabled. See [installation and recovery options](docs/installation.md).
+1. Boot HLMO Setup, connect Ethernet or Wi-Fi, choose your country and installation drive, then confirm erasure. The appliance account starts locked with SSH disabled. Offline live media and the Debian recovery installer are also available. See [installation and recovery options](docs/installation.md).
 2. On the first installed boot (or after a factory reset), put the remote into pairing mode. HLMO TV searches for a single advertising Bluetooth input device, pairs and verifies input automatically, then continues to Home. Choose **Skip for now** or **Manual setup** using a keyboard or mouse if needed. Existing installations are not prompted by normal updates. Open **Settings → System** to check storage mode.
 3. Connect to the network in **Settings → Network & Internet**.
 4. Set the Jellyfin server under **Applications**. A bare hostname uses HTTP port 8096; a full HTTPS URL preserves the specified port and reverse-proxy path. YouTube uses the existing TV user agent.
@@ -133,7 +133,7 @@ See the [changelog](CHANGELOG.md) for milestones and [release instructions](CONT
 
 ```bash
 sudo apt update
-sudo apt install live-build debootstrap xorriso squashfs-tools initramfs-tools-core file cpio git util-linux build-essential libcairo2 libx11-6 tzdata python3 librsvg2-2
+sudo apt install live-build debootstrap xorriso squashfs-tools initramfs-tools-core file cpio git util-linux python3
 sudo ./tools/build
 ```
 
@@ -141,14 +141,25 @@ The expected output is `live-image-amd64.hybrid.iso` alongside `build.log`. Each
 
 Both builders take a snapshot of Git-tracked files (including local edits) under `config/`, `tools/` and `auto/`. Git-add new input files before building; ignored/generated files are not included. Each successful output has adjacent `.sha256` and `.build-info` files recording its checksum, source commit, and input snapshot digest. Run `sha256sum -c live-image-amd64.hybrid.iso.sha256` to check the published image. The source commit alone does not identify local edits; the snapshot digest covers them. Debian mirrors may supply updated package versions between runs.
 
-### Netinstall ISO
+### Standalone HLMO Setup ISO (experimental)
+
+Build a dedicated netinstaller that boots into the HLMO TV interface and downloads the target operating system from signed Debian archives. No Debian base ISO is needed.
+
+```bash
+sudo apt install live-build debootstrap xorriso squashfs-tools git util-linux python3
+sudo ./tools/build-setup
+```
+
+The output is `hlmo-tv-setup-amd64.iso`. The setup runtime and target payload are separate. It requires an internet connection and supports whole-drive installation in BIOS or UEFI mode with Secure Boot disabled. End-to-end VM and hardware tests are required before switching the release pipeline to this image.
+
+### Native Debian netinstall (recovery)
 
 Versioned netinstall images can be published automatically to [GitHub Releases](https://github.com/tomin2003/hlmo-tv/releases). See [automated netinstall assets](CONTRIBUTING.md#automated-netinstall-assets) to build a historical tag or run an artifact-only build in Actions.
 
 Download a Debian 13 amd64 netinst ISO and verify its signed SHA512 checksum using the Debian CD signing key as described on the [Debian download verification page](https://www.debian.org/CD/verify). Then run:
 
 ```bash
-sudo apt install xorriso cpio build-essential libcairo2 libx11-6 tzdata python3 librsvg2-2
+sudo apt install xorriso cpio python3
 ./tools/build-netinst /path/to/debian-13-amd64-netinst.iso
 ```
 

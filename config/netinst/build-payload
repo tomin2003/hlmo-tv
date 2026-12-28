@@ -1,0 +1,18 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Run in a snapshot of the repo. Produce the same target payload for both
+# the standalone netinstaller and the native Debian recovery path.
+set -eu
+dest=$1
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$dest" "$work/hooks"
+cp -a config/includes.chroot "$work/root"
+cp -a config/hooks/live/*.hook.chroot "$work/hooks/"
+cp config/netinst/detect-hardware.py "$work/"
+cat config/package-lists/hlmo-tv.list.chroot config/package-lists/platform.list.chroot | sort -u > "$work/common-packages"
+grep -E '^(linux-headers-amd64|nvidia-kernel-dkms|nvidia-driver-libs|nvidia-egl-icd|libnvidia-egl-gbm1|libcuda1|libnvcuvid1|nvidia-vaapi-driver|nvidia-modprobe)$' \
+    config/package-lists/hardware.list.chroot > "$work/nvidia-packages"
+/bin/sh config/netinst/install-target --check-payload "$work"
+tar --owner=0 --group=0 --exclude=__pycache__ -cf "$dest/payload.tar" -C "$work" .
+cp config/netinst/install-target "$dest/"

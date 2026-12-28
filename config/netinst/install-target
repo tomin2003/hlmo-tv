@@ -36,7 +36,6 @@ if [ "${1:-}" = --copy-overlay ]; then
 fi
 
 stage() {
-    printf '%s\n' "$1" >> /tmp/hlmo-install-phases
     echo "HLMO TV: $1"
 }
 stage 'Checking installation files'

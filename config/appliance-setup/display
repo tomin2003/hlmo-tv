@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -eu
+runtime=/run/hlmo-setup-browser
+install -d -m0700 -o hlmo-setup -g hlmo-setup "$runtime"
+auth=$runtime/Xauthority
+rm -f "$auth"
+umask 077
+touch "$auth"
+xauth -f "$auth" add :0 MIT-MAGIC-COOKIE-1 "$(mcookie)"
+chown hlmo-setup:hlmo-setup "$auth"
+export XAUTHORITY=$auth
+# Wait for the loopback API before launching the browser. The service is
+# deliberately separate, so restarting the display cannot restart a disk job.
+for attempt in $(seq 1 60); do
+    if /usr/bin/python3 -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8080/api/progress", timeout=1)' >/dev/null 2>&1; then
+        exec xinit /usr/lib/hlmo-setup/browser -- /usr/bin/Xorg :0 vt1 -nolisten tcp -auth "$auth" -noreset
+    fi
+    sleep 1
+done
+exit 1

@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -eu
+runtime=/run/hlmo-setup-browser
+install -d -m0700 -o hlmo-setup -g hlmo-setup "$runtime/profile"
+# Suppress onboarding in this disposable profile. No persistent browser state
+# is copied to the installed appliance.
+cat > "$runtime/profile/user.js" <<'PREFS'
+user_pref("browser.aboutwelcome.enabled", false);
+user_pref("browser.startup.homepage_override.mstone", "ignore");
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.startup.firstrunSkipsHomepage", true);
+user_pref("datareporting.policy.dataSubmissionEnabled", false);
+user_pref("toolkit.telemetry.enabled", false);
+PREFS
+chown hlmo-setup:hlmo-setup "$runtime/profile/user.js"
+# The browser has no root privileges and no access to the installer's private
+# logs, disk tools, or Wi-Fi keyfiles. All writes go through the local API.
+exec runuser -u hlmo-setup -- env HOME=/var/lib/hlmo-setup XDG_RUNTIME_DIR="$runtime" \
+    XAUTHORITY="$runtime/Xauthority" MOZ_ENABLE_WAYLAND=0 LIBGL_ALWAYS_SOFTWARE=1 \
+    dbus-run-session -- firefox-esr --no-remote --profile "$runtime/profile" --kiosk http://127.0.0.1:8080/

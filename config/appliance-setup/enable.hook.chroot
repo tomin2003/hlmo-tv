@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -eu
+if ! getent passwd hlmo-setup >/dev/null; then
+    useradd --system --user-group --home-dir /var/lib/hlmo-setup --create-home --shell /usr/sbin/nologin hlmo-setup
+fi
+passwd -l root
+systemctl set-default multi-user.target
+systemctl enable NetworkManager.service systemd-timesyncd.service hlmo-setup.service hlmo-setup-display.service
+systemctl mask getty@tty1.service
