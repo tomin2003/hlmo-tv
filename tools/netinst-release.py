@@ -200,6 +200,16 @@ def build(tag, cache, manifest_dir, assets):
                 run('git', 'worktree', 'remove', '--force', source)
 
 
+def publication_flags(tag):
+    if '-rc.' in tag:
+        return ['--latest=false', '--prerelease']
+    if os.environ.get('HLMO_RELEASE_LATEST') == 'true':
+        return ['--latest']
+    if os.environ.get('GITHUB_EVENT_NAME') != 'push':
+        return ['--latest=false']
+    return []
+
+
 def publish(tag, assets):
     name = filename(tag)
     files = [assets/(name+suffix) for suffix in ('.sha256', '.build-info', '')]
@@ -226,8 +236,7 @@ def publish(tag, assets):
             raise RuntimeError(found.stderr)
         run('gh', 'release', 'create', tag, '--verify-tag', '--title', tag,
             '--notes', 'Verified HLMO TV netinstall source-tag build. See build-info and SHA256 assets.',
-            *(['--latest=false'] if os.environ.get('GITHUB_EVENT_NAME') != 'push' or '-rc.' in tag else []),
-            *(['--prerelease'] if '-rc.' in tag else []), *files)
+            *publication_flags(tag), *files)
         return
     release = json.loads(found.stdout)
     existing = {asset['name'] for asset in release['assets']}

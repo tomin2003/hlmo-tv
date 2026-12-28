@@ -1,0 +1,144 @@
+name: Promote release candidate to stable
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'config/includes.chroot/opt/hlmo-tv/VERSION'
+  workflow_dispatch:
+    inputs:
+      retry_stable:
+        description: Explicitly retry tagging the reviewed stable main version if the tag is still missing
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: hlmo-stable-promotion
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.repository == 'tomin2003/hlmo-tv' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      kind: ${{ steps.plan.outputs.kind }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Identify reviewed release transition
+        id: plan
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          RETRY_STABLE: ${{ inputs.retry_stable }}
+        run: |
+          set -euo pipefail
+          previous=''
+          if [[ "$BEFORE" =~ ^[0-9a-f]{40}$ && "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
+            previous=$(git show "$BEFORE:config/includes.chroot/opt/hlmo-tv/VERSION")
+          fi
+          options=()
+          if [[ "$RETRY_STABLE" == true ]]; then options+=(--allow-stable); fi
+          plan=$(python3 tools/promote-release.py plan --previous "$previous" "${options[@]}")
+          if [[ -z "$plan" ]]; then
+            echo 'No release candidate or matching stable promotion to publish.'
+            exit 0
+          fi
+          read -r tag kind <<< "$plan"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+      - name: Run source regression tests
+        if: steps.plan.outputs.tag != ''
+        run: ./tools/test
+
+  promote:
+    needs: verify
+    if: needs.verify.outputs.tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+      pull-requests: write
+    env:
+      TAG: ${{ needs.verify.outputs.tag }}
+      KIND: ${{ needs.verify.outputs.kind }}
+      GH_TOKEN: ${{ github.token }}
+      GH_PROMPT_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Publish reviewed stable source or request protected-branch review
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$KIND" == candidate || "$KIND" == stable ]]
+          main_head() { git ls-remote --heads origin refs/heads/main | cut -f1; }
+          tag_ref() { git ls-remote --refs origin "refs/tags/$TAG" | cut -f1; }
+          actual_main=$(main_head)
+          [[ "$actual_main" == "$GITHUB_SHA" ]] || {
+            echo 'Main advanced during verification. Re-run promotion on the current main.'
+            exit 1
+          }
+          existing_tag=$(tag_ref)
+          if [[ -n "$existing_tag" ]]; then
+            echo "$TAG already exists; refusing to move a published tag."
+            exit 1
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if [[ "$KIND" == candidate ]]; then
+            [[ "$(python3 tools/promote-release.py promote)" == "$TAG" ]]
+            python3 -m unittest discover -s tests -p test_release_version.py -v
+            git add config/includes.chroot/opt/hlmo-tv/VERSION CHANGELOG.md
+            git commit -m "Promote $TAG to stable"
+          fi
+          GITHUB_REF="refs/tags/$TAG" python3 -m unittest discover -s tests -p test_release_version.py -v
+          git tag -a "$TAG" -m "HLMO TV $TAG"
+
+          # Atomic push: a candidate may not gain a stable tag unless its
+          # matching version commit is also on main. Never force-move refs.
+          if [[ "$KIND" == candidate ]]; then
+            if ! git push --atomic origin HEAD:refs/heads/main "refs/tags/$TAG"; then
+              # Respect protected main. Do not create a promotion PR on an
+              # outdated base, or if the tag could have been published.
+              actual_main=$(main_head)
+              existing_tag=$(tag_ref)
+              [[ "$actual_main" == "$GITHUB_SHA" && -z "$existing_tag" ]] || {
+                echo 'Remote changed during promotion; inspect refs before retrying.'
+                exit 1
+              }
+              branch="release/promote-${TAG}-${GITHUB_SHA:0:12}"
+              ref="refs/heads/$branch"
+              existing_branch=$(git ls-remote --heads origin "$ref")
+              if [[ -n "$existing_branch" ]]; then
+                git fetch origin "$ref"
+                [[ "$(git rev-parse FETCH_HEAD^)" == "$GITHUB_SHA" ]]
+                git diff --quiet HEAD FETCH_HEAD
+              else
+                git push origin "HEAD:$ref"
+              fi
+              existing=$(gh pr list --head "$branch" --base main --state open --json url --jq '.[0].url // empty')
+              if [[ -z "$existing" ]]; then
+                existing=$(gh pr create --head "$branch" --base main --title "Promote $TAG to stable" \
+                  --body "The release candidate passed source tests. Main requires review of the version/changelog promotion; merging this PR tags and builds the stable release.")
+              fi
+              echo "Protected-main fallback: $existing" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          else
+            # A matching RC-to-stable review PR was merged into main.
+            git push origin "refs/tags/$TAG"
+          fi
+          # GITHUB_TOKEN pushes do not trigger tag-push workflows. Explicitly
+          # dispatch the existing verified ISO workflow instead.
+          gh workflow run netinst-release.yml --ref main -f tag="$TAG" -F publish=true -F make_latest=true
+          echo "Promoted $TAG and dispatched the verified netinstall build." >> "$GITHUB_STEP_SUMMARY"

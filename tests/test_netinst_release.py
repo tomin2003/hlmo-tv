@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import hashlib
+import os
 import importlib.util
 import json
 from pathlib import Path
@@ -57,6 +58,17 @@ class NetinstRelease(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'SHA512 mismatch'):
                     release.obtain_base(info, cache)
                 self.assertFalse(path.exists())
+
+    def test_publication_flags(self):
+        cases=[
+            ('v0.23.0-rc.1','push','true',['--latest=false','--prerelease']),
+            ('v0.23.0','workflow_dispatch','true',['--latest']),
+            ('v0.21.0','workflow_dispatch','false',['--latest=false']),
+            ('v0.23.0','push','false',[]),
+        ]
+        for tag,event,latest,expected in cases:
+            with patch.dict(os.environ, {'GITHUB_EVENT_NAME':event,'HLMO_RELEASE_LATEST':latest}):
+                self.assertEqual(release.publication_flags(tag),expected)
 
     def test_publish_existing_assets_and_tag_move(self):
         tag = 'v0.21.0'
