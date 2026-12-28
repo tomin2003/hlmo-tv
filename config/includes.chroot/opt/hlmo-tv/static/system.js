@@ -4,7 +4,6 @@ function systemMenu(d){
     row(details,'HLMO TV','Software version','v'+d.version);
     row(details,'Linux kernel','',d.kernel);
     row(details,'Uptime','',d.uptime.replace(/^up /,''));
-    row(details,'Persistence','Boot configuration',d.persistence);
     row(details,'Network interfaces','MAC addresses','›',()=>{
         openPrompt('interfaces','Network interfaces');
         const list=el('div',undefined,prompt,'dialog-list');
@@ -12,6 +11,7 @@ function systemMenu(d){
         focus(button(dialogActions(),'Close',()=>closePrompt()));
     },'interfaces');
     sshMenu(d.ssh);
+    storageMenu(d.storage);
     heading('Diagnostics');
     if(d.media){
         row(details,'Graphics devices',d.media.devices.join(' · ') || 'No DRM render node detected','');

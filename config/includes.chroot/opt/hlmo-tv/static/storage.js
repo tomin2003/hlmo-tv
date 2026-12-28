@@ -2,7 +2,8 @@
 function storageMenu(s){
     const size=n=>(n/1073741824).toFixed(1)+' GiB';
     heading('Storage & persistence');
-    row(details,'Scan storage','Look for available persistence volumes','↻',()=>load('storage',true),'storage-scan');
+    row(details,'Scan storage','Look for available persistence volumes','↻',()=>refreshCategory('system','storage-scan'),'storage-scan');
+    if(s.error){empty(s.error);return}
     row(details,s.mode,s.device,s.persistent?'Persistent':'Temporary');
     row(details,'Space available',size(s.used)+' used of '+size(s.total),size(s.available));
     row(details,'Browser sessions and system configuration','Changes survive shutdown',s.persistent?'Yes':'No');

@@ -28,7 +28,7 @@ Hardware acceleration, display power control and peripherals depend on the machi
 
 ### Themes and interface
 
-Choose HLMO Classic, Aqua, Cinema, Sakura, Midnight, Mistral or Frutiger Aero under **Settings → Appearance**. Preview a theme with the arrow keys before saving it. The saved theme is applied before the launcher first paints, including when returning from an app.
+Choose HLMO Classic, Aqua, Cinema, Sakura, Midnight, Mistral or Frutiger Aero under **Settings → Preferences → Appearance**. Preview a theme with the arrow keys before saving it. The saved theme is applied before the launcher first paints, including when returning from an app.
 
 The power menu, IPv4 address picker, unavailable controls and in-app volume meter use the selected theme's palette. Frutiger Aero uses horizontally reflected teal glass controls and a matching navigation hint bar. Move, select and back have theme-specific sound cues, with Normal, Quiet and Off settings. The cues have softer attacks and reduced brightness in all themes except Midnight, whose sound design is retained.
 
@@ -36,7 +36,7 @@ Automatic control hints follow currently connected remotes, including custom map
 
 ## First boot
 
-1. Boot the normal live entry or install HLMO TV to disk. Open **Settings → Storage** to check the actual operating mode.
+1. Boot the normal live entry or install HLMO TV to disk. Open **Settings → System → Storage & persistence** to check the actual operating mode.
 2. Connect to the network in **Settings → Network & Internet**.
 3. Set the Jellyfin server under **Applications**. A bare hostname uses HTTP port 8096; a full HTTPS URL preserves the specified port and reverse-proxy path. YouTube uses the existing TV user agent.
 4. Pair a Bluetooth remote under **Bluetooth**, and optionally map it under **Remote & input**. Connected Bluetooth headphones are preferred automatically; HDMI and speaker outputs can also be selected under **Sound**.
@@ -76,7 +76,7 @@ The launcher shifts by up to three physical pixels once a minute. Detected HTML 
 
 **Power → Standby** pauses media, confirms a black frame and parks the browser and compositor. HLMO TV requests DRM display power-off (DPMS) on active outputs. A monitor may show “No signal” before sleeping. If the driver or session denies control, the black frame remains. HLMO TV also blanks supported backlights and requests TV standby and wake with a connected HDMI output and exactly one Linux CEC adapter.
 
-Linux, Bluetooth input and Ethernet stay awake. Standby turns off Wi-Fi (including Wi-Fi SSH sessions), reduces polling, requests a power-saving CPU preference or governor and disables CPU boost where supported. USB, ACPI and Bluetooth wake settings stay unchanged. Actual power draw depends on the hardware.
+Linux, Bluetooth input and Ethernet stay awake. Standby turns off Wi-Fi (including Wi-Fi SSH sessions), except while HLMO package maintenance needs it, reduces polling, requests a power-saving CPU preference or governor and disables CPU boost where supported. USB, ACPI and Bluetooth wake settings stay unchanged. Actual power draw depends on the hardware.
 
 Press any remote or keyboard key to wake. HLMO TV consumes that press, restores outputs, CPU settings and previously enabled Wi-Fi, then returns to the app. If output restoration repeatedly fails, the display session restarts and the app may reload. NetworkManager handles reconnection. Streaming apps can require a moment or a retry.
 
@@ -89,7 +89,7 @@ Press any remote or keyboard key to wake. HLMO TV consumes that press, restores 
 | Sleep timer | 15, 30, 45, 60, 90, 120 min | One-shot countdown, even during playback. Displays remaining minutes; Off cancels it. Standby entry or launcher restart clears it. |
 | Idle standby | 15, 30, 60, 120 min | Enters standby after inactivity without detected playback. Preference persists on writable systems and reuses the saved automatic suspend interval. |
 
-Both wait for a responsive browser and defer during busy operations such as package updates. The first applicable timer to expire enters standby without a confirmation dialog. See [standby and power validation](docs/validation.md#display-protection-and-standby).
+Both wait for a responsive browser and defer during interactive operations such as display previews and pairing. Package maintenance can continue in standby without interrupting network access. The first applicable timer to expire enters standby without a confirmation dialog. See [standby and power validation](docs/validation.md#display-protection-and-standby).
 
 ## Develop on a running TV
 

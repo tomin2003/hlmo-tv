@@ -26,15 +26,24 @@ def authorize():
 @settings.errorhandler(OSError)
 def failure(e): return {'error':str(e) if not isinstance(e,subprocess.TimeoutExpired) else 'Operation timed out'}, 400
 
+def optional_section(reader):
+    # A peripheral status query should not make unrelated settings unusable.
+    try:
+        return reader()
+    except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
+        return {'error': str(exc) or 'Status unavailable'}
+
 @settings.get('/api/settings/<category>')
 def status(category):
+    if category=='preferences': return dict(appearance=preferences(device.read()), time=optional_section(date), apps={'jellyfin':device.read()['jellyfin']})
     if category=='appearance': return preferences(device.read())
     if category=='storage': return volumes.status()
     if category=='updates': return updates.status()
+    if category=='update-log': return updates.recent_log()
     if category=='network': return network()
     if category=='bluetooth': return bluetooth()
     if category=='time': return date()
-    if category=='system': return system_status()
+    if category=='system': return dict(system_status(), storage=optional_section(volumes.status))
     if category=='audio': return audio_status()
     if category=='volume':
         from volume_state import read
@@ -132,10 +141,10 @@ def change(category,action):
         abort(404)
     if category=='system' and action=='password':
         device.password_login(d.get('on') is True,d.get('password'))
-        return system_status()
+        return status('system')
     if category=='system' and action=='ssh':
         device.set_ssh(d.get('on') is True)
-        return system_status()
+        return status('system')
     if category=='power':
         if action == 'menu':
             current_app.config['HLMO_COMMANDS'].put('Power')

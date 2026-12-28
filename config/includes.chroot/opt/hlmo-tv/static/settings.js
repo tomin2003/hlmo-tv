@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 function render(c,d){
     details.replaceChildren();
-    if(c==='appearance')appearanceMenu(d);
+    if(c==='preferences'){appearanceMenu(d.appearance);timeMenu(d.time);applicationsMenu(d.apps);}
+    else if(c==='appearance')appearanceMenu(d);
     else if(c==='storage')storageMenu(d);
     else if(c==='updates')updatesMenu(d);
     else if(c==='network')networkMenu(d);
@@ -10,12 +11,8 @@ function render(c,d){
     else if(c==='ssh')sshMenu(d);
     else if(c==='apps')applicationsMenu(d);
     else if(c==='remote')remoteMenu(d);
-    else if(c==='time'){
-        heading('Date & time');
-        row(details,'Automatic date & time','Synchronize with internet time',d.ntp?'On':'Off',()=>action(c,'ntp',{on:!d.ntp}),'ntp');
-        row(details,'Time zone',prettyZone(d.zone),'›',()=>zonePicker(d),'timezone');
-        row(details,'24-hour format','Clock display',d.format==='24'?'On':'Off',()=>action(c,'format',{format:d.format==='24'?'12':'24'}),'clock-format');
-    }else if(c==='system')systemMenu(d);
+    else if(c==='time')timeMenu(d);
+    else if(c==='system')systemMenu(d);
     else if(c==='audio'){
         heading('Sound output');
         const output=d.outputs.find(o=>o.id===d.selected);

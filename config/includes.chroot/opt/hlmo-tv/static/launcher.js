@@ -3,13 +3,16 @@ function home() {
     generation++;closePrompt(true);$('#settings').hidden=true;$('#home').hidden=false;
     message('');focus($('#settings-button'));
 }
+let currentSettingsData=null;
+const settingsPage=c=>['appearance','time','apps'].includes(c)?'preferences':c==='storage'?'system':c;
 async function load(name,enter=false,audible=false) {
+    name=settingsPage(name);
     category=name;selectCategory(name);const g=++generation;
     details.scrollTop=0;details.textContent='Loading…';message('');
     try{
         const result=await api(endpoint(name));
         if(g!==generation)return;
-        render(name,result);
+        currentSettingsData=result;render(name,result);
         if(enter){
             const before=document.activeElement;
             focus(controls(details)[0]||$('[data-category="'+name+'"]'));
@@ -30,20 +33,32 @@ async function action(c,a,data={}) {
             watchPairing(r.attempt);
             return;
         }
-        if(g===generation&&!$('#settings').hidden&&category===c){
+        const page=settingsPage(c);
+        if(g===generation&&!$('#settings').hidden&&category===page){
+            const result=page===c?r:{...currentSettingsData,[c]:r};
+            if(g!==generation||$('#settings').hidden)return;
             const active=document.activeElement;
             const restore=details.contains(active)||active===before&&details.contains(before);
             const key=active.dataset.focus, index=controls(details).indexOf(active);
             const scroll=details.scrollTop;
-            render(c,r);details.scrollTop=scroll;
+            currentSettingsData=result;render(page,result);details.scrollTop=scroll;
             if(restore){
                 const all=controls(details);
-                focus(all.find(b=>key&&b.dataset.focus===key)||all[Math.max(0,Math.min(index,all.length-1))]||$('[data-category="'+c+'"]'));
+                focus(all.find(b=>key&&b.dataset.focus===key)||all[Math.max(0,Math.min(index,all.length-1))]||$('[data-category="'+page+'"]'));
             }
         }
         message('');
         indicators();
     }catch(e){showFailure(e.message)}finally{busy=false}
+}
+async function refreshCategory(name,key){
+    const g=generation, scroll=details.scrollTop;
+    try{
+        const result=await api(endpoint(name));
+        if(g!==generation||category!==name||$('#settings').hidden)return;
+        currentSettingsData=result;render(name,result);details.scrollTop=scroll;
+        focus(controls(details).find(b=>b.dataset.focus===key));
+    }catch(e){showFailure(e.message)}
 }
 function showFailure(text){
     if(!prompt.hidden){message(text);return}
@@ -63,6 +78,7 @@ function choose(title,options,selected,callback){
     focus(first||controls(list)[0]||cancel);
 }
 function openSettings(name){
+    name=settingsPage(name);
     closePrompt(true);$('#home').hidden=true;$('#settings').hidden=false;
     load(name);focus($('[data-category="'+name+'"]'));
 }

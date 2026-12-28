@@ -11,6 +11,7 @@ from network import nm
 from storage import STATE
 import display_power
 import wake
+import standby_network
 
 WIFI = STATE/'standby-restore-wifi'
 ERRORS = (OSError, RuntimeError, subprocess.TimeoutExpired)
@@ -18,9 +19,7 @@ ERRORS = (OSError, RuntimeError, subprocess.TimeoutExpired)
 
 def restore_wifi():
     # NetworkManager remembers radio changes across service restarts and boots.
-    if WIFI.exists():
-        nm('radio', 'wifi', 'on', timeout=4)
-        WIFI.unlink()
+    standby_network.restore(WIFI, nm)
 
 
 def save_power(stack):
@@ -86,13 +85,13 @@ def standby(stop, alive, wake_requested, browser=None, compositor=None):
                                       for s in wake.SYS.glob('class/drm/card*-HDMI-*/status')):
             stack.callback(cec, adapters[0], '--image-view-on')
             cec(adapters[0], '--standby')
-        if nm('radio', 'wifi', timeout=4) == 'enabled':
-            connected = wifi_connected()
-            WIFI.touch(mode=0o600)
-            stack.callback(restore_wifi)
-            nm('radio', 'wifi', 'off', timeout=4)
-        else:
-            connected = False
+        with standby_network.guard():
+            if nm('radio', 'wifi', timeout=4) == 'enabled':
+                connected = wifi_connected()
+                stack.callback(restore_wifi)
+                standby_network.park(WIFI, nm)
+            else:
+                connected = False
         while not stop.is_set() and alive() and not wake_requested.wait(1):
             pass
     # Give a previously connected streaming app a chance to regain its network.

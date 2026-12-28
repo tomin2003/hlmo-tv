@@ -19,7 +19,9 @@ class Standby(unittest.TestCase):
         self.radio = Mock(return_value='enabled')
         self.stop = threading.Event()
         self.key = threading.Event()
-        for item in (patch.object(sb, 'WIFI', self.root/'wifi'), patch.object(sb, 'idle', Idle()),
+        for item in (patch.object(sb, 'WIFI', self.root/'wifi'),
+                     patch.object(sb.standby_network, 'GUARD', self.root/'guard'),
+                     patch.object(sb.standby_network, 'LEASE', self.root/'lease'), patch.object(sb, 'idle', Idle()),
                      patch.object(sb.wake, 'SYS', self.root), patch.object(sb, 'nm', self.radio),
                      patch.object(sb, 'execute')):
             item.start()

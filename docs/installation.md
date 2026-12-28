@@ -5,7 +5,7 @@ Build the two hybrid ISOs as described in the README. Each supports BIOS or UEFI
 1. Boot the ISO with a disposable target disk first. Choose the live entry to check the display, sound and remote.
 2. Select the installer entry on the live ISO for an offline installation, or boot the netinstall ISO for an online hardware-aware installation. Choose locale, target disk and partition layout in Debian Installer. Configure the network if using netinstall. Read the device model, capacity and final write confirmation. Disk selection and confirmation are interactive.
 3. Use the appliance account name `hlmotv` if prompted. Supply your own password. In UEFI mode, allow the installer to configure an EFI System Partition on the target. In BIOS mode, select the target disk for GRUB.
-4. Remove the ISO and boot the installed disk. Open Settings → Storage. It should report Installed. SSH should start disabled. Enabling SSH should generate host keys unique to this installation.
+4. Remove the ISO and boot the installed disk. Open Settings → System → Storage & persistence. It should report Installed. SSH should start disabled. Enabling SSH should generate host keys unique to this installation.
 
 The offline installer copies the bundled driver set and restores the Debian APT sources for future updates. The netinstaller handles network firmware and saves its network configuration through NetworkManager. Its target receives CPU microcode and graphics packages based on detected PCI devices, with NVIDIA's Debian detection tool determining eligibility for the bundled driver series. Live-session login data stays on its own volume. Test the installer with the persistent drive disconnected to reduce ambiguity at target selection.
 

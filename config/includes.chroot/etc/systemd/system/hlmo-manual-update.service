@@ -8,6 +8,7 @@ Wants=network-online.target
 Type=oneshot
 UMask=0077
 ExecStart=/usr/bin/systemd-inhibit --what=sleep --mode=block --who=HLMO --why=Package-update /usr/bin/python3 /opt/hlmo-tv/update_runner.py manual
+ExecStopPost=/usr/bin/python3 /opt/hlmo-tv/standby_network.py
 TimeoutStartSec=2h
 Nice=10
 IOSchedulingClass=idle

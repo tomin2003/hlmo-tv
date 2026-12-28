@@ -4,7 +4,7 @@ const root='config/includes.chroot/opt/hlmo-tv/static/';
 const read=name=>fs.readFileSync(root+name+'.js','utf8');
 const cues=[],events={};
 const button=(x,y,dataset={})=>({dataset,getBoundingClientRect:()=>({left:x,right:x+20,top:y,bottom:y+20})});
-const a=button(0,0),b=button(30,0),cat=button(0,60,{category:'appearance'}),row=button(50,60);
+const a=button(0,0),b=button(30,0),cat=button(0,60,{category:'preferences'}),row=button(50,60);
 let detailRows=[row];
 const details={contains:v=>detailRows.includes(v),scrollTop:0,clientHeight:100,
  getBoundingClientRect:()=>({top:60,bottom:160})},categories={contains:v=>v===cat};
@@ -12,7 +12,7 @@ const prompt={hidden:true,querySelector:()=>null},settings={hidden:true},home={h
 const doc={activeElement:a,addEventListener:(name,fn)=>events[name]=fn};
 let list=[a,b],resolve;
 const elements={'#settings':settings,'#home':home,'#categories':categories,'#settings-button':b,
- '#back':{},'#audio-button':{},'#power-button':{},'[data-category="appearance"]':cat};
+ '#back':{},'#audio-button':{},'#power-button':{},'[data-category="preferences"]':cat};
 const ctx=vm.createContext({
  document:doc,$:s=>elements[s]||{},$$:()=>[],details,prompt,category:'network',generation:0,
  controls:r=>r===details?detailRows:r===categories?[cat]:list,

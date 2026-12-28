@@ -66,7 +66,7 @@ function navigate(key) {
         if(inDetails&&key==='ArrowUp'&&current.getBoundingClientRect().bottom<=details.getBoundingClientRect().top){
             focus(current);return;
         }
-        if(inDetails&&['network','storage','updates','display'].includes(category)&&['ArrowUp','ArrowDown'].includes(key)){
+        if(inDetails&&['network','system','preferences','updates','display'].includes(category)&&['ArrowUp','ArrowDown'].includes(key)){
             const rows=controls(details),i=rows.indexOf(current);
             const next=i+(key==='ArrowUp'?-1:1);
             if(next>=0&&next<rows.length){focus(rows[next]);if(next===0)details.scrollTop=0;return}

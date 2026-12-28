@@ -1,4 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+function timeMenu(d){
+    heading('Date & time');
+    if(d.error){empty(d.error);row(details,'Refresh date & time','','↻',()=>refreshCategory('preferences','time-refresh'),'time-refresh');return}
+    row(details,'Automatic date & time','Synchronize with internet time',d.ntp?'On':'Off',()=>action('time','ntp',{on:!d.ntp}),'ntp');
+    row(details,'Time zone',prettyZone(d.zone),'›',()=>zonePicker(d),'timezone');
+    row(details,'24-hour format','Clock display',d.format==='24'?'On':'Off',()=>action('time','format',{format:d.format==='24'?'12':'24'}),'clock-format');
+}
 function prettyZone(z){return z.replace(/_/g,' ').replace(/\//g,' / ')}
 function zonePicker(d,region=null){
     const groups=new Map();
