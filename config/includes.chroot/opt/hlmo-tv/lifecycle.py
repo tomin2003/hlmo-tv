@@ -32,7 +32,7 @@ def run(app,commands,recovery,display_state,apps,user_agent):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     input_thread = threading.Thread(target=input_worker, args=(stop,commands,mixer_state), daemon=True)
     input_thread.start()
-    idle.busy = lambda: bool(display_state.preview or pairing.busy or settings.lock.locked()
+    idle.busy = lambda: bool(display_state.preview or pairing.busy or settings.first_boot.active() or settings.lock.locked()
                              or settings.volumes.lock.locked() or settings.updates.lock.locked())
     power_thread = threading.Thread(target=idle.run, args=(stop,), daemon=True)
     power_thread.start()
@@ -278,4 +278,5 @@ def run(app,commands,recovery,display_state,apps,user_agent):
         close()
         server.shutdown()
         server.server_close()
+
 

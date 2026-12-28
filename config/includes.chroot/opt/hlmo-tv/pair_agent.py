@@ -5,7 +5,7 @@ import socket
 import sys
 import time
 from gi.repository import Gio, GLib
-from bluetooth_input import HID, input_present
+from bluetooth_input import HID, input_present, advertised_input
 
 DEVICE = 'org.bluez.Device1'
 MANAGER = 'org.bluez.AgentManager1'
@@ -31,9 +31,10 @@ def interface():
 
 
 class Pairing:
-    def __init__(self, channel, mac):
+    def __init__(self, channel, mac, automatic=False):
         self.channel = channel
         self.mac = mac.upper()
+        self.automatic = automatic
         self.loop = GLib.MainLoop()
         self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
         self.owner = self.bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus',
@@ -83,6 +84,17 @@ class Pairing:
             return
         self.clear()
         self.serial += 1
+        if self.automatic:
+            # Just Works is scoped to the selected, freshly discovered remote.
+            # Never auto-confirm numeric comparison, passkeys or unrelated services.
+            allowed = method == 'RequestAuthorization' or (
+                method == 'AuthorizeService' and args[1].lower() in HID)
+            if allowed:
+                invocation.return_value(None)
+                return
+            invocation.return_dbus_error('org.bluez.Error.Rejected', 'Manual confirmation required')
+            self.finish('This remote requires manual Bluetooth pairing.', True)
+            return
         if method.startswith('Display'):
             code = str(args[1]) if method == 'DisplayPinCode' else f'{args[1]:06d}'
             kind, message = 'display', f'Type {code} on the Bluetooth device, then Enter'
@@ -134,6 +146,12 @@ class Pairing:
         addresses = {self.mac, props.get('Address', '').upper()}
         if (props.get('Connected') and props.get('ServicesResolved') and
                 input_present(addresses)):
+            if self.automatic:
+                try:
+                    self.call(self.path, PROPS, 'Set', GLib.Variant('(ssv)',
+                              (DEVICE, 'Trusted', GLib.Variant('b', True))))
+                except GLib.Error:
+                    return self.finish('Could not trust connected remote.')
             return self.finish('')
         if time.monotonic() >= self.until:
             return self.finish('Paired, but no input detected. Wake the remote and reconnect.')
@@ -147,9 +165,15 @@ class Pairing:
             props = self.properties()
             if not props.get('Paired'):
                 return self.finish('Pairing did not complete.')
-            self.call(self.path, PROPS, 'Set', GLib.Variant('(ssv)',
-                      (DEVICE, 'Trusted', GLib.Variant('b', True))))
-            if self.hid or HID.intersection(props.get('UUIDs', [])):
+            if not self.automatic:
+                self.call(self.path, PROPS, 'Set', GLib.Variant('(ssv)',
+                          (DEVICE, 'Trusted', GLib.Variant('b', True))))
+            if self.automatic and not props.get('Connected'):
+                # Pairing alone is not sufficient. Initiate the connection
+                # and let the existing input readiness probe verify it.
+                self.bus.call(self.owner, self.path, DEVICE, 'Connect', None, None,
+                              Gio.DBusCallFlags.NONE, 15000, None, None)
+            if self.automatic or self.hid or HID.intersection(props.get('UUIDs', [])):
                 self.until = time.monotonic() + 15
                 GLib.timeout_add(500, self.ready)
             else:
@@ -164,13 +188,15 @@ class Pairing:
         if len(matches) != 1:
             return 'Cannot identify accessory. Scan again.'
         self.path, props = matches[0]
+        if self.automatic and (props.get('Paired') or props.get('Blocked') or not advertised_input(props)):
+            return 'Remote is no longer eligible for automatic pairing. Use manual setup.'
         self.hid = bool(HID.intersection(props.get('UUIDs', [])))
         node = interface()
         self.bus.register_object(AGENT, node.interfaces[0], self.agent, None, None)
         self.bus.signal_subscribe('org.freedesktop.DBus', 'org.freedesktop.DBus',
             'NameOwnerChanged', '/org/freedesktop/DBus', 'org.bluez', Gio.DBusSignalFlags.NONE,
             lambda *_: self.finish('Bluetooth restarted. Try again.'))
-        self.call('/org/bluez', MANAGER, 'RegisterAgent', GLib.Variant('(os)', (AGENT, 'KeyboardDisplay')))
+        self.call('/org/bluez', MANAGER, 'RegisterAgent', GLib.Variant('(os)', (AGENT, 'NoInputNoOutput' if self.automatic else 'KeyboardDisplay')))
         try:
             GLib.io_add_watch(self.channel.fileno(), GLib.PRIORITY_DEFAULT, GLib.IO_IN, self.receive)
             self.pairing = True
@@ -189,7 +215,8 @@ class Pairing:
 if __name__ == '__main__':
     with socket.socket(fileno=int(sys.argv[2])) as channel:
         try:
-            result = Pairing(channel, sys.argv[1]).run()
+            result = Pairing(channel, sys.argv[1], len(sys.argv)>3 and sys.argv[3]=='automatic').run()
         except GLib.Error as exc:
             result = exc.message
         channel.send(json.dumps({'result': result}).encode())
+

@@ -1,7 +1,7 @@
 # v0.24.0-rc.1 (2026-12-28)
 
 - Offer guided graphical installation with a locked appliance account, a whole-disk layout and explicit disk-write confirmation.
-- Offer an optional themed Bluetooth remote setup after installation or factory reset; reuse the existing pairing agent and retain settings and pairings on updates.
+- Offer an optional themed Bluetooth remote setup after installation or factory reset. Discover a single advertising input device, pair and verify it automatically, then continue to Home without keyboard interaction. Keep manual pairing for ambiguous or PIN-protected devices.
 
 # v0.23.0 (2026-12-28)
 

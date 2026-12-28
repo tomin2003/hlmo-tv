@@ -39,7 +39,7 @@ Automatic control hints follow currently connected remotes, including custom map
 ## First boot
 
 1. Boot the normal live entry or choose Graphical install from the installer menu. Guided installation chooses the whole-disk layout; select the target drive and explicitly confirm destructive changes. No password is requested: the appliance account starts locked and SSH is disabled.
-2. On the first installed boot (or after a factory reset), choose **Set up remote** or **Skip for now**. Put the remote into pairing mode and use a keyboard/mouse to scan and pair. Test navigation, then choose **Continue to Home**. Existing installations are not prompted by normal updates. Open **Settings → System** to check storage mode.
+2. On the first installed boot (or after a factory reset), put the remote into pairing mode. HLMO TV searches for a single advertising Bluetooth input device, pairs and verifies input automatically, then continues to Home. Choose **Skip for now** or **Manual setup** using a keyboard or mouse if needed. Existing installations are not prompted by normal updates. Open **Settings → System** to check storage mode.
 3. Connect to the network in **Settings → Network & Internet**.
 4. Set the Jellyfin server under **Applications**. A bare hostname uses HTTP port 8096; a full HTTPS URL preserves the specified port and reverse-proxy path. YouTube uses the existing TV user agent.
 5. Pair a Bluetooth remote under **Bluetooth**, and optionally map it under **Remote & input**. Connected Bluetooth headphones are preferred automatically; HDMI and speaker outputs can also be selected under **Sound**.

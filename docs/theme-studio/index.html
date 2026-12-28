@@ -122,6 +122,8 @@ footer{color:var(--muted);font-size:.7em;flex:none;white-space:nowrap}
 #prompt.first-boot p{max-width:29em;margin:.2em 0 .4em;line-height:1.5}
 #prompt.first-boot .dialog-actions{justify-content:center;flex-wrap:wrap;width:100%}
 [data-theme=sakura] #prompt.first-boot .setup-icon{filter:brightness(.35)}
+
+#prompt.first-boot .setup-status{min-height:1.6em;color:var(--accent);font-weight:600}
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Shared by the launcher and the isolated power and volume overlays. */
 :root,[data-theme]{
@@ -1509,15 +1511,22 @@ function soundMenu(d){
 }
 let firstBootActive=false;
 let firstBootFinishing=false;
+let firstBootRun=0;
+function exitFirstBoot(){
+    firstBootRun++;firstBootActive=false;
+    delete document.documentElement.dataset.firstBoot;
+    promptCancel=null;home();
+}
 async function finishFirstBoot(){
     if(firstBootFinishing)return;
-    firstBootFinishing=true;
+    firstBootFinishing=true;firstBootRun++;
     try{
         await api(endpoint(&#x27;first-boot&#x27;,&#x27;complete&#x27;),{confirmed:true});
-        firstBootActive=false;
-        delete document.documentElement.dataset.firstBoot;
-        home();
-    }catch(e){showFailure(e.message)}
+        exitFirstBoot();
+    }catch(e){
+        const status=prompt.querySelector(&#x27;.setup-status&#x27;);
+        if(status)status.textContent=e.message;else showFailure(e.message);
+    }
     finally{firstBootFinishing=false}
 }
 function startFirstBoot(){
@@ -1528,13 +1537,57 @@ function startFirstBoot(){
     const icon=el(&#x27;img&#x27;,undefined,prompt,&#x27;setup-icon&#x27;);
     icon.src=$(&#x27;#bt-icon&#x27;).src;icon.alt=&#x27;&#x27;;
     el(&#x27;h3&#x27;,&#x27;Connect your remote&#x27;,prompt);
-    el(&#x27;p&#x27;,&#x27;Put your Bluetooth remote in pairing mode. Use a keyboard or mouse to complete setup, or skip and pair a remote later.&#x27;,prompt,&#x27;sub&#x27;);
+    el(&#x27;p&#x27;,&#x27;Put your Bluetooth remote in pairing mode. HLMO TV will discover and connect to it automatically.&#x27;,prompt,&#x27;sub&#x27;);
+    const state=el(&#x27;p&#x27;,&#x27;Searching for your remote…&#x27;,prompt,&#x27;setup-status&#x27;);
+    state.setAttribute(&#x27;role&#x27;,&#x27;status&#x27;);
+    state.setAttribute(&#x27;aria-live&#x27;,&#x27;polite&#x27;);
     const actions=dialogActions();
-    const pair=button(actions,&#x27;Set up remote&#x27;,()=&gt;{
-        openSettings(&#x27;accessories&#x27;);
+    const retry=button(actions,&#x27;Try again&#x27;,()=&gt;search());
+    retry.hidden=true;
+    const manual=button(actions,&#x27;Manual setup&#x27;,async()=&gt;{
+        if(firstBootFinishing)return;
+        firstBootFinishing=true;firstBootRun++;
+        state.textContent=&#x27;Stopping automatic search…&#x27;;
+        try{
+            await api(endpoint(&#x27;first-boot&#x27;,&#x27;stop&#x27;),{});
+            promptCancel=null;openSettings(&#x27;accessories&#x27;);
+        }catch(e){state.textContent=e.message;retry.hidden=false}
+        finally{firstBootFinishing=false}
     });
-    button(actions,&#x27;Skip for now&#x27;,finishFirstBoot);
-    focus(pair);
+    const skip=button(actions,&#x27;Skip for now&#x27;,finishFirstBoot);
+    promptCancel=finishFirstBoot;
+    focus(skip);
+    async function search(){
+        if(firstBootFinishing)return;
+        const run=++firstBootRun;
+        retry.hidden=true;
+        state.textContent=&#x27;Searching for your remote…&#x27;;
+        const current=()=&gt;run===firstBootRun&amp;&amp;firstBootActive;
+        async function display(d){
+            if(!current())return;
+            if(d.phase===&#x27;paired&#x27;||!d.pending){
+                state.textContent=d.name?&#x27;Connected to &#x27;+d.name+&#x27;!&#x27;:&#x27;Remote setup complete.&#x27;;
+                // No confirmation button required, even after pairing.
+                setTimeout(()=&gt;{if(current())exitFirstBoot()},1200);
+                return;
+            }
+            if(d.phase===&#x27;manual&#x27;||d.phase===&#x27;timeout&#x27;||d.phase===&#x27;idle&#x27;){
+                state.textContent=d.error||&#x27;Automatic setup stopped. Try again or pair manually.&#x27;;
+                retry.hidden=false;
+                return;
+            }
+            state.textContent=d.phase===&#x27;pairing&#x27;?&#x27;Connecting to &#x27;+d.name+&#x27;…&#x27;:&#x27;Searching for your remote…&#x27;;
+            setTimeout(poll,750);
+        }
+        async function poll(){
+            if(!current())return;
+            try{await display(await api(endpoint(&#x27;first-boot&#x27;)))}
+            catch(e){if(current()){state.textContent=e.message;retry.hidden=false}}
+        }
+        try{await display(await api(endpoint(&#x27;first-boot&#x27;,&#x27;start&#x27;),{}))}
+        catch(e){if(current()){state.textContent=e.message;retry.hidden=false}}
+    }
+    search();
 }
 function render(c,d,section=&#x27;&#x27;){
     details.replaceChildren();

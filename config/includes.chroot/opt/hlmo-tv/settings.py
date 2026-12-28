@@ -57,7 +57,7 @@ def status(category):
     if category=='display-page': return dict(display=optional_section(lambda: status('display')), audio=optional_section(audio_status), appearance=preferences(device.read()))
     if category=='system-page': return dict(system=optional_section(system_page_status), power=optional_section(power_status))
     if category=='preferences': return dict(appearance=preferences(device.read()), time=optional_section(date), apps={'jellyfin':device.read()['jellyfin']})
-    if category=='first-boot': return {'pending': first_boot.pending()}
+    if category=='first-boot': return first_boot.status()
     if category=='appearance': return preferences(device.read())
     if category=='storage': return volumes.status()
     if category=='updates': return updates.status()
@@ -96,8 +96,11 @@ def change(category,action):
         if not isinstance(v,str) or not v or '\0' in v or len(v)>256: abort(400)
         return v
     if category=='first-boot':
-        if action!='complete' or d.get('confirmed') is not True:abort(400)
-        return first_boot.complete()
+        with lock:
+            if action=='start':return first_boot.start()
+            if action=='stop':return first_boot.stop()
+            if action=='complete' and d.get('confirmed') is True:return first_boot.complete()
+        abort(400)
     if category=='appearance':
         options = {'theme': THEMES, 'hints': HINTS, 'sounds': SOUNDS}
         if action not in options or d.get('value') not in options[action]: abort(400)
@@ -219,7 +222,7 @@ def change(category,action):
             return network()
         if category=='bluetooth':
             from pairing import status as pairing_status
-            if pairing_status()['busy']:
+            if first_boot.active() or pairing_status()['busy']:
                 raise RuntimeError('Pairing in progress. Wait for it to finish before changing Bluetooth settings.')
             if action=='radio': set_power(d.get('on') is True)
             elif action=='scan': discover()

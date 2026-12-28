@@ -17,6 +17,7 @@ path = '/org/bluez/hci0/dev_00_11_22_33_44_55'
 props = {'Address': GLib.Variant('s', mac), 'Paired': GLib.Variant('b', True)}
 calls = []
 nodes = []
+automatic_auth = False
 
 
 def service(conn, sender, obj, iface, method, params, invocation):
@@ -27,11 +28,14 @@ def service(conn, sender, obj, iface, method, params, invocation):
         def confirm(connection, result):
             try:
                 connection.call_finish(result)
+                props['Paired'] = GLib.Variant('b', True)
                 invocation.return_value(None)
             except GLib.Error:
                 invocation.return_dbus_error('org.bluez.Error.AuthenticationCanceled', 'cancelled')
-        conn.call(sender, agent.AGENT, 'org.bluez.Agent1', 'RequestConfirmation',
-                  GLib.Variant('(ou)', (path, 123456)), None, Gio.DBusCallFlags.NONE, 5000, None, confirm)
+        method = 'RequestAuthorization' if automatic_auth else 'RequestConfirmation'
+        parameters = GLib.Variant('(o)', (path,)) if automatic_auth else GLib.Variant('(ou)', (path, 123456))
+        conn.call(sender, agent.AGENT, 'org.bluez.Agent1', method,
+                  parameters, None, Gio.DBusCallFlags.NONE, 5000, None, confirm)
     elif method == 'GetAll':
         invocation.return_value(GLib.Variant('(a{sv})', (props,)))
     else:
@@ -60,11 +64,32 @@ def wait(condition):
 
 export('/', 'org.freedesktop.DBus.ObjectManager', [('GetManagedObjects', '', ['a{oa{sa{sv}}}'])])
 export('/org/bluez', agent.MANAGER, [('RegisterAgent', 'os', ''), ('UnregisterAgent', 'o', '')])
-export(path, agent.DEVICE, [('Pair', '', ''), ('CancelPairing', '', '')])
+export(path, agent.DEVICE, [('Pair', '', ''), ('CancelPairing', '', ''), ('Connect', '', '')])
 export(path, agent.PROPS, [('GetAll', 's', ['a{sv}']), ('Set', 'ssv', '')])
 bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
               'RequestName', GLib.Variant('(su)', ('org.bluez', 0)), None, Gio.DBusCallFlags.NONE, 2000, None)
-for mode in ('accept', 'cancel', 'hid', 'restart'):
+for mode in ('accept', 'cancel', 'hid', 'auto-auth', 'auto-pin', 'restart'):
+    if mode.startswith('auto-'):
+        automatic_auth = mode == 'auto-auth'
+        props['Paired'] = GLib.Variant('b', False)
+        props['UUIDs'] = GLib.Variant('as', list(agent.HID))
+        calls.clear()
+        attempt = pairing.pair(mac, automatic=True)
+        if automatic_auth:
+            wait(lambda: 'Connect' in calls or not pairing.status()['busy'])
+            assert pairing.status()['busy'] and not pairing.status()['prompt']
+            assert 'Set' not in calls, 'Automatic pairing trusted a device without verified input'
+            pairing.reply(dict(attempt=attempt,cancel=True))
+        wait(lambda: not pairing.status()['busy'])
+        assert pairing.status()['error'], pairing.status()
+        assert 'Set' not in calls
+        assert 'UnregisterAgent' in calls
+        if mode=='auto-pin':
+            assert 'manual' in pairing.status()['error'].lower()
+        automatic_auth=False
+        props['Paired']=GLib.Variant('b',True)
+        print('PASS private D-Bus pairing',mode)
+        continue
     if mode == 'hid':
         props['UUIDs'] = GLib.Variant('as', list(agent.HID))
     calls.clear()
@@ -111,3 +136,4 @@ with tempfile.TemporaryDirectory() as tmp:
     (node/'capabilities/ev').write_text('1')
     assert not agent.input_present({mac}, root)
 print('PASS Bluetooth evdev identity and key capability')
+

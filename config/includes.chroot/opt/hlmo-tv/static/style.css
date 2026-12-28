@@ -90,3 +90,5 @@ footer{color:var(--muted);font-size:.7em;flex:none;white-space:nowrap}
 #prompt.first-boot p{max-width:29em;margin:.2em 0 .4em;line-height:1.5}
 #prompt.first-boot .dialog-actions{justify-content:center;flex-wrap:wrap;width:100%}
 [data-theme=sakura] #prompt.first-boot .setup-icon{filter:brightness(.35)}
+
+#prompt.first-boot .setup-status{min-height:1.6em;color:var(--accent);font-weight:600}

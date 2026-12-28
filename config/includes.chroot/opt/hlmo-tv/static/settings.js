@@ -20,15 +20,22 @@ function soundMenu(d){
 }
 let firstBootActive=false;
 let firstBootFinishing=false;
+let firstBootRun=0;
+function exitFirstBoot(){
+    firstBootRun++;firstBootActive=false;
+    delete document.documentElement.dataset.firstBoot;
+    promptCancel=null;home();
+}
 async function finishFirstBoot(){
     if(firstBootFinishing)return;
-    firstBootFinishing=true;
+    firstBootFinishing=true;firstBootRun++;
     try{
         await api(endpoint('first-boot','complete'),{confirmed:true});
-        firstBootActive=false;
-        delete document.documentElement.dataset.firstBoot;
-        home();
-    }catch(e){showFailure(e.message)}
+        exitFirstBoot();
+    }catch(e){
+        const status=prompt.querySelector('.setup-status');
+        if(status)status.textContent=e.message;else showFailure(e.message);
+    }
     finally{firstBootFinishing=false}
 }
 function startFirstBoot(){
@@ -39,13 +46,57 @@ function startFirstBoot(){
     const icon=el('img',undefined,prompt,'setup-icon');
     icon.src=$('#bt-icon').src;icon.alt='';
     el('h3','Connect your remote',prompt);
-    el('p','Put your Bluetooth remote in pairing mode. Use a keyboard or mouse to complete setup, or skip and pair a remote later.',prompt,'sub');
+    el('p','Put your Bluetooth remote in pairing mode. HLMO TV will discover and connect to it automatically.',prompt,'sub');
+    const state=el('p','Searching for your remote…',prompt,'setup-status');
+    state.setAttribute('role','status');
+    state.setAttribute('aria-live','polite');
     const actions=dialogActions();
-    const pair=button(actions,'Set up remote',()=>{
-        openSettings('accessories');
+    const retry=button(actions,'Try again',()=>search());
+    retry.hidden=true;
+    const manual=button(actions,'Manual setup',async()=>{
+        if(firstBootFinishing)return;
+        firstBootFinishing=true;firstBootRun++;
+        state.textContent='Stopping automatic search…';
+        try{
+            await api(endpoint('first-boot','stop'),{});
+            promptCancel=null;openSettings('accessories');
+        }catch(e){state.textContent=e.message;retry.hidden=false}
+        finally{firstBootFinishing=false}
     });
-    button(actions,'Skip for now',finishFirstBoot);
-    focus(pair);
+    const skip=button(actions,'Skip for now',finishFirstBoot);
+    promptCancel=finishFirstBoot;
+    focus(skip);
+    async function search(){
+        if(firstBootFinishing)return;
+        const run=++firstBootRun;
+        retry.hidden=true;
+        state.textContent='Searching for your remote…';
+        const current=()=>run===firstBootRun&&firstBootActive;
+        async function display(d){
+            if(!current())return;
+            if(d.phase==='paired'||!d.pending){
+                state.textContent=d.name?'Connected to '+d.name+'!':'Remote setup complete.';
+                // No confirmation button required, even after pairing.
+                setTimeout(()=>{if(current())exitFirstBoot()},1200);
+                return;
+            }
+            if(d.phase==='manual'||d.phase==='timeout'||d.phase==='idle'){
+                state.textContent=d.error||'Automatic setup stopped. Try again or pair manually.';
+                retry.hidden=false;
+                return;
+            }
+            state.textContent=d.phase==='pairing'?'Connecting to '+d.name+'…':'Searching for your remote…';
+            setTimeout(poll,750);
+        }
+        async function poll(){
+            if(!current())return;
+            try{await display(await api(endpoint('first-boot')))}
+            catch(e){if(current()){state.textContent=e.message;retry.hidden=false}}
+        }
+        try{await display(await api(endpoint('first-boot','start'),{}))}
+        catch(e){if(current()){state.textContent=e.message;retry.hidden=false}}
+    }
+    search();
 }
 function render(c,d,section=''){
     details.replaceChildren();

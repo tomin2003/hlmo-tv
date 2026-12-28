@@ -42,7 +42,7 @@ def reply(data):
         pending = None
 
 
-def pair(mac):
+def pair(mac, automatic=False):
     global busy, error, attempt, channel
     with lock:
         if busy:
@@ -53,7 +53,7 @@ def pair(mac):
         attempt = secrets.token_hex(12)
         busy, error = True, ''
         try:
-            threading.Thread(target=worker, args=(mac, parent, child), daemon=True).start()
+            threading.Thread(target=worker, args=(mac, parent, child, automatic), daemon=True).start()
         except Exception:
             parent.close()
             child.close()
@@ -62,11 +62,11 @@ def pair(mac):
         return attempt
 
 
-def worker(mac, parent, child):
+def worker(mac, parent, child, automatic=False):
     global busy, pending, error, channel
     result = 'Bluetooth pairing agent stopped. Try again.'
     try:
-        with subprocess.Popen([sys.executable, str(helper), mac, str(child.fileno())],
+        with subprocess.Popen([sys.executable, str(helper), mac, str(child.fileno())] + (['automatic'] if automatic else []),
                               pass_fds=(child.fileno(),)) as proc:
             child.close()
             try:
@@ -96,3 +96,4 @@ def worker(mac, parent, child):
             parent.close()
             child.close()
             busy, pending, channel, error = False, None, None, result
+
