@@ -26,6 +26,11 @@ class InstallerUI(unittest.TestCase):
             return subprocess.run([ui/'setup', 'preview', ui/'regions', disks, keys, png],
                                   capture_output=True, text=True)
 
+        self.assertTrue((ui/'wallpaper.png').read_bytes().startswith(b'\x89PNG'))
+        self.assertTrue((self.root/'usr/share/graphics/logo_debian.png').read_bytes().startswith(b'\x89PNG'))
+        theme = (self.root/'etc/gtk-2.0/gtkrc').read_text()
+        self.assertIn('/hlmo/wallpaper.png', theme)
+        self.assertIn('GtkProgressBar', theme)
         self.assertIn('Hungary\tEurope/Budapest\tHU', (ui/'regions').read_text())
         (ui/'regions').write_text('Austria\tEurope/Vienna\tAT\nHungary\tEurope/Budapest\tHU\n')
         self.assertEqual(preview('h+>+').stdout, '/dev/nvme0n1 Europe/Budapest HU\n')
@@ -40,7 +45,7 @@ class InstallerUI(unittest.TestCase):
         disks.write_text('')
         self.assertEqual(preview('++').returncode, 2)
 
-    def bridge(self, action):
+    def bridge(self, action, model=None, vendor=None, expected='Drive'):
         # Substitute a private filesystem for the kernel, disk nodes and d-i.
         root = self.root
         for path in ('sys/block', 'proc/self', 'tmp/.X11-unix', 'dev', 'hlmo'):
@@ -54,6 +59,12 @@ class InstallerUI(unittest.TestCase):
             (disk/'holders').mkdir(parents=True)
             for attr, value in [('dev', f'8:{i*16}'), ('ro', int(i == 1)), ('size', 60000), ('diskseq', i)]:
                 (disk/attr).write_text(str(value))
+        attrs = root/'sys/block/sdd/device'
+        attrs.mkdir()
+        if model is not None:
+            (attrs/'model').write_text(model)
+        if vendor is not None:
+            (attrs/'vendor').write_text(vendor)
         (root/'sys/block/sda/sda1').mkdir()
         (root/'sys/block/sda/sda1/dev').write_text('8:1')
         (root/'sys/block/sdc/holders/dm-0').touch()
@@ -69,13 +80,23 @@ class InstallerUI(unittest.TestCase):
         # dash disallows hyphens in shell function names.
         script = (mocks+script).replace('list-devices', 'list_devices').replace('debconf-set', 'debconf_set')
         result = subprocess.run(['sh', '-ec', script], cwd=root, capture_output=True, text=True)
-        self.assertEqual((root/'tmp/hlmo-install/disks').read_text().split(), ['/dev/sdd','60000','3','Drive'])
+        self.assertEqual((root/'tmp/hlmo-install/disks').read_text().splitlines(), [f'/dev/sdd\t60000\t3\t{expected}'])
         return result
 
     def test_busy_and_read_only_excluded(self):
         result = self.bridge(':')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.splitlines(), ['partman-auto/disk /dev/sdd', 'grub-installer/bootdev /dev/sdd'])
+
+    def test_vmware_model_and_vendor(self):
+        result = self.bridge(':', model='Virtual disk    \n', vendor='VMware  \n',
+                             expected='VMware Virtual disk')
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_model_with_control_characters(self):
+        result = self.bridge(':', model='ACME SSD\t(SATA)\n', vendor='ACME',
+                             expected='ACME SSD (SATA)')
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_disk_replaced(self):
         result = self.bridge('echo 99 > sys/block/sdd/diskseq')

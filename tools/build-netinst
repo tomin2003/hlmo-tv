@@ -53,8 +53,7 @@ mkdir "$work/preseed"
 sh config/installer/build "$work/preseed"
 cp config/netinst/preseed.cfg "$work/preseed/preseed.cfg"
 banner=usr/share/graphics/logo_debian.png
-mkdir -p "$work/preseed/$(dirname "$banner")"
-cp "config/includes.installer/$banner" "$work/preseed/$banner"
+test -s "$work/preseed/$banner"
 # d-i supports an initrd preseed, including both graphical and text boot paths.
 for initrd in install.amd/initrd.gz install.amd/gtk/initrd.gz; do
     test -f "$work/disc/$initrd"
@@ -64,7 +63,7 @@ for initrd in install.amd/initrd.gz install.amd/gtk/initrd.gz; do
         {
             printf '%s\n' preseed.cfg hlmo hlmo/choose hlmo/finish
             if [[ "$initrd" == */gtk/* ]]; then
-                printf '%s\n' "$banner" etc/gtk-2.0 hlmo/setup hlmo/regions hlmo/start etc/gtk-2.0/gtkrc root/.gtkrc-2.0
+                printf '%s\n' "$banner" etc/gtk-2.0 hlmo/setup hlmo/regions hlmo/start hlmo/wallpaper.png etc/gtk-2.0/gtkrc root/.gtkrc-2.0
             fi
         } |
             cpio --quiet -o -A -H newc --owner=0:0 -F "$work/initrd"
@@ -75,7 +74,7 @@ for initrd in install.amd/initrd.gz install.amd/gtk/initrd.gz; do
     # duplicate members. Verify the last entry for each path, as boot sees it.
     components=(preseed.cfg hlmo/choose hlmo/finish)
     if [[ "$initrd" == */gtk/* ]]; then
-        components+=("$banner" hlmo/setup hlmo/regions hlmo/start etc/gtk-2.0/gtkrc root/.gtkrc-2.0)
+        components+=("$banner" hlmo/setup hlmo/regions hlmo/start hlmo/wallpaper.png etc/gtk-2.0/gtkrc root/.gtkrc-2.0)
     fi
     check=$(mktemp -d "$work/verify.XXXXXXXX")
     (

@@ -146,15 +146,15 @@ static void progress(void) {
         }
         fclose(f);
     }
-    label(100,220,43,WHITE,"Installing HLMO TV",1,910);
-    label(100,284,25,BLUE,phase,0,900);
-    box(100,329,900,8,4,0x354968);
+    label(65,220,39,WHITE,"Installing HLMO TV",0,940);
+    label(65,284,25,BLUE,phase,0,950);
+    box(65,329,970,8,4,0x354968);
     int position=tick%148;
-    box(100+(position>74?148-position:position)*10,329,160,8,4,BLUE);
-    label(100,391,19,MUTED,"Keep the computer powered on until installation finishes.",0,900);
-    label(100,452,18,WHITE,details?"Enter   Hide details":"Enter   Show details",1,500);
+    box(65+(position>74?148-position:position)*10,329,160,8,4,BLUE);
+    label(65,391,19,MUTED,"Keep the computer powered on until installation finishes.",0,900);
+    label(65,452,18,WHITE,details?"Enter   Hide details":"Enter   Show details",1,500);
     if (details) for (int i=n>5?n-5:0,j=0;i<n;i++,j++)
-        label(100,493+j*26,15,MUTED,history[i%5],0,910);
+        label(65,493+j*26,15,MUTED,history[i%5],0,910);
 }
 static void draw(void) {
     cairo_save(cr);
@@ -190,8 +190,8 @@ static void draw(void) {
             int y=134+(i-top)*55, active=i==current;
             if(active) box(392,y-2,648,52,10,FOCUS);
             box(394,y,644,48,8,active?0x275885:SURFACE);
-            label(414,y+31,18,WHITE,stage==ZONE?items[i].detail:items[i].label,0,drive?329:570);
-            if(drive) label(752,y+30,14,MUTED,items[i].detail,0,264);
+            label(414,y+(drive?21:31),18,WHITE,stage==ZONE?items[i].detail:items[i].label,0,570);
+            if(drive) label(414,y+42,13,MUTED,items[i].detail,0,570);
             else if(stage==COUNTRY && first[i+1]-first[i]>1) {
                 rgb(BLUE); cairo_set_line_width(cr,2);
                 cairo_move_to(cr,1008,y+18);

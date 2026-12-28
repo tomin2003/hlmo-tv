@@ -34,8 +34,25 @@ inventory() {
         [ "$busy" = false ] || continue
         sectors=$(cat "$sys/size")
         [ "$sectors" -gt 0 ] || continue
-        model=$(cat "$sys/device/model" 2>/dev/null || echo Drive)
-        model=$(printf '%s' "$model" | LC_ALL=C tr -cd '[:alnum:] ._+-')
+        # BusyBox tr does not consistently support POSIX character classes.
+        # Keep the actual printable model, with vendor when available. Collapse
+        # padding and tabs; never allow a model to inject inventory records.
+        clean_label() {
+            LC_ALL=C tr -c ' -~' ' ' |
+                sed 's/  */ /g; s/^ //; s/ $//'
+        }
+        model=$(cat "$sys/device/model" 2>/dev/null | clean_label)
+        vendor=$(cat "$sys/device/vendor" 2>/dev/null | clean_label)
+        if [ -z "$model" ]; then
+            model=$(cat "$sys/device/name" 2>/dev/null | clean_label)
+        fi
+        if [ -z "$model" ]; then
+            model=Drive
+        fi
+        if [ -n "$vendor" ]; then
+            case "$model" in "$vendor"*) ;; *) model="$vendor $model";; esac
+        fi
+        model=$(printf '%s' "$model" | cut -c 1-160)
         # diskseq changes on hot-unplug/replacement even if /dev/sdX is reused.
         seq=$(cat "$sys/diskseq") || continue
         printf '%s\t%s\t%s\t%s\n' "$disk" "$sectors" "$seq" "$model"
