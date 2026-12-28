@@ -64,7 +64,7 @@ for initrd in install.amd/initrd.gz install.amd/gtk/initrd.gz; do
         {
             printf '%s\n' preseed.cfg hlmo hlmo/choose hlmo/finish
             if [[ "$initrd" == */gtk/* ]]; then
-                printf '%s\n' "$banner" hlmo/setup hlmo/regions
+                printf '%s\n' "$banner" etc/gtk-2.0 hlmo/setup hlmo/regions hlmo/start etc/gtk-2.0/gtkrc root/.gtkrc-2.0
             fi
         } |
             cpio --quiet -o -A -H newc --owner=0:0 -F "$work/initrd"
@@ -74,7 +74,7 @@ for initrd in install.amd/initrd.gz install.amd/gtk/initrd.gz; do
     gzip -dc "$work/disc/$initrd" | cpio --quiet -i --to-stdout preseed.cfg > "$work/actual-preseed"
     cmp config/netinst/preseed.cfg "$work/actual-preseed"
     components=(hlmo/choose hlmo/finish)
-    if [[ "$initrd" == */gtk/* ]]; then components+=(hlmo/setup hlmo/regions); fi
+    if [[ "$initrd" == */gtk/* ]]; then components+=(hlmo/setup hlmo/regions hlmo/start etc/gtk-2.0/gtkrc root/.gtkrc-2.0); fi
     for component in "${components[@]}"; do
         cpio --quiet -i --to-stdout "$component" < "$work/initrd" |
             cmp "$work/preseed/$component" -

@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+style "hlmo" {
+  font_name = "Sans 11"
+  xthickness = 4
+  ythickness = 4
+  bg[NORMAL] = "@panel@"
+  bg[ACTIVE] = "@surface@"
+  bg[PRELIGHT] = "#2c7394"
+  bg[SELECTED] = "#263e7c"
+  bg[INSENSITIVE] = "@panel@"
+  base[NORMAL] = "@surface@"
+  base[ACTIVE] = "#263e7c"
+  base[SELECTED] = "#2c7394"
+  base[INSENSITIVE] = "@panel@"
+  fg[NORMAL] = "#f3f8ff"
+  fg[ACTIVE] = "@accent@"
+  fg[PRELIGHT] = "@focus@"
+  fg[SELECTED] = "#ffffff"
+  fg[INSENSITIVE] = "@muted@"
+  text[NORMAL] = "#f3f8ff"
+  text[ACTIVE] = "@focus@"
+  text[SELECTED] = "#ffffff"
+  text[INSENSITIVE] = "@muted@"
+  GtkTreeView::vertical-separator = 10
+  GtkWidget::focus-line-width = 2
+  GtkWidget::focus-padding = 2
+}
+widget "*" style : highest "hlmo"

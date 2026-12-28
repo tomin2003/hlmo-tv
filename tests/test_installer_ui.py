@@ -32,6 +32,11 @@ class InstallerUI(unittest.TestCase):
         self.assertTrue(png.read_bytes().startswith(b'\x89PNG'))
         self.assertEqual(preview('h+-<++').stdout, '/dev/sda Europe/Vienna AT\n')
         self.assertEqual(preview('+--').returncode, 1)
+        self.assertEqual(preview('@h++').stdout, 'Europe/Budapest HU 0\n')
+        self.assertEqual(preview('@h+>+').stdout, 'Europe/Budapest HU 1\n')
+        (ui/'regions').write_text('Canada\tAmerica/Toronto\tCA\nCanada\tAmerica/Vancouver\tCA\n')
+        self.assertEqual(preview('+>++').stdout, '/dev/sda America/Vancouver CA\n')
+        self.assertEqual(preview('+>+-<++').stdout, '/dev/sda America/Toronto CA\n')
         disks.write_text('')
         self.assertEqual(preview('++').returncode, 2)
 
@@ -81,3 +86,27 @@ class InstallerUI(unittest.TestCase):
         result = self.bridge('exit 1')
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout, '')
+
+    def test_setup_deferred_until_graphical_frontend(self):
+        root = self.root
+        for directory in ('hlmo', 'tmp/.X11-unix', 'var/lib/dpkg/info'):
+            (root/directory).mkdir(parents=True)
+        hook = root/'var/lib/dpkg/info/localechooser.postinst'
+        hook.write_text('#!/bin/sh\necho "$@"\nexit 12\n')
+        hook.chmod(0o755)
+        setup = root/'hlmo/setup'
+        setup.write_text('#!/bin/sh\necho "Europe/Budapest HU 0"\n')
+        setup.chmod(0o755)
+        start = root/'hlmo/start'
+        script = (SRC/'start').read_text().replace('[ -S ', '[ -f ').replace('[ ! -S ', '[ ! -f ')
+        for prefix in ('/var/', '/tmp/', '/hlmo/'):
+            script = script.replace(prefix, '.'+prefix)
+        start.write_text(script)
+        subprocess.run(['sh', start, 'online'], cwd=root, check=True)
+        location = root/'tmp/hlmo-install/location'
+        self.assertFalse(location.exists())
+        (root/'tmp/.X11-unix/X0').touch()
+        result = subprocess.run([hook, 'configure', '1'], cwd=root, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 12, result.stderr)
+        self.assertEqual(result.stdout, 'configure 1\n')
+        self.assertEqual(location.read_text(), 'Europe/Budapest HU 0\n')

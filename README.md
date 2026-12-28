@@ -133,7 +133,7 @@ See the [changelog](CHANGELOG.md) for milestones and [release instructions](CONT
 
 ```bash
 sudo apt update
-sudo apt install live-build debootstrap xorriso squashfs-tools initramfs-tools-core file cpio git util-linux build-essential libcairo2 libx11-6 tzdata
+sudo apt install live-build debootstrap xorriso squashfs-tools initramfs-tools-core file cpio git util-linux build-essential libcairo2 libx11-6 tzdata python3 librsvg2-2
 sudo ./tools/build
 ```
 
@@ -148,7 +148,7 @@ Versioned netinstall images can be published automatically to [GitHub Releases](
 Download a Debian 13 amd64 netinst ISO and verify its signed SHA512 checksum using the Debian CD signing key as described on the [Debian download verification page](https://www.debian.org/CD/verify). Then run:
 
 ```bash
-sudo apt install xorriso cpio build-essential libcairo2 libx11-6 tzdata
+sudo apt install xorriso cpio build-essential libcairo2 libx11-6 tzdata python3 librsvg2-2
 ./tools/build-netinst /path/to/debian-13-amd64-netinst.iso
 ```
 
