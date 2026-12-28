@@ -30,6 +30,8 @@ Hardware acceleration, display power control and peripherals depend on the machi
 
 Choose HLMO Classic, Aqua, Cinema, Sakura, Midnight, Mistral or Frutiger Aero under **Settings → Preferences → Appearance**. Preview a theme with the arrow keys before saving it. The saved theme is applied before the launcher first paints, including when returning from an app.
 
+Settings uses six icon-labelled categories: Network & Internet, Remotes & accessories, Display & sound, Preferences, Updates and System. Secondary screens keep button mapping, advanced networking/SSH, diagnostics and reset controls available without cluttering the primary menus.
+
 The power menu, IPv4 address picker, unavailable controls and in-app volume meter use the selected theme's palette. Frutiger Aero uses horizontally reflected teal glass controls and a matching navigation hint bar. Move, select and back have theme-specific sound cues, with Normal, Quiet and Off settings. The cues have softer attacks and reduced brightness in all themes except Midnight, whose sound design is retained.
 
 Automatic control hints follow currently connected remotes, including custom mappings when the mapped device is connected. Disconnect the remote to return to keyboard hints without restarting the launcher. Remote, Keyboard and Off overrides remain available.
@@ -63,7 +65,7 @@ The WPE extension pauses playing HTML media and parks the page's main thread bet
 
 ### Screen protection
 
-Under **Settings → Display**, screen protection is Off by default. Choose a preset to reduce the risk of image retention during idle periods.
+Under **Settings → Display & sound**, screen protection is Off by default. Choose a preset to reduce the risk of image retention during idle periods.
 
 | Preset | Dim | Black screen | Optional supported backlight blanking |
 | --- | --- | --- | --- |
@@ -82,7 +84,7 @@ Press any remote or keyboard key to wake. HLMO TV consumes that press, restores 
 
 ### Sleep and idle timers
 
-**Settings → Display → Standby** offers two independent timers, both off by default.
+**Settings → System → Power & standby** offers two independent timers, both off by default.
 
 | Timer | Intervals | Behavior |
 | --- | --- | --- |
@@ -95,7 +97,7 @@ Both wait for a responsive browser and defer during interactive operations such 
 
 A compatible live, persistent or installed HLMO TV appliance can receive launcher updates from a Linux or WSL checkout without rebuilding or reflashing its ISO.
 
-Enable SSH in **Settings → System** and configure authenticated access. The development machine needs Git, Python 3, Node.js and OpenSSH. The appliance needs sudo access and compatible compiler/WPE development headers (included in the standard image).
+Enable SSH in **Settings → Network & Internet → Advanced networking** and configure authenticated access. The development machine needs Git, Python 3, Node.js and OpenSSH. The appliance needs sudo access and compatible compiler/WPE development headers (included in the standard image).
 
 From the repository root:
 

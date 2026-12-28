@@ -6,6 +6,7 @@ function networkMenu(d) {
     }
     if(!d.devices.some(x=>x.type==='wifi'))empty('No Wi-Fi adapter detected');
     row(details,'Wi-Fi','Wireless network access',d.wifi?'On':'Off',()=>action('network','radio',{on:!d.wifi}),'wifi-radio');
+    advancedNetworkLink();
     if(!d.wifi)return;
     heading('Available networks');
     row(details,'Scan for networks','Refresh nearby Wi-Fi networks','↻',()=>action('network','scan'),'scan');
@@ -42,16 +43,31 @@ function networkMenu(d) {
         if(security==='--')join('');else ask('Network password',true,join);
     })));
     if(!d.networks.length)empty('No networks found. Try scanning again.');
-    const offline=d.saved;
-    if(offline.length)heading('Saved profiles');
+}
+function advancedNetworkLink(){
+    row(details,'Advanced networking','Interfaces, saved profiles and SSH','›',()=>showSettingsSection('advanced','network-advanced'),'network-advanced');
+}
+function advancedNetworkMenu(d,net){
+    heading('Remote access');
+    if(d.ssh?.error)empty(d.ssh.error);
+    else if(d.ssh)sshMenu(d.ssh);
+    heading('Network interfaces');
+    if(!d.interfaces?.length)empty('No network interfaces detected.');
+    for(const n of d.interfaces||[])row(details,n.name,'MAC address',n.mac);
+    heading('Saved Wi-Fi profiles');
+    const saved=net?.saved||[];
+    if(!saved.length)empty('No saved Wi-Fi profiles.');
     const seen=new Set();
-    for(const n of offline){
+    for(const n of saved){
         if(seen.has(n.uuid))continue;seen.add(n.uuid);
-        row(details,n.name,n.uuid,'›',()=>{
+        row(details,n.name,'Saved network','›',()=>{
             openPrompt('saved','Manage '+n.name,true);
-            const first=button(prompt,'Connect',()=>{closePrompt();action('network','activate',{uuid:n.uuid})});
+            el('p','Profile UUID: '+n.uuid,prompt,'sub');
+            const b=button(prompt,'Connect',()=>{closePrompt();action('network','activate',{uuid:n.uuid})});
+            b.disabled=!net?.wifi;
             button(prompt,'Forget network',()=>confirmDialog('Forget '+n.name+'?','The saved Wi-Fi password will be removed.',()=>action('network','forget',{uuid:n.uuid}),'Forget'));
-            button(prompt,'Cancel',()=>closePrompt());focus(first);
+            const cancel=button(prompt,'Cancel',()=>closePrompt());focus(b.disabled?cancel:b);
         },'saved:'+n.uuid);
     }
+    row(details,'Refresh network information','','↻',()=>refreshSettings('advanced-refresh'),'advanced-refresh');
 }

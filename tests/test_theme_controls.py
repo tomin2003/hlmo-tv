@@ -18,7 +18,7 @@ class ThemeControls(unittest.TestCase):
         css = palette + (STATIC/'style.css').read_text() + (STATIC/'themes.css').read_text()
         overlay = (STATIC/'power-overlay.js').read_text()
         page = """<!doctype html><style>""" + css + """</style>
-        <div id="details"><div class="row">Ethernet</div>
+        <nav id="categories"><button aria-current="true"><svg class="category-icon" viewBox="0 0 24 24" stroke="currentColor"><path d="M2 12h20"/></svg>Network</button></nav><div id="details"><div class="row">Ethernet</div>
         <button class="row">Wi-Fi</button><button class="row" disabled>Update</button></div>
         <div id="prompt"><div class="ipv4-weights"><button aria-pressed="true">128</button>
         <button aria-pressed="false">32</button></div></div>
@@ -71,6 +71,11 @@ class ThemeControls(unittest.TestCase):
             check('focused picker contrast',fill(off)!==fill(on),true);
             check('focus outline',style(off).outlineStyle!=='none',true);
             off.blur();
+            const category=document.querySelector('#categories button'), glyph=category.querySelector('svg');
+            check('selected icon color',style(glyph).color,style(category).color);
+            category.focus();
+            check('focused icon color',style(glyph).color,style(category).color);
+            category.blur();
         }
         document.body.textContent='PASS';
         }

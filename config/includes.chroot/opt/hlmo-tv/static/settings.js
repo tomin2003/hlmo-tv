@@ -1,27 +1,57 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-function render(c,d){
+function sectionBack(title){
+    const back=row(details,'‹ Back',title,'',leaveSettingsSection,'section-back');
+    back.classList.add('section-back');back.dataset.cue='back';
+}
+function sectionData(d,title,renderSection,key){
+    if(d&&!d.error){renderSection(d);return}
+    heading(title);empty(d?.error||'Status unavailable');
+    row(details,'Retry','','↻',()=>refreshSettings(key),key);
+}
+function soundMenu(d){
+    heading('Sound output');
+    const output=d.outputs.find(o=>o.id===d.selected);
+    row(details,'Output device',output?output.label:'Disconnected audio device','›',()=>choose('Audio output',d.outputs,d.selected,o=>action('audio','output',{output:o})),'audio-output');
+    row(details,'Fixed volume','Use the TV or external amplifier for volume control',d.fixed?'On':'Off',()=>action('audio','fixed',{on:!d.fixed}),'fixed-volume');
+    heading('Playback volume');
+    audioControls(details,d);
+    empty(d.available?'Mixer: '+d.control+' · use your remote’s volume buttons anywhere.':'No playback device is available.',details);
+    row(details,'Refresh audio settings','','↻',()=>refreshSettings('audio-refresh'),'audio-refresh');
+}
+function render(c,d,section=''){
     details.replaceChildren();
+    if(section){
+        sectionBack({remote:'Remotes & accessories',advanced:'Network & Internet',resets:'System',diagnostics:'System'}[section]);
+        if(section==='remote')sectionData(d.remote,'Remote configuration',remoteMenu,'remote-retry');
+        else if(section==='advanced')sectionData(d.advanced,'Advanced networking',a=>advancedNetworkMenu(a,d.network),'advanced-retry');
+        else if(section==='resets')sectionData(d.system?.storage,'Reset options',resetMenu,'reset-retry');
+        else if(section==='diagnostics')sectionData(d.system,'Diagnostics',diagnosticsMenu,'diagnostics-retry');
+        return;
+    }
     if(c==='preferences'){appearanceMenu(d.appearance);timeMenu(d.time);applicationsMenu(d.apps);}
-    else if(c==='appearance')appearanceMenu(d);
-    else if(c==='storage')storageMenu(d);
     else if(c==='updates')updatesMenu(d);
-    else if(c==='network')networkMenu(d);
-    else if(c==='bluetooth')bluetoothMenu(d);
-    else if(c==='display')displayMenu(d);
-    else if(c==='ssh')sshMenu(d);
-    else if(c==='apps')applicationsMenu(d);
-    else if(c==='remote')remoteMenu(d);
-    else if(c==='time')timeMenu(d);
-    else if(c==='system')systemMenu(d);
-    else if(c==='audio'){
-        heading('Sound output');
-        const output=d.outputs.find(o=>o.id===d.selected);
-        row(details,'Output device',output?output.label:'Disconnected audio device','›',()=>choose('Audio output',d.outputs,d.selected,o=>action('audio','output',{output:o})),'audio-output');
-        row(details,'Fixed volume','Use the TV or external amplifier for volume control',d.fixed?'On':'Off',()=>action('audio','fixed',{on:!d.fixed}),'fixed-volume');
-        heading('Playback volume');
-        audioControls(details,d);
-        empty(d.available?'Mixer: '+d.control+' · use your remote’s volume buttons anywhere.':'No playback device is available.',details);
-        row(details,'Refresh audio settings','','↻',()=>load('audio',true),'audio-refresh');
+    else if(c==='network'){
+        sectionData(d.network,'Connections',networkMenu,'network-retry');
+        if(!d.network||d.network.error)advancedNetworkLink();
+    }else if(c==='accessories'){
+        heading('Input');
+        const selected=d.remote?.devices?.find(x=>x.id===d.remote.mapping?.device);
+        row(details,'Remote configuration',selected?.name||'Button mapping and input settings','›',()=>showSettingsSection('remote','remote-config'),'remote-config');
+        heading('Bluetooth');
+        bluetoothMenu(d.bluetooth||{available:false});
+    }else if(c==='display'){
+        sectionData(d.display,'Display output',displayMenu,'display-retry');
+        sectionData(d.audio,'Sound output',soundMenu,'audio-retry');
+        heading('Interface sounds');menuSounds(d.appearance);
+    }else if(c==='system'){
+        sectionData(d.system,'System information',systemMenu,'system-retry');
+        sectionData(d.power,'Power & standby',standbyMenu,'power-retry');
+        if(d.system&&!d.system.error){
+            storageMenu(d.system.storage);
+            heading('Advanced');
+            row(details,'Diagnostics','Graphics, video decoding and service warnings','›',()=>showSettingsSection('diagnostics','system-diagnostics'),'system-diagnostics');
+            row(details,'Reset options','Application data, preferences and factory reset','›',()=>showSettingsSection('resets','system-resets'),'system-resets');
+        }
     }
 }
 function watchPairing(attempt){
@@ -35,7 +65,7 @@ function watchPairing(attempt){
             if(d.attempt!==attempt||!d.busy){
                 pairingTimer=null;
                 if(promptKind.startsWith('pair'))closePrompt();
-                if(category==='bluetooth'&&!$('#settings').hidden)load('bluetooth');
+                if(category==='accessories'&&!$('#settings').hidden)refreshSettings();
                 message(d.attempt!==attempt?'Pairing interrupted':d.error||'Pairing complete');
                 indicators();
                 return;

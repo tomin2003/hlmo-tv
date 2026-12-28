@@ -34,7 +34,7 @@ Package lists, installer preseed, initramfs hook, service units, APT configurati
 ## Live deployment
 
 Use a trusted checkout on Linux or WSL with Git, Python 3, Node.js and
-OpenSSH. Enable SSH in Settings → System on a development TV running a
+OpenSSH. Enable SSH in Settings → Network & Internet → Advanced networking on a development TV running a
 compatible HLMO image. Use its IP or an SSH config alias. The TV needs
 sudo access and the compiler and WPE headers included in the standard image.
 The tool uses two SSH sessions, so key authentication is convenient.

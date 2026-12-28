@@ -34,6 +34,24 @@ def check():
         timer.assert_called_once_with(30)
     for value in (True, -1, 17, '30'):
         assert client.post(path,base_url=origin,headers=headers,json={'key':'sleep_timer','value':value}).status_code==400
+    # Consolidated pages preserve the existing specialized status/actions.
+    with patch('settings.network',return_value={'wifi':False}), patch('settings.network_details',return_value={'interfaces':[],'ssh':{'enabled':False}}):
+        result=client.get('/api/settings/network-page',base_url=origin,headers=headers)
+        assert result.status_code==200 and result.json['network']['wifi'] is False
+        assert result.json['advanced']['ssh']['enabled'] is False
+    with patch('settings.system_page_status',return_value={'storage':{'mode':'Installed'}}), patch('settings.power_status',return_value={'minutes':30,'timer':{'minutes':0}}):
+        result=client.get('/api/settings/system-page',base_url=origin,headers=headers)
+        assert result.status_code==200 and result.json['system']['storage']['mode']=='Installed'
+        assert result.json['power']['minutes']==30
+        with patch('idle.idle.set_timer') as timer:
+            result=client.post('/api/settings/power-settings/idle',base_url=origin,headers=headers,json={'key':'sleep_timer','value':30})
+            assert result.status_code==200 and result.json['minutes']==30
+            timer.assert_called_once_with(30)
+    assert client.post('/api/settings/power-settings/idle',base_url=origin,headers=headers,json={'key':'minutes','value':False}).status_code==400
+    with patch('settings.device.set_ssh',return_value={'enabled':True}) as ssh:
+        result=client.post('/api/settings/ssh/toggle',base_url=origin,headers=headers,json={'on':True})
+        assert result.status_code==200 and result.json['enabled'] is True
+        ssh.assert_called_once_with(True)
     assert client.post('/api/launch',base_url=origin,headers=headers,json={'app':'YouTube'}).status_code==200
 
 if __name__=='__main__':check()

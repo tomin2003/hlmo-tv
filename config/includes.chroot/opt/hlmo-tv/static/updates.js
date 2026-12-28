@@ -29,7 +29,7 @@ function updatesMenu(s){
     policy.dataset.updateField='automatic';
     updateField('available','Available packages','From cached APT lists; refresh to check for new packages',packageLabel(s));
     if(s.enabled){
-        const manual=row(details,'Update now','Refresh apt lists, then install available upgrades',packageLabel(s),()=>{
+        const manual=row(details,'Update now','Refresh apt lists, then install available upgrades',s.running?'Updating…':'›',()=>{
             if(manual.dataset.running==='true')return;
             confirmDialog('Update Debian packages?','Refresh APT and install available upgrades. Updates run in the background without automatic reboot.',()=>action('updates','start',{confirmed:true}),'Update');
         },'update-now');
@@ -72,7 +72,7 @@ function updatePackageRows(s){
         if(field)field.textContent=value;
     };
     set('automatic',s.automatic?'On':'Off');
-    set('available',packageLabel(s));set('manual',packageLabel(s));
+    set('available',packageLabel(s));set('manual',s.running?'Updating…':'›');
     const manual=details.querySelector('[data-update-field="manual"]');
     if(manual){manual.disabled=Boolean(s.running);manual.dataset.running=String(s.running)}
     set('state',updatePhase(s));set('run',runLabel(s));

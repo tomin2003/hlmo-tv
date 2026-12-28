@@ -2,31 +2,69 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const root='config/includes.chroot/opt/hlmo-tv/static/';
 const read=name=>fs.readFileSync(root+name+'.js','utf8');
-const parts=[],rendered=[],requests=[];
-const detail={scrollTop:0,replaceChildren(){parts.length=0},contains(){return false}};
+const parts=[],requests=[];
+const detail={scrollTop:0,replaceChildren(){parts.length=0},contains(b){return parts.includes(b)}};
 const preference={appearance:{theme:'classic'},time:{format:'24'},apps:{jellyfin:'old'}};
-const system={storage:{mode:'Installed'}};
+const system={storage:{mode:'Installed'}},power={minutes:0,timer:{minutes:0}};
+const remote={devices:[],mapping:{}},bluetooth={available:true};
+const display={mode:'auto'},advanced={ssh:{enabled:false},interfaces:[]},network={wifi:false};
+const doc={activeElement:{dataset:{}}};
+const stub=(name)=>d=>parts.push({name,data:d});
 const ctx=vm.createContext({
-    details:detail,category:'network',generation:0,busy:false,document:{activeElement:{dataset:{}}},
-    $:()=>({hidden:false}),controls:()=>[],focus(){},selectCategory(){},message(){},indicators(){},
-    endpoint:(c,a)=>a?c+'/'+a:c,applyAppearance(){},
+    details:detail,category:'network',generation:0,busy:false,document:doc,
+    $:()=>({hidden:false,dataset:{}}),controls:()=>[],focus:b=>{if(b)doc.activeElement=b},selectCategory(){},message(){},indicators(){},
+    endpoint:(c,a)=>a?c+'/'+a:c,applyAppearance(){},refreshAppearance(){},
     api:async path=>{requests.push(path);return {
-        preferences:preference,system,'apps/save':{jellyfin:'new'},'storage/initialize':{initialized:'uuid'}
+        preferences:preference,'system-page':{system,power},'display-page':{display,audio:{outputs:[]},appearance:preference.appearance},
+        accessories:{remote,bluetooth},'network-page':{network,advanced},'apps/save':{jellyfin:'new'},
+        'storage/initialize':{initialized:'uuid'},'storage/reset':{reset_pending:true},'power-settings/idle':{minutes:30,timer:{minutes:0}},
+        'appearance/sounds':{theme:'classic',sounds:'quiet'},'remote/hold':{...remote,hold:2000},'ssh/toggle':{enabled:true}
     }[path]},
-    appearanceMenu:d=>parts.push(['appearance',d]),timeMenu:d=>parts.push(['time',d]),
-    applicationsMenu:d=>parts.push(['apps',d]),systemMenu:d=>parts.push(['system',d]),
+    appearanceMenu:stub('appearance'),timeMenu:stub('time'),applicationsMenu:stub('apps'),
+    systemMenu:stub('system'),standbyMenu:stub('power'),storageMenu:stub('storage'),resetMenu:stub('resets'),
+    diagnosticsMenu:stub('diagnostics'),displayMenu:stub('display'),menuSounds:stub('sounds'),audioControls(){},
+    remoteMenu:stub('remote'),bluetoothMenu:stub('bluetooth'),networkMenu:stub('network'),advancedNetworkLink(){},advancedNetworkMenu:stub('advanced'),
+    heading(){},empty(){},row:(parent,title,subtitle,value,callback,key)=>{
+        const b={title,callback,dataset:{focus:key},classList:{add(){}}};parts.push(b);return b
+    },
     setInterval(){}
 });
 vm.runInContext(read('settings')+'\n'+read('launcher')+'\n'+read('updates'),ctx);
+const find=name=>parts.find(p=>p.name===name)?.data;
 (async()=>{
     await ctx.load('preferences');
-    assert.deepEqual(parts,[['appearance',preference.appearance],['time',preference.time],['apps',preference.apps]]);
+    assert.equal(find('apps').jellyfin,'old');
     await ctx.action('apps','save',{url:'new'});
-    assert.deepEqual(parts,[['appearance',preference.appearance],['time',preference.time],['apps',{jellyfin:'new'}]]);
+    assert.equal(find('apps').jellyfin,'new');
     assert.equal(requests.filter(p=>p==='preferences').length,1);
     await ctx.load('system');
     await ctx.action('storage','initialize',{identity:'uuid'});
-    assert.equal(parts[0][1].storage.initialized,'uuid');
+    assert.equal(find('storage').initialized,'uuid');
+    await ctx.action('power-settings','idle',{key:'minutes',value:30});
+    assert.equal(find('power').minutes,30);
+    ctx.showSettingsSection('resets','system-resets');
+    assert(find('resets'));
+    await ctx.action('storage','reset',{kind:'settings'});
+    assert.equal(find('resets').reset_pending,true);
+    assert(ctx.leaveSettingsSection());
+    assert(find('storage'));
+    await ctx.load('remote');
+    assert.equal(ctx.category,'accessories');
+    assert(find('remote'));
+    await ctx.action('remote','hold',{ms:2000});
+    assert.equal(find('remote').hold,2000);
+    ctx.leaveSettingsSection();
+    assert(find('bluetooth'));
+    await ctx.load('display');
+    await ctx.action('appearance','sounds',{value:'quiet'});
+    assert.equal(find('sounds').sounds,'quiet');
+    assert(!find('power'));
+    await ctx.load('network');
+    ctx.showSettingsSection('advanced','network-advanced');
+    await ctx.action('ssh','toggle',{on:true});
+    assert.equal(find('advanced').ssh.enabled,true);
+    ctx.leaveSettingsSection();
+    assert(find('network'));
     assert.equal(ctx.packageLabel({available:0}),'0 updatable');
     assert.equal(ctx.packageLabel({available:null}),'Unknown');
     assert.equal(ctx.updatePhase({running:true,phase:'refreshing'}),'Refreshing package lists');
@@ -35,7 +73,8 @@ vm.runInContext(read('settings')+'\n'+read('launcher')+'\n'+read('updates'),ctx)
     assert.equal(ctx.updateSummary({upgraded:4,installed_packages:1}),'4 upgraded · 1 newly installed');
     assert.equal(ctx.updateSummary({}),'Not verified');
     const nav=fs.readFileSync(root+'index.html','utf8');
-    assert(nav.includes('data-category="preferences"'));
-    for(const obsolete of ['appearance','apps','time','storage'])assert(!nav.includes('data-category="'+obsolete+'"'));
-    console.log('PASS consolidated settings actions and update feedback');
+    assert.deepEqual([...nav.matchAll(/data-category="([^"]+)"/g)].map(m=>m[1]),['network','accessories','display','preferences','updates','system']);
+    assert.equal((nav.match(/class="category-icon"/g)||[]).length,6);
+    assert.match(fs.readFileSync(root+'style.css','utf8'),/category-icon[^}]*color:inherit/);
+    console.log('PASS six categories, theme icons, nested pages and cross-category actions');
 })().catch(e=>{console.error(e);process.exitCode=1});
