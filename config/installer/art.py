@@ -31,7 +31,7 @@ render = bind(svg, 'rsvg_handle_render_document', c.c_int, ptr, ptr, ptr, ptr)
 pixels = bind(cairo, 'cairo_image_surface_get_data', ptr, ptr)
 flush = bind(cairo, 'cairo_surface_flush', None, ptr)
 with (out/'art.raw').open('wb') as stream:
-    for name, w, h in [('mistral',1100,680), ('icons/settings-glass',48,48), ('icons/wifi',48,48)]:
+    for name, w, h in [('mistral',1100,680), ('icons/settings',48,48), ('icons/wifi',48,48)]:
         image = surface(0,w,h)
         handle = load(bytes(assets/(name+'.svg')), None)
         if not handle or not render(handle, context(image), (c.c_double*4)(0,0,w,h), None):
