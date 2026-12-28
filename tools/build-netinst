@@ -51,11 +51,18 @@ cp config/netinst/install-target "$work/disc/hlmo/"
 
 mkdir "$work/preseed"
 cp config/netinst/preseed.cfg "$work/preseed/preseed.cfg"
+banner=usr/share/graphics/logo_debian.png
+mkdir -p "$work/preseed/$(dirname "$banner")"
+cp "config/includes.installer/$banner" "$work/preseed/$banner"
 # d-i supports an initrd preseed, including both graphical and text boot paths.
 for initrd in install.amd/initrd.gz install.amd/gtk/initrd.gz; do
     test -f "$work/disc/$initrd"
     gzip -dc "$work/disc/$initrd" > "$work/initrd"
-    (cd "$work/preseed"; echo preseed.cfg | cpio --quiet -o -A -H newc --owner=0:0 -F "$work/initrd")
+    (
+        cd "$work/preseed"
+        { echo preseed.cfg; if [[ "$initrd" == */gtk/* ]]; then echo "$banner"; fi; } |
+            cpio --quiet -o -A -H newc --owner=0:0 -F "$work/initrd"
+    )
     chmod u+w "$work/disc/$initrd"
     gzip -n -9 < "$work/initrd" > "$work/disc/$initrd"
     gzip -dc "$work/disc/$initrd" | cpio --quiet -i --to-stdout preseed.cfg > "$work/actual-preseed"
@@ -89,3 +96,4 @@ cmp "$work/check-gtk.gz" "$work/disc/install.amd/gtk/initrd.gz"
 cmp "$work/check-md5sum.txt" "$work/disc/md5sum.txt"
 test "$(digest "$base")" = "$base_sha"
 publish_iso "$work/netinst.iso" "$output" netinst "$base_sha"
+

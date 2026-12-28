@@ -1,3 +1,8 @@
+# v0.24.0-rc.1 (2026-12-28)
+
+- Offer guided graphical installation with a locked appliance account, a whole-disk layout and explicit disk-write confirmation.
+- Offer an optional themed Bluetooth remote setup after installation or factory reset; reuse the existing pairing agent and retain settings and pairings on updates.
+
 # v0.23.0 (2026-12-28)
 
 - Consolidate Settings into six themed, icon-labelled categories, with secondary screens for remote mapping, advanced networking, diagnostics and resets. Move standby controls to System and menu sounds to Display & sound.

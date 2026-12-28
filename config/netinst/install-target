@@ -9,6 +9,7 @@ umask 022
 validate_payload() {
     for file in common-packages nvidia-packages detect-hardware.py \
         root/usr/share/hlmo-tv/debian.sources root/opt/hlmo-tv/app.py \
+        root/usr/lib/hlmo-tv/prepare-installed \
         hooks/0880-keyboard.hook.chroot hooks/0900-hlmo-tv.hook.chroot; do
         if [ ! -f "$1/$file" ] || [ ! -s "$1/$file" ]; then
             echo "HLMO TV: missing or empty payload file: $file" >&2
@@ -72,6 +73,7 @@ for hook in "$work"/hooks/*.hook.chroot; do
         exit 1
     fi
 done
+/usr/lib/hlmo-tv/prepare-installed
 if command -v update-grub >/dev/null; then
     update-grub
 fi

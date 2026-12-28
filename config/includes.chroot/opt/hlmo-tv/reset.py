@@ -32,4 +32,6 @@ def apply():
         localtime=Path('/etc/localtime')
         localtime.unlink(missing_ok=True)
         localtime.symlink_to('/usr/share/zoneinfo/Etc/UTC')
+    if kind=='factory':
+        (storage.STATE/'first-boot-pending').touch(mode=0o600)
     request.unlink()

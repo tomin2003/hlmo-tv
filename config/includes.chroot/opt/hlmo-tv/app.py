@@ -31,6 +31,9 @@ def secure_response(response):
 @app.get('/')
 def home():
     template = (BASE / 'static/index.html').read_text()
+    from first_boot import pending
+    if pending():
+        template=template.replace('data-theme="classic"', 'data-theme="classic" data-first-boot="pending"', 1)
     return launcher_html(template, config_store.read()), 200, {'Cache-Control':'no-store'}
 @app.get('/api/apps')
 def apps():

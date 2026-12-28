@@ -18,6 +18,35 @@ function soundMenu(d){
     empty(d.available?'Mixer: '+d.control+' · use your remote’s volume buttons anywhere.':'No playback device is available.',details);
     row(details,'Refresh audio settings','','↻',()=>refreshSettings('audio-refresh'),'audio-refresh');
 }
+let firstBootActive=false;
+let firstBootFinishing=false;
+async function finishFirstBoot(){
+    if(firstBootFinishing)return;
+    firstBootFinishing=true;
+    try{
+        await api(endpoint('first-boot','complete'),{confirmed:true});
+        firstBootActive=false;
+        delete document.documentElement.dataset.firstBoot;
+        home();
+    }catch(e){showFailure(e.message)}
+    finally{firstBootFinishing=false}
+}
+function startFirstBoot(){
+    if(document.documentElement.dataset.firstBoot!=='pending')return;
+    firstBootActive=true;
+    openPrompt('first-boot','Welcome to HLMO TV');
+    prompt.classList.add('first-boot');
+    const icon=el('img',undefined,prompt,'setup-icon');
+    icon.src=$('#bt-icon').src;icon.alt='';
+    el('h3','Connect your remote',prompt);
+    el('p','Put your Bluetooth remote in pairing mode. Use a keyboard or mouse to complete setup, or skip and pair a remote later.',prompt,'sub');
+    const actions=dialogActions();
+    const pair=button(actions,'Set up remote',()=>{
+        openSettings('accessories');
+    });
+    button(actions,'Skip for now',finishFirstBoot);
+    focus(pair);
+}
 function render(c,d,section=''){
     details.replaceChildren();
     if(section){
@@ -34,6 +63,11 @@ function render(c,d,section=''){
         sectionData(d.network,'Connections',networkMenu,'network-retry');
         if(!d.network||d.network.error)advancedNetworkLink();
     }else if(c==='accessories'){
+        if(firstBootActive){
+            heading('First setup · Bluetooth remote');
+            empty('Turn Bluetooth on, discover your remote and pair it. Test the arrow and OK buttons before continuing.');
+            row(details,'Continue to Home','You can pair or map a remote later','›',finishFirstBoot,'setup-done');
+        }
         heading('Input');
         const selected=d.remote?.devices?.find(x=>x.id===d.remote.mapping?.device);
         row(details,'Remote configuration',selected?.name||'Button mapping and input settings','›',()=>showSettingsSection('remote','remote-config'),'remote-config');

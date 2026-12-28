@@ -3,7 +3,7 @@ import subprocess, re, threading, time
 from pathlib import Path
 from flask import Blueprint, request, abort, current_app
 import appearance, idle, wake
-import device, storage, updates, volumes
+import device, storage, updates, volumes, first_boot
 from appearance import preferences, THEMES, HINTS, SOUNDS
 settings = Blueprint('settings', __name__)
 lock = threading.Lock()
@@ -57,6 +57,7 @@ def status(category):
     if category=='display-page': return dict(display=optional_section(lambda: status('display')), audio=optional_section(audio_status), appearance=preferences(device.read()))
     if category=='system-page': return dict(system=optional_section(system_page_status), power=optional_section(power_status))
     if category=='preferences': return dict(appearance=preferences(device.read()), time=optional_section(date), apps={'jellyfin':device.read()['jellyfin']})
+    if category=='first-boot': return {'pending': first_boot.pending()}
     if category=='appearance': return preferences(device.read())
     if category=='storage': return volumes.status()
     if category=='updates': return updates.status()
@@ -94,6 +95,9 @@ def change(category,action):
         v=d.get(k)
         if not isinstance(v,str) or not v or '\0' in v or len(v)>256: abort(400)
         return v
+    if category=='first-boot':
+        if action!='complete' or d.get('confirmed') is not True:abort(400)
+        return first_boot.complete()
     if category=='appearance':
         options = {'theme': THEMES, 'hints': HINTS, 'sounds': SOUNDS}
         if action not in options or d.get('value') not in options[action]: abort(400)

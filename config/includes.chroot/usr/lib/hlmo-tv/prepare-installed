@@ -1,0 +1,11 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Only invoked by the installer, not on application updates or normal boot.
+set -eu
+if ! getent passwd hlmotv >/dev/null; then
+    useradd --create-home --shell /bin/bash --groups sudo hlmotv
+else
+    usermod -aG sudo hlmotv
+fi
+install -d -m 0711 /var/lib/hlmo-tv
+install -m 0600 /dev/null /var/lib/hlmo-tv/first-boot-pending

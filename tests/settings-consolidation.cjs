@@ -76,5 +76,44 @@ const find=name=>parts.find(p=>p.name===name)?.data;
     assert.deepEqual([...nav.matchAll(/data-category="([^"]+)"/g)].map(m=>m[1]),['network','accessories','display','preferences','updates','system']);
     assert.equal((nav.match(/class="category-icon"/g)||[]).length,6);
     assert.match(fs.readFileSync(root+'style.css','utf8'),/category-icon[^}]*color:inherit/);
+    // First boot is absent for updates and live sessions. The marker must
+    // survive an unsuccessful completion, and Skip uses the same API as Done.
+    doc.documentElement={dataset:{}};
+    const setupButtons=[];
+    let opened=null, completed=0, failed=false;
+    ctx.prompt={classList:{add(){}}};
+    ctx.openPrompt=(kind,title)=>{opened=kind};
+    ctx.el=()=>({});
+    ctx.dialogActions=()=>({});
+    ctx.button=(parent,label,fn)=>{const b={label,fn};setupButtons.push(b);return b};
+    ctx.openSettings=name=>{opened=name};
+    ctx.home=()=>{completed++};
+    ctx.showFailure=()=>{failed=true};
+    const api=ctx.api;
+    ctx.api=async(path,data)=>{
+        if(path==='first-boot/complete'){
+            assert.equal(data.confirmed,true);
+            if(failed===false){failed=true;throw Error('Busy')}
+            return {pending:false};
+        }
+        return api(path,data);
+    };
+    ctx.startFirstBoot();
+    assert.equal(opened,null);
+    doc.documentElement.dataset.firstBoot='pending';
+    ctx.startFirstBoot();
+    assert.equal(opened,'first-boot');
+    assert.deepEqual(setupButtons.map(b=>b.label),['Set up remote','Skip for now']);
+    setupButtons[0].fn();
+    assert.equal(opened,'accessories');
+    await ctx.load('accessories');
+    assert(parts.some(p=>p.dataset?.focus==='setup-done'));
+    await setupButtons[1].fn();
+    assert.equal(doc.documentElement.dataset.firstBoot,'pending');
+    assert.equal(completed,0);
+    await setupButtons[1].fn();
+    assert.equal(doc.documentElement.dataset.firstBoot,undefined);
+    assert.equal(completed,1);
+    console.log('PASS optional first boot, pairing path, failure and persistent skip');
     console.log('PASS six categories, theme icons, nested pages and cross-category actions');
 })().catch(e=>{console.error(e);process.exitCode=1});

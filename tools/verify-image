@@ -69,4 +69,10 @@ done
 xorriso -osirrox on -indev "$iso" -extract /install/initrd.gz "$work/installer.gz" >/dev/null 2>&1
 gzip -dc "$work/installer.gz" | cpio --quiet -i --to-stdout preseed.cfg > "$work/preseed.cfg"
 cmp "$(dirname "$0")/../config/includes.installer/preseed.cfg" "$work/preseed.cfg"
+xorriso -osirrox on -indev "$iso" -extract /install/gtk/initrd.gz "$work/installer-gtk.gz" >/dev/null 2>&1
+gzip -dc "$work/installer-gtk.gz" | cpio --quiet -i --to-stdout preseed.cfg > "$work/preseed-gtk.cfg"
+cmp "$(dirname "$0")/../config/includes.installer/preseed.cfg" "$work/preseed-gtk.cfg"
+gzip -dc "$work/installer-gtk.gz" | cpio --quiet -i --to-stdout usr/share/graphics/logo_debian.png > "$work/installer-logo.png"
+cmp "$(dirname "$0")/../config/includes.installer/usr/share/graphics/logo_debian.png" "$work/installer-logo.png"
 echo "Verified live kernel $kernel, drivers, playback assets, APT sources and offline installer preseed."
+

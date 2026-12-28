@@ -116,6 +116,12 @@ footer{color:var(--muted);font-size:.7em;flex:none;white-space:nowrap}
 .radio-busy{animation:radio-pulse 1.2s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.radio-busy{animation:none;filter:drop-shadow(0 0 3px #8cc9ff)}}
 
+#prompt.first-boot{width:min(72vw,37em);text-align:center;align-items:center;padding:1.55em;gap:.7em}
+#prompt.first-boot .setup-icon{width:3.3em;height:3.3em;object-fit:contain;opacity:.9}
+#prompt.first-boot h3{margin:0;font-size:1.35em}
+#prompt.first-boot p{max-width:29em;margin:.2em 0 .4em;line-height:1.5}
+#prompt.first-boot .dialog-actions{justify-content:center;flex-wrap:wrap;width:100%}
+[data-theme=sakura] #prompt.first-boot .setup-icon{filter:brightness(.35)}
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Shared by the launcher and the isolated power and volume overlays. */
 :root,[data-theme]{
@@ -1501,6 +1507,35 @@ function soundMenu(d){
     empty(d.available?&#x27;Mixer: &#x27;+d.control+&#x27; · use your remote’s volume buttons anywhere.&#x27;:&#x27;No playback device is available.&#x27;,details);
     row(details,&#x27;Refresh audio settings&#x27;,&#x27;&#x27;,&#x27;↻&#x27;,()=&gt;refreshSettings(&#x27;audio-refresh&#x27;),&#x27;audio-refresh&#x27;);
 }
+let firstBootActive=false;
+let firstBootFinishing=false;
+async function finishFirstBoot(){
+    if(firstBootFinishing)return;
+    firstBootFinishing=true;
+    try{
+        await api(endpoint(&#x27;first-boot&#x27;,&#x27;complete&#x27;),{confirmed:true});
+        firstBootActive=false;
+        delete document.documentElement.dataset.firstBoot;
+        home();
+    }catch(e){showFailure(e.message)}
+    finally{firstBootFinishing=false}
+}
+function startFirstBoot(){
+    if(document.documentElement.dataset.firstBoot!==&#x27;pending&#x27;)return;
+    firstBootActive=true;
+    openPrompt(&#x27;first-boot&#x27;,&#x27;Welcome to HLMO TV&#x27;);
+    prompt.classList.add(&#x27;first-boot&#x27;);
+    const icon=el(&#x27;img&#x27;,undefined,prompt,&#x27;setup-icon&#x27;);
+    icon.src=$(&#x27;#bt-icon&#x27;).src;icon.alt=&#x27;&#x27;;
+    el(&#x27;h3&#x27;,&#x27;Connect your remote&#x27;,prompt);
+    el(&#x27;p&#x27;,&#x27;Put your Bluetooth remote in pairing mode. Use a keyboard or mouse to complete setup, or skip and pair a remote later.&#x27;,prompt,&#x27;sub&#x27;);
+    const actions=dialogActions();
+    const pair=button(actions,&#x27;Set up remote&#x27;,()=&gt;{
+        openSettings(&#x27;accessories&#x27;);
+    });
+    button(actions,&#x27;Skip for now&#x27;,finishFirstBoot);
+    focus(pair);
+}
 function render(c,d,section=&#x27;&#x27;){
     details.replaceChildren();
     if(section){
@@ -1517,6 +1552,11 @@ function render(c,d,section=&#x27;&#x27;){
         sectionData(d.network,&#x27;Connections&#x27;,networkMenu,&#x27;network-retry&#x27;);
         if(!d.network||d.network.error)advancedNetworkLink();
     }else if(c===&#x27;accessories&#x27;){
+        if(firstBootActive){
+            heading(&#x27;First setup · Bluetooth remote&#x27;);
+            empty(&#x27;Turn Bluetooth on, discover your remote and pair it. Test the arrow and OK buttons before continuing.&#x27;);
+            row(details,&#x27;Continue to Home&#x27;,&#x27;You can pair or map a remote later&#x27;,&#x27;›&#x27;,finishFirstBoot,&#x27;setup-done&#x27;);
+        }
         heading(&#x27;Input&#x27;);
         const selected=d.remote?.devices?.find(x=&gt;x.id===d.remote.mapping?.device);
         row(details,&#x27;Remote configuration&#x27;,selected?.name||&#x27;Button mapping and input settings&#x27;,&#x27;›&#x27;,()=&gt;showSettingsSection(&#x27;remote&#x27;,&#x27;remote-config&#x27;),&#x27;remote-config&#x27;);
@@ -1582,7 +1622,6 @@ function watchPairing(attempt){
     pairingTimer=poll;
     poll();
 }
-
 // SPDX-License-Identifier: GPL-3.0-or-later
 function spatial(current,candidates,key){
     const horizontal=key===&#x27;ArrowLeft&#x27;||key===&#x27;ArrowRight&#x27;;

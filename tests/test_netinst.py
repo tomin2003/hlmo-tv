@@ -34,6 +34,7 @@ class Netinstall(unittest.TestCase):
     def test_payload_preflight_rejects_missing_required_hook(self):
         required = ('common-packages', 'nvidia-packages', 'detect-hardware.py',
                     'root/usr/share/hlmo-tv/debian.sources', 'root/opt/hlmo-tv/app.py',
+                    'root/usr/lib/hlmo-tv/prepare-installed',
                     'hooks/0880-keyboard.hook.chroot', 'hooks/0900-hlmo-tv.hook.chroot')
         installer = ROOT/'config/netinst/install-target'
         with tempfile.TemporaryDirectory() as tmp:
@@ -64,6 +65,22 @@ class Netinstall(unittest.TestCase):
         self.assertIn('d-i apt-setup/use_mirror boolean false', preseed)
         self.assertIn('in-target /usr/lib/hlmo-tv/image-sources', preseed)
         self.assertIn('d-i apt-setup/use_mirror boolean true', (config/'netinst/preseed.cfg').read_text())
+
+    def test_guided_install_still_requires_disk_confirmation(self):
+        for name in ('includes.installer', 'netinst'):
+            preseed = (ROOT/'config'/name/'preseed.cfg').read_text()
+            self.assertIn('d-i passwd/user-password-crypted password !', preseed)
+            self.assertIn('d-i passwd/root-login boolean false', preseed)
+            self.assertIn('d-i partman-auto/method string regular', preseed)
+            self.assertIn('d-i partman-auto/choose_recipe select atomic', preseed)
+            self.assertNotIn('partman-auto/disk string', preseed)
+            for key in ('partman/confirm', 'partman/confirm_nooverwrite', 'partman/confirm_write_new_label'):
+                self.assertIn(f'd-i {key} seen false', preseed)
+                self.assertNotIn(f'd-i {key} boolean true', preseed)
+        self.assertIn('LB_DEBIAN_INSTALLER_GUI="true"', (ROOT/'config/binary').read_text())
+        self.assertTrue((ROOT/'config/includes.installer/usr/share/graphics/logo_debian.png').is_file())
+        self.assertIn('prepare-installed', (ROOT/'config/includes.installer/preseed.cfg').read_text())
+        self.assertIn('prepare-installed', (ROOT/'config/netinst/install-target').read_text())
 
     def test_intel_and_vm(self):
         packages, proprietary = detect.select([('0x8086', '0x030000'), ('0x8086', '0x028000')], 'GenuineIntel')
