@@ -38,7 +38,7 @@ Automatic control hints follow currently connected remotes, including custom map
 
 ## First boot
 
-1. Boot the normal live entry or choose Graphical install from the installer menu. Guided installation chooses the whole-disk layout; select the target drive and explicitly confirm destructive changes. No password is requested: the appliance account starts locked and SSH is disabled.
+1. Boot the normal live entry or choose Graphical install from the installer menu. Connect to the network if prompted on netinstall. Choose your region and the drive to erase, then check the final write confirmation. The appliance account starts locked with SSH disabled. See [installation and recovery options](docs/installation.md).
 2. On the first installed boot (or after a factory reset), put the remote into pairing mode. HLMO TV searches for a single advertising Bluetooth input device, pairs and verifies input automatically, then continues to Home. Choose **Skip for now** or **Manual setup** using a keyboard or mouse if needed. Existing installations are not prompted by normal updates. Open **Settings → System** to check storage mode.
 3. Connect to the network in **Settings → Network & Internet**.
 4. Set the Jellyfin server under **Applications**. A bare hostname uses HTTP port 8096; a full HTTPS URL preserves the specified port and reverse-proxy path. YouTube uses the existing TV user agent.
@@ -133,7 +133,7 @@ See the [changelog](CHANGELOG.md) for milestones and [release instructions](CONT
 
 ```bash
 sudo apt update
-sudo apt install live-build debootstrap xorriso squashfs-tools initramfs-tools-core file cpio git util-linux
+sudo apt install live-build debootstrap xorriso squashfs-tools initramfs-tools-core file cpio git util-linux build-essential libcairo2 libx11-6 tzdata
 sudo ./tools/build
 ```
 
@@ -148,7 +148,7 @@ Versioned netinstall images can be published automatically to [GitHub Releases](
 Download a Debian 13 amd64 netinst ISO and verify its signed SHA512 checksum using the Debian CD signing key as described on the [Debian download verification page](https://www.debian.org/CD/verify). Then run:
 
 ```bash
-sudo apt install xorriso cpio
+sudo apt install xorriso cpio build-essential libcairo2 libx11-6 tzdata
 ./tools/build-netinst /path/to/debian-13-amd64-netinst.iso
 ```
 

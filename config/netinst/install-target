@@ -35,6 +35,11 @@ if [ "${1:-}" = --copy-overlay ]; then
     exit
 fi
 
+stage() {
+    printf '%s\n' "$1" >> /tmp/hlmo-install-phases
+    echo "HLMO TV: $1"
+}
+stage 'Checking installation files'
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 tar -xf /tmp/hlmo-payload.tar -C "$work"
@@ -44,8 +49,14 @@ cd "$work"
 # Install from signed Debian archives; the installer already configured networking.
 install -D -m 0644 root/usr/share/hlmo-tv/debian.sources /etc/apt/sources.list.d/debian.sources
 rm -f /etc/apt/sources.list /etc/apt/sources.list.d/debian.list
+
+stage 'Refreshing package lists'
 apt-get update
+
+stage 'Installing applications'
 xargs apt-get install -y --no-install-recommends < common-packages
+
+stage 'Detecting hardware and installing drivers'
 hardware=$(python3 detect-hardware.py)
 if [ -n "$hardware" ]; then
     # Package names are selected from a fixed local list.
@@ -59,6 +70,8 @@ if [ -e "$work/nvidia-required" ]; then
 fi
 
 # Copy the same source payload and execute the same provisioning steps as live-build.
+
+stage 'Configuring HLMO TV'
 copy_overlay "$work/root" /
 export HLMO_INSTALLED_TARGET=1
 # Resolve hook paths independently of the current directory. Never pass an
@@ -73,6 +86,7 @@ for hook in "$work"/hooks/*.hook.chroot; do
         exit 1
     fi
 done
+stage 'Preparing first boot'
 /usr/lib/hlmo-tv/prepare-installed
 if command -v update-grub >/dev/null; then
     update-grub

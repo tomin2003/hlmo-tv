@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Exercise the graphical chooser without an X server or access to disks."""
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / 'config/installer'
+
+
+class InstallerUI(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+
+    def test_preview_navigation(self):
+        subprocess.run(['sh', SRC/'build', self.root, 'preview'], cwd=ROOT, check=True)
+        ui = self.root/'hlmo'
+        disks = self.root/'drives'
+        disks.write_text('/dev/sda\t67108864\t2\tVMware Disk\n/dev/nvme0n1\t500118192\t3\tSSD\n')
+        png = self.root/'preview.png'
+
+        def preview(keys):
+            return subprocess.run([ui/'setup', 'preview', ui/'regions', disks, keys, png],
+                                  capture_output=True, text=True)
+
+        self.assertIn('Hungary\tEurope/Budapest\tHU', (ui/'regions').read_text())
+        (ui/'regions').write_text('Austria\tEurope/Vienna\tAT\nHungary\tEurope/Budapest\tHU\n')
+        self.assertEqual(preview('h+>+').stdout, '/dev/nvme0n1 Europe/Budapest HU\n')
+        self.assertTrue(png.read_bytes().startswith(b'\x89PNG'))
+        self.assertEqual(preview('h+-<++').stdout, '/dev/sda Europe/Vienna AT\n')
+        self.assertEqual(preview('+--').returncode, 1)
+        disks.write_text('')
+        self.assertEqual(preview('++').returncode, 2)
+
+    def bridge(self, action):
+        # Substitute a private filesystem for the kernel, disk nodes and d-i.
+        root = self.root
+        for path in ('sys/block', 'proc/self', 'tmp/.X11-unix', 'dev', 'hlmo'):
+            (root/path).mkdir(parents=True)
+        for path in ('proc/cmdline', 'proc/swaps', 'tmp/.X11-unix/X0'):
+            (root/path).touch()
+        (root/'proc/self/mountinfo').write_text('20 10 8:1 / /cdrom ro\n')
+        for i, name in enumerate(('sda', 'sdb', 'sdc', 'sdd')):
+            (root/'dev'/name).touch()
+            disk = root/'sys/block'/name
+            (disk/'holders').mkdir(parents=True)
+            for attr, value in [('dev', f'8:{i*16}'), ('ro', int(i == 1)), ('size', 60000), ('diskseq', i)]:
+                (disk/attr).write_text(str(value))
+        (root/'sys/block/sda/sda1').mkdir()
+        (root/'sys/block/sda/sda1/dev').write_text('8:1')
+        (root/'sys/block/sdc/holders/dm-0').touch()
+        (root/'hlmo/regions').write_text('Hungary\tEurope/Budapest\tHU\n')
+        ui = root/'hlmo/setup'
+        ui.write_text('#!/bin/sh\n' + action + '\necho /dev/sdd Europe/Budapest HU\n')
+        ui.chmod(0o755)
+        script = (SRC/'choose').read_text().replace('[ -b "$disk" ]', '[ -f ".$disk" ]')
+        for prefix in ('/proc/', '/sys/', '/tmp/', '/hlmo/'):
+            script = script.replace(prefix, '.'+prefix)
+        script = script.replace('[ -S ', '[ -f ')
+        mocks = 'list-devices() { echo /dev/sda /dev/sdb /dev/sdc /dev/sdd; }\ndebconf-set() { echo "$@"; }\n'
+        # dash disallows hyphens in shell function names.
+        script = (mocks+script).replace('list-devices', 'list_devices').replace('debconf-set', 'debconf_set')
+        result = subprocess.run(['sh', '-ec', script], cwd=root, capture_output=True, text=True)
+        self.assertEqual((root/'tmp/hlmo-install/disks').read_text().split(), ['/dev/sdd','60000','3','Drive'])
+        return result
+
+    def test_busy_and_read_only_excluded(self):
+        result = self.bridge(':')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), ['partman-auto/disk /dev/sdd', 'grub-installer/bootdev /dev/sdd'])
+
+    def test_disk_replaced(self):
+        result = self.bridge('echo 99 > sys/block/sdd/diskseq')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, '')
+
+    def test_escape(self):
+        result = self.bridge('exit 1')
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, '')

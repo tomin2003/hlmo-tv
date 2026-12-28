@@ -10,7 +10,7 @@ if [[ "${1:-}" = --help || "${1:-}" = -h ]]; then
     exit 0
 fi
 [[ $# -ge 1 && $# -le 2 ]] || { echo 'Pass a verified Debian 13 amd64 netinst ISO and optional output.' >&2; exit 2; }
-require_commands xorriso gzip cpio git tar flock sha256sum
+require_commands cc xorriso gzip cpio git tar flock sha256sum
 base=$(realpath "${1}")
 output=$(realpath -m "${2:-hlmo-tv-netinst-amd64.iso}")
 test -f "$base"
@@ -50,6 +50,7 @@ tar --owner=0 --group=0 --exclude=__pycache__ -cf "$work/disc/hlmo/payload.tar" 
 cp config/netinst/install-target "$work/disc/hlmo/"
 
 mkdir "$work/preseed"
+sh config/installer/build "$work/preseed"
 cp config/netinst/preseed.cfg "$work/preseed/preseed.cfg"
 banner=usr/share/graphics/logo_debian.png
 mkdir -p "$work/preseed/$(dirname "$banner")"
@@ -60,13 +61,24 @@ for initrd in install.amd/initrd.gz install.amd/gtk/initrd.gz; do
     gzip -dc "$work/disc/$initrd" > "$work/initrd"
     (
         cd "$work/preseed"
-        { echo preseed.cfg; if [[ "$initrd" == */gtk/* ]]; then echo "$banner"; fi; } |
+        {
+            printf '%s\n' preseed.cfg hlmo hlmo/choose hlmo/finish
+            if [[ "$initrd" == */gtk/* ]]; then
+                printf '%s\n' "$banner" hlmo/setup hlmo/regions
+            fi
+        } |
             cpio --quiet -o -A -H newc --owner=0:0 -F "$work/initrd"
     )
     chmod u+w "$work/disc/$initrd"
     gzip -n -9 < "$work/initrd" > "$work/disc/$initrd"
     gzip -dc "$work/disc/$initrd" | cpio --quiet -i --to-stdout preseed.cfg > "$work/actual-preseed"
     cmp config/netinst/preseed.cfg "$work/actual-preseed"
+    components=(hlmo/choose hlmo/finish)
+    if [[ "$initrd" == */gtk/* ]]; then components+=(hlmo/setup hlmo/regions); fi
+    for component in "${components[@]}"; do
+        cpio --quiet -i --to-stdout "$component" < "$work/initrd" |
+            cmp "$work/preseed/$component" -
+    done
 done
 
 # Update Debian's integrity manifest for the changed and added files.

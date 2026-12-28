@@ -1,0 +1,50 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The payload runs synchronously. An optional viewer cannot signal success.
+set -eu
+dir=/tmp/hlmo-install
+mkdir -p "$dir"
+umask 077
+viewer=
+cleanup() {
+    rm -f /target/tmp/hlmo-install-phases /target/tmp/hlmo-install.log
+    if [ -n "$viewer" ]; then
+        kill "$viewer" 2>/dev/null || true
+        wait "$viewer" 2>/dev/null || true
+    fi
+}
+trap cleanup EXIT
+if [ -s "$dir/region" ]; then
+    read -r zone country < "$dir/region"
+    awk -F '\t' -v z="$zone" -v c="$country" '$2==z && $3==c {ok=1} END{exit !ok}' /hlmo/regions
+    [ -f "/target/usr/share/zoneinfo/$zone" ]
+    in-target ln -snf "/usr/share/zoneinfo/$zone" /etc/localtime
+    printf '%s\n' "$zone" > /target/etc/timezone
+    layout=$(echo "$country" | tr 'A-Z' 'a-z')
+    case "$layout" in gb|hu|de|fr|es|it|jp|pl|nl|cz|sk|se|no|dk|fi|pt|be|ch|ro|hr|si|tr|ua|br) ;; *) layout=us;; esac
+    if [ -f /target/etc/default/keyboard ]; then
+        sed -i "s/^XKBLAYOUT=.*/XKBLAYOUT=\"$layout\"/" /target/etc/default/keyboard
+    fi
+    : > "$dir/progress"
+    DISPLAY=${DISPLAY:-:0} /hlmo/setup progress </dev/null >/dev/null 2>&1 &
+    viewer=$!
+fi
+case "$1" in
+    live)
+        echo 'Restoring package sources' >> "$dir/progress"
+        in-target /usr/lib/hlmo-tv/image-sources
+        echo 'Preparing first boot' >> "$dir/progress"
+        in-target /usr/lib/hlmo-tv/prepare-installed ;;
+    net)
+        echo 'Preparing the installation files' >> "$dir/progress"
+        cp /cdrom/hlmo/install-target /target/tmp/hlmo-install-target
+        cp /cdrom/hlmo/payload.tar /target/tmp/hlmo-payload.tar
+        # Capture the actual command exit status without relying on pipefail.
+        rm -f /target/tmp/hlmo-install-phases
+        if ! in-target /bin/sh -c 'exec /bin/sh /tmp/hlmo-install-target > /tmp/hlmo-install.log 2>&1'; then
+            tail -n 40 /target/tmp/hlmo-install.log >&2
+            exit 1
+        fi
+        cat /target/tmp/hlmo-install.log >&2 ;;
+    *) exit 1 ;;
+esac

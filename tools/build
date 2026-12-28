@@ -28,7 +28,7 @@ while (($#)); do
         *) usage >&2; exit 2 ;;
     esac
 done
-require_commands lb debootstrap chroot xorriso unsquashfs file lsinitramfs gzip cpio git tar flock sha256sum tee dpkg-query
+require_commands cc lb debootstrap chroot xorriso unsquashfs file lsinitramfs gzip cpio git tar flock sha256sum tee dpkg-query
 [[ -z "$proxy" ]] || export http_proxy="$proxy"
 state="$repo/.hlmo-build"
 work="$state/live"
@@ -50,6 +50,7 @@ input_sha=$(digest "$work/inputs.tar")
     fi
     rm -rf -- config auto tools
     tar -xf inputs.tar
+    stage "Build graphical setup" sh config/installer/build config/includes.installer
     # Invalidate bootstrap cache when its configuration or host tools change.
     # App-only commits do not invalidate Debian download caches.
     cache_key=$({ sha256sum config/{bootstrap,common,chroot,binary,source} &&
@@ -82,3 +83,4 @@ input_sha=$(digest "$work/inputs.tar")
     fi
     stage 'Publish ISO' publish_iso "$work/live-image-amd64.hybrid.iso" "$repo/live-image-amd64.hybrid.iso" live
 ) 2>&1 | tee "$repo/build.log"
+

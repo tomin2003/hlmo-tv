@@ -145,8 +145,8 @@ esac
         self.env["BASE_DISC"] = str(disc)
         self.fake("cpio", r'''
 case " $* " in
-    *" -o "*) for last do :; done; cat preseed.cfg > "$last" ;;
-    *) cat ;;
+    *" -o "*) for last do :; done; tar --no-recursion -cf "$last" -T - ;;
+    *) for last do :; done; tar -xOf - "$last" ;;
 esac
 ''')
         xorriso = self.bin / "xorriso"
@@ -216,3 +216,4 @@ else:
 
 if __name__ == "__main__":
     unittest.main()
+
