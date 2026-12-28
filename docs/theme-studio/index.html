@@ -1805,6 +1805,14 @@ const softGain=.86;
 // Four simultaneous voices (including a fading one) cannot exceed .64 FS.
 // Keep natural relative levels; this ceiling is only a safety net for new cues.
 const cuePeakLimit=.16, maxVoices=3, releaseSeconds=.008;
+// A cosine onset also smooths the summed waveform, not just its individual
+// oscillators. Leave the rest of the theme cue (including its tail) intact.
+const onsetSeconds=.012, coldLead=.060, warmLead=.012;
+function softenOnset(pcm,rate){
+    const count=Math.min(pcm.length,Math.round(rate*onsetSeconds));
+    for(let i=0;i&lt;count;i++)pcm[i]*=(1-Math.cos(Math.PI*i/count))*.5;
+    return pcm;
+}
 function limitCue(pcm){
     let peak=0;
     for(const sample of pcm)peak=Math.max(peak,Math.abs(sample));
@@ -1816,13 +1824,13 @@ function limitCue(pcm){
 }
 function renderThemeCue(theme,name,rate){
     const voices=soundBanks[theme][name];
-    if(theme===&#x27;midnight&#x27;)return limitCue(renderCue(voices,rate));
+    if(theme===&#x27;midnight&#x27;)return limitCue(softenOnset(renderCue(voices,rate),rate));
     const softened=voices.map(([start,ms,hz,level,end=hz,attack=2])=&gt;{
         const brightness=Math.min(1,Math.max(0,((hz+end)/2-650)/1100));
         const gain=softGain*(1-.32*brightness);
         return [start,ms,hz,level*gain,end,Math.min(ms*.3,attack*1.2+3)];
     });
-    return limitCue(renderCue(softened,rate));
+    return limitCue(softenOnset(renderCue(softened,rate),rate));
 }
 
 const playUISound=(()=&gt;{
@@ -1831,7 +1839,7 @@ const playUISound=(()=&gt;{
     const cache=new Map();
     const fallback=new Map();
     const voices=new Set();
-    let retiring, legacyPlaying;
+    let retiring, legacyPlaying, silence, readyAt=0;
     function legacyBusy(){
         return legacyPlaying&amp;&amp;!legacyPlaying.paused&amp;&amp;!legacyPlaying.ended;
     }
@@ -1840,17 +1848,16 @@ const playUISound=(()=&gt;{
         context=undefined;
         cache.clear();
         voices.clear();retiring=undefined;
+        if(silence){
+            try{silence.stop();silence.disconnect()}catch{}
+            silence=undefined;
+        }
+        readyAt=0;
         if(old&amp;&amp;old.state!==&#x27;closed&#x27;){
             try{old.close().catch(()=&gt;{})}catch{}
         }
     }
-    function syncStandby(){
-        const current=document.documentElement.dataset.hlmoAudioReset;
-        if(current===generation)return;
-        generation=current;
-        // A running Web Audio context can retain a stale HDMI/PulseAudio
-        // stream after software standby. Close it before the renderer parks;
-        // lazily create a fresh one on the first real navigation gesture.
+    function resetAudio(){
         sequence++;lastMove=-Infinity;
         releaseContext();
         for(const clip of fallback.values()){
@@ -1858,9 +1865,32 @@ const playUISound=(()=&gt;{
         }
         fallback.clear();legacyPlaying=undefined;
     }
+    function syncStandby(){
+        const current=document.documentElement.dataset.hlmoAudioReset;
+        // Never keep a stream alive through standby or when sounds are off.
+        if(current!==generation){
+            generation=current;
+            resetAudio();
+        }else if(document.documentElement.dataset.sounds===&#x27;off&#x27;&amp;&amp;(context||fallback.size)){
+            resetAudio();
+        }
+    }
     if(typeof MutationObserver===&#x27;function&#x27;){
         new MutationObserver(syncStandby).observe(document.documentElement,
-            {attributes:true,attributeFilter:[&#x27;data-hlmo-audio-reset&#x27;]});
+            {attributes:true,attributeFilter:[&#x27;data-hlmo-audio-reset&#x27;,&#x27;data-sounds&#x27;]});
+    }
+    if(typeof window!==&#x27;undefined&#x27;)window.addEventListener(&#x27;pagehide&#x27;,resetAudio);
+    function warmOutput(active){
+        if(!silence){
+            // Keep a zero-valued source active in the Web Audio graph. Do not
+            // keep reopening the output pipeline for short, isolated cues.
+            silence=active.createBufferSource();
+            silence.buffer=active.createBuffer(1,128,active.sampleRate);
+            silence.loop=true;
+            silence.connect(active.destination);
+            silence.start();
+            readyAt=active.currentTime+coldLead;
+        }
     }
     function legacy(name,gain){
         // The HTML audio fallback cannot share the Web Audio mix. Never
@@ -1901,7 +1931,10 @@ const playUISound=(()=&gt;{
                     &amp;&amp;document.documentElement.dataset.hlmoAudioReset===generation
                     &amp;&amp;document.documentElement.dataset.sounds!==&#x27;off&#x27;;
                 active.resume().then(()=&gt;{
-                    if(current()&amp;&amp;active.state===&#x27;running&#x27;)start(active);
+                    if(current()&amp;&amp;active.state===&#x27;running&#x27;){
+                        readyAt=active.currentTime+coldLead;
+                        start(active);
+                    }
                 }).catch(()=&gt;{
                     if(current()){
                         releaseContext();
@@ -1916,6 +1949,7 @@ const playUISound=(()=&gt;{
             legacy(name,fallbackGain);
         }
         function start(active){
+            warmOutput(active);
             const key=id+&#x27;/&#x27;+name;
             if(!cache.has(key)){
                 const pcm=renderThemeCue(id,name,active.sampleRate);
@@ -1948,7 +1982,9 @@ const playUISound=(()=&gt;{
                 if(retiring===voice)retiring=undefined;
                 source.disconnect();gain.disconnect();
             };
-            source.start();
+            // Schedule ahead of the render deadline; the cold stream gets
+            // additional silent preroll before the first audible sample.
+            source.start(Math.max(active.currentTime+warmLead,readyAt));
         }
     };
 })();

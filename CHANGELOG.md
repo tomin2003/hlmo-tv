@@ -3,7 +3,7 @@
 - Consolidate Settings into six themed, icon-labelled categories, with secondary screens for remote mapping, advanced networking, diagnostics and resets. Move standby controls to System and menu sounds to Display & sound.
 - Report APT refresh and upgrade phases separately, including successful timestamps, before/after package counts, verified installed package changes, failures and recent update logs.
 - Allow scheduled and manual package maintenance to coordinate with software standby, temporarily restoring Wi-Fi when necessary without waking the display or disabling Bluetooth. Preserve the radio state on completion, failure and wake.
-- Stabilize launcher sounds with balanced audio buffering, a bounded mix with peak headroom, short fades on displaced cues and non-overlapping fallback playback. Keep theme sound levels and standby recovery.
+- Stabilize launcher sounds with balanced audio buffering, a bounded mix with peak headroom, short fades on displaced cues and non-overlapping fallback playback. Smooth cue onsets and keep the silent output graph primed between cues, with a brief cold-start preroll; release it when menu sounds are off, in standby or on navigation. Preserve theme pitches, tails and sound settings.
 - Update the standalone Theme Studio to preview the six categories, and add regression coverage for consolidated navigation and standby maintenance. Physical-device validation remains pending.
 
 # v0.22.0-rc.1 (2026-12-23)
