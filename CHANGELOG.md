@@ -1,3 +1,10 @@
+# v0.23.0-rc.1 (2026-12-28)
+
+- Consolidate Settings into six themed, icon-labelled categories, with secondary screens for remote mapping, advanced networking, diagnostics and resets. Move standby controls to System and menu sounds to Display & sound.
+- Report APT refresh and upgrade phases separately, including successful timestamps, before/after package counts, verified installed package changes, failures and recent update logs.
+- Allow scheduled and manual package maintenance to coordinate with software standby, temporarily restoring Wi-Fi when necessary without waking the display or disabling Bluetooth. Preserve the radio state on completion, failure and wake.
+- Update the standalone Theme Studio to preview the six categories, and add regression coverage for consolidated navigation and standby maintenance. Physical-device validation remains pending.
+
 # v0.22.0-rc.1 (2026-12-23)
 
 - Hint the next standard YouTube stream resolution on intermediate-resolution displays with a hardware-probed, browser-supported codec, without changing output modes or UI scaling. Add an administrator opt-out; physical playback validation remains pending.
