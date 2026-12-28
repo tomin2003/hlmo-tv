@@ -20,32 +20,47 @@ inline=inline.replace("landscape.webp","data:image/webp;base64,"+base64.b64encod
 page=page.replace("</head>","<style>"+read("style.css")+inline+"body{font-size:1.65vw}</style></head>")
 page=page.replace('alt="Wi-Fi" hidden','alt="Wi-Fi"').replace('alt="Bluetooth" hidden','alt="Bluetooth"').replace('bluetooth.svg','bluetooth-connected.svg').replace('>Volume<','>42%<').replace('id="clock">','id="clock">20:45')
 page=re.sub('/static/(icons/[^"]+)',lambda m:'data:image/svg+xml;base64,'+base64.b64encode(Path(m[1]).read_bytes()).decode(),page)
-page=re.sub(' *<button data-category="(?!appearance).*?</button>','',page)
 js=read('framework.js').split('async function api')[0]+'const endpoint='+read('framework.js').split('const endpoint=')[1]
 js+="""
 const demo={theme:'aero',sounds:'normal',hints:'auto',hint_source:'mapped',mapped:{ok:'KEY_OK',home:'KEY_HOMEPAGE',back:'KEY_BACK'}};
+const display={selected:'auto',mode:'auto',outputs:[{id:'HDMI-1',name:'HDMI-1',connected:true,modes:['1920x1080','1366x768']}],protection:'off',backlight:false};
+const audio={selected:'hdmi',outputs:[{id:'hdmi',label:'HDMI audio'}],available:true,level:42,fixed:false,muted:false,control:'Preview'};
+const power={minutes:0,timer:{minutes:0,remaining:0}};
+const storage={mode:'Installed',device:'Preview disk',persistent:true,identity:'demo',total:64*1073741824,used:12*1073741824,available:52*1073741824,candidates:[]};
+const network={devices:[{type:'ethernet',device:'eth0',state:'connected'},{type:'wifi',device:'wlan0'}],wifi:true,networks:[{ssid:'Example network',security:'WPA2',signal:'85',active:'*'}],saved:[]};
+const ssh={enabled:false,addresses:[],username:'hlmotv',port:22};
+const remote={devices:[{id:'demo',name:'Example remote'}],mapping:{device:'demo'},mapped:{up:'KEY_UP',ok:'KEY_OK'},actions:['up','down','left','right','ok','back','home'],hold:1500};
+const updates={automatic:true,enabled:true,available:0,time:'04:00',running:false};
+const pages={
+    preferences:{appearance:demo,time:{zone:'Europe/Budapest',ntp:true,format:'24',zones:['Europe/Budapest','Asia/Tokyo','UTC']},apps:{jellyfin:'http://media.example:8096'}},
+    'display-page':{display,audio,appearance:demo},
+    'network-page':{network,advanced:{ssh,interfaces:[{name:'eth0',mac:'02:00:00:00:00:01'}]}},
+    accessories:{remote,bluetooth:{available:true,powered:true,devices:[{name:'Example remote',mac:'02:00:00:00:00:02',connected:true,paired:true}]}},
+    'system-page':{system:{version:'Preview',kernel:'Linux',uptime:'up 1 hour',storage,logs:[],media:null},power},
+    updates,audio,display,appearance:demo
+};
 async function api(path,data){
-    if(path===endpoint('appearance'))return demo;
     if(data&&path.startsWith(endpoint('appearance')+'/')){
-        demo[path.split('/').pop()]=data.value;parent.syncDemo(demo);
+        demo[path.split('/').pop()]=data.value;parent.syncDemo(demo);return demo;
     }
-    return demo;
+    if(data)throw Error('Preview only. This control does not change your device.');
+    const key=path.split('/').pop();
+    if(Object.hasOwn(pages,key))return pages[key];
+    return {};
 }
 function indicators(){}
-function render(c,d){details.replaceChildren();appearanceMenu(d)}
-function audioDialog(){message('Preview only · Volume 42%')}
 function powerMenu(){message('Preview only · Power menu')}
 """
-js+='\n'.join(read(f+'.js') for f in ('dialogs','launcher','appearance'))
+js+='\n'.join(read(f+'.js') for f in ('storage','schedule-picker','updates','keyboard-layout','dialogs','launcher','appearance','applications','display','remote','network','bluetooth','time','system','audio','settings'))
 nav=read('navigation.js')
-js+=nav[:nav.index("$$('[data-app]')")]+nav[nav.index("$('#settings-button').onclick"):nav.index('let indicatorPolling')].replace("load('network')","load('appearance')").replace('category="network"','category="appearance"')
+js+=nav[:nav.index("$$('[data-app]')")]+nav[nav.index("$('#settings-button').onclick"):nav.index('let indicatorPolling')].replace("load('network')","load('preferences')").replace('category="network"','category="preferences"')
 js+="""
 $$('[data-app]').forEach(b=>b.onclick=()=>message(b.dataset.app+' · Preview only'));
 window.preview=(theme,hints,screen,sounds="normal")=>{
     closePrompt(true);
     Object.assign(demo,{theme,hints,sounds});
     applyAppearance(demo);
-    if(screen==='settings')openSettings('appearance');
+    if(screen==='settings')openSettings('preferences');
     else{home();focus($('[data-app="Jellyfin"]'))}
 };
 window.preview('aero','auto','home');
@@ -84,7 +99,7 @@ document.querySelectorAll('select').forEach(s=>s.onchange=()=>get('tv').contentW
 if args.check:
     subprocess.run(["node","--check"],input=outer.split("<script>")[1].split("</script>")[0],text=True,check=True)
 outer+='<iframe title="Launcher preview" id="tv" srcdoc="'+html.escape(page)+'"></iframe>'
-outer+='<p>Click the TV preview and use the arrow keys, Enter and Esc. Try Settings → Appearance or use the controls above. Automatic uses a sample remote. App launches and system controls are simulated. Changes last until reload.</p><details><summary>View themes.css</summary><pre>'+html.escape(css)+'</pre></details></html>'
+outer+='<p>Click the TV preview and use the arrow keys, Enter and Esc. Try Settings → Preferences or use the controls above. Automatic uses a sample remote. App launches and system controls are simulated. Changes last until reload.</p><details><summary>View themes.css</summary><pre>'+html.escape(css)+'</pre></details></html>'
 assert '/static/' not in outer
 output.parent.mkdir(parents=True,exist_ok=True)
 output.write_text(outer,encoding="utf-8")

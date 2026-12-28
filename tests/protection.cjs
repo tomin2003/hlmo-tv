@@ -68,17 +68,17 @@ console.log('PASS protection across '+themes.length+' themes, orbit, dimming, wa
         },
         action:(category,action,{key,value})=>{saved=[category,action,key,value]}};
     vm.runInNewContext(script('display'),context);
-    context.protectionMenu({protection:'off',minutes:0,timer:{minutes:0,remaining:0}});
+    context.standbyMenu({minutes:0,timer:{minutes:0,remaining:0}});
     const timer=rows.get('Sleep timer');
     assert.equal(timer.label,'Off');
     timer.select();
-    assert.deepEqual(saved,['display','idle','sleep_timer',45]);
+    assert.deepEqual(saved,['power-settings','idle','sleep_timer',45]);
     context.updateSleepTimer({minutes:45,remaining:38});
     assert.equal(timer.textContent,'38 min left');
     choice=0;
     timer.select();
-    assert.deepEqual(saved,['display','idle','sleep_timer',0]);
+    assert.deepEqual(saved,['power-settings','idle','sleep_timer',0]);
     choice=30;
     rows.get('Idle standby').select();
-    assert.deepEqual(saved,['display','idle','minutes',30]);
+    assert.deepEqual(saved,['power-settings','idle','minutes',30]);
 }

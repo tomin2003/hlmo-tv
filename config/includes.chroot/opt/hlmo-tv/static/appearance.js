@@ -81,6 +81,8 @@ function appearanceMenu(d){
         choose('Control hints',Object.entries(hintModes).map(([id,label])=>({id,label})),
                d.hints,id=>action('appearance','hints',{value:id}));
     },'appearance-hints');
+}
+function menuSounds(d){
     row(details,'Menu sounds','Move, select and back follow the theme',soundLevels[d.sounds||'normal'],()=>{
         choose('Menu sounds',Object.entries(soundLevels).map(([id,label])=>({id,label})),
                d.sounds||'normal',id=>action('appearance','sounds',{value:id}));

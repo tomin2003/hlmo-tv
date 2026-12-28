@@ -26,6 +26,34 @@ The workflow does not check out or execute code from the proposed branch. Re-run
 
 For new releases, update `config/includes.chroot/opt/hlmo-tv/VERSION` without a leading v and put the matching version at the top of CHANGELOG.md. Tag the reviewed commit with a leading v. Source tests compare the changelog with Settings and check the tag on GitHub Actions tag pushes.
 
+### Release candidate promotion
+
+Use a version such as `0.23.0-rc.1` on a candidate branch and merge it into
+`main` when reviewed and ready to release. The **Promote release candidate to
+stable** Actions workflow detects a VERSION change on main, runs the source
+regression suite, and promotes the matching version/changelog to `0.23.0`.
+It commits only those two files, creates a new immutable `v0.23.0` tag, and
+explicitly dispatches the existing verified netinstall ISO workflow with the
+stable release marked as latest. Candidate tags and assets are left unchanged.
+
+If main's protection rules reject an automated version commit, the workflow
+creates or reuses a release promotion PR instead. Merge that reviewed PR to
+tag the stable version and trigger the same ISO pipeline. This requires
+Actions permission to create pull requests; if unavailable, prepare the two
+version files with `python3 tools/promote-release.py promote` on a branch,
+open a PR, and merge it normally. No protection rules are disabled.
+
+The workflow can also be dispatched on main to retry promotion of a current
+candidate after a failed test or a stale-main check. If a reviewed stable
+version is already on main but its tag is still missing, explicitly enable
+Retry stable when dispatching promotion. When a stable tag was
+already created but ISO dispatch/build failed, run **Build and publish
+netinstall ISO** for that tag with Publish and Make latest enabled; existing
+assets are never overwritten. Do not move an existing tag. Stable promotion
+means source tests passed and the maintainer accepted the candidate, not that
+the ISO was booted on physical hardware.
+
+
 The five retrospective tags from v0.18.1 to v0.21.0 preserve the original source commits, including their 0.18 version file. To build one with the corresponding Settings label, run this from a full checkout containing the helper, then build inside the new directory using that revision's instructions.
 
 ```sh

@@ -4,7 +4,7 @@ Installed systems use the writable root filesystem. Debian live-boot mounts a co
 
 ## Set up persistent live storage
 
-Prepare a separate, otherwise unused disk with a single empty ext4 partition labelled `persistence`. The UI works with existing partitions. It does not partition or format disks. Start a live session, then attach the prepared disk and reopen Settings → Storage. Select the device and confirm the displayed identity. Initialization writes `persistence.conf` containing one line:
+Prepare a separate, otherwise unused disk with a single empty ext4 partition labelled `persistence`. The UI works with existing partitions. It does not partition or format disks. Start a live session, then attach the prepared disk and reopen Settings → System → Storage & persistence. Select the device and confirm the displayed identity. Initialization writes `persistence.conf` containing one line:
 
 ```text
 / union

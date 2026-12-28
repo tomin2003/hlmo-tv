@@ -53,6 +53,7 @@ function navigate(key) {
         if(inDetails&&key==='ArrowLeft'){
             const left=spatial(current,controls(details),key);
             if(left){focus(left);return}
+            if(typeof leaveSettingsSection==='function'&&leaveSettingsSection())return;
             focus($('[data-category="'+category+'"]'));return;
         }
         if(inCat&&key==='ArrowDown')list=controls($('#categories'));
@@ -66,7 +67,7 @@ function navigate(key) {
         if(inDetails&&key==='ArrowUp'&&current.getBoundingClientRect().bottom<=details.getBoundingClientRect().top){
             focus(current);return;
         }
-        if(inDetails&&['network','storage','updates','display'].includes(category)&&['ArrowUp','ArrowDown'].includes(key)){
+        if(inDetails&&['network','system','preferences','updates','display','accessories'].includes(category)&&['ArrowUp','ArrowDown'].includes(key)){
             const rows=controls(details),i=rows.indexOf(current);
             const next=i+(key==='ArrowUp'?-1:1);
             if(next>=0&&next<rows.length){focus(rows[next]);if(next===0)details.scrollTop=0;return}
@@ -101,6 +102,7 @@ document.addEventListener('keydown',e=>{
             else closePrompt(true);
         }else if(!$('#settings').hidden&&details.contains(document.activeElement)){
             const before=document.activeElement;
+            if(leaveSettingsSection()){playUISound('back');return;}
             focus($('[data-category="'+category+'"]'));
             if(document.activeElement!==before)playUISound('back');
         }else if(!$('#settings').hidden){home();playUISound('back')}

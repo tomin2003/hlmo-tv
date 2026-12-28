@@ -28,7 +28,7 @@ async function learnRemote(actionName){
                 return;
             }
             if(!r.learning){
-                closePrompt();load('remote',true);return;
+                closePrompt();refreshSettings('remote-device');return;
             }
         }
     }catch(e){closePrompt();showFailure(e.message)}
@@ -37,12 +37,18 @@ function remoteMenu(d){
     heading('Button mapping');
     if(!remoteDevice||!d.devices.some(x=>x.id===remoteDevice))remoteDevice=d.mapping.device||'';
     const selected=d.devices.find(x=>x.id===remoteDevice);
-    row(details,'Input device',selected?selected.name:'None · default controls','›',()=>choose('Select remote',[{id:'',label:'None · default controls'},...d.devices.map(o=>({id:o.id,label:o.name,subtitle:o.aliases?.length>1?o.aliases.length+' related input interfaces':''}))],remoteDevice,id=>{remoteDevice=id;if(!id)action('remote','clear');else load('remote',true)}),'remote-device');
-    row(details,'Refresh input devices','Reconnect a USB or Bluetooth remote to see it here','↻',()=>load('remote',true),'remote-refresh');
+    row(details,'Input device',selected?selected.name:'None · default controls','›',()=>choose('Select remote',[{id:'',label:'None · default controls'},...d.devices.map(o=>({id:o.id,label:o.name,subtitle:o.aliases?.length>1?o.aliases.length+' related input interfaces':''}))],remoteDevice,id=>{remoteDevice=id;if(!id)action('remote','clear');else refreshSettings('remote-device')}),'remote-device');
+    row(details,'Refresh input devices','Reconnect a USB or Bluetooth remote to see it here','↻',()=>refreshSettings('remote-refresh'),'remote-refresh');
     if(selected){
         for(const a of d.actions){
-            if(d.mapping.device===remoteDevice&&d.mapped[a])row(details,'Clear '+remoteLabels[a],d.mapped[a],'×',()=>action('remote','reset',{action:a}));
-            row(details,remoteLabels[a]||a,d.mapping.device===remoteDevice&&d.mapped[a]?d.mapped[a]:'Press to learn','›',()=>learnRemote(a),'remote:'+a);
+            const mapped=d.mapping.device===remoteDevice&&d.mapped[a];
+            row(details,remoteLabels[a]||a,mapped||'Press to learn','›',()=>{
+                if(!mapped){learnRemote(a);return}
+                openPrompt('mapping',remoteLabels[a]||a,true);
+                focus(button(prompt,'Learn new button',()=>{closePrompt();learnRemote(a)}));
+                button(prompt,'Clear assignment',()=>{closePrompt();action('remote','reset',{action:a})});
+                button(prompt,'Cancel',()=>closePrompt());
+            },'remote:'+a);
         }
     }
     row(details,'Hold Back for Home','Managed remote · hold duration',(d.hold/1000)+' s',()=>choose('Hold Back duration',[1000,1500,2000,3000].map(n=>({id:String(n),label:n/1000+' seconds'})),String(d.hold),v=>action('remote','hold',{ms:Number(v)})));

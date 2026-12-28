@@ -13,6 +13,10 @@ on:
         description: Publish verified files to GitHub Releases (false keeps Actions artifacts only)
         type: boolean
         default: true
+      make_latest:
+        description: Mark a newly published stable release as latest (false for historical builds)
+        type: boolean
+        default: false
 
 permissions: {}
 concurrency:
@@ -80,5 +84,6 @@ jobs:
       - name: Publish without overwriting existing files
         env:
           GH_TOKEN: ${{ github.token }}
+          HLMO_RELEASE_LATEST: ${{ inputs.make_latest }}
         run: |
           python3 tools/netinst-release.py publish --tag "$TAG" --assets "$RUNNER_TEMP/netinst-assets"

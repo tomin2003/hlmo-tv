@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from contextlib import nullcontext
 from types import SimpleNamespace
 ROOT=Path(__file__).resolve().parents[1]
 APP=ROOT/'config/includes.chroot/opt/hlmo-tv'
@@ -51,10 +52,14 @@ class Integration(unittest.TestCase):
         self.assertIn('--with-new-pkgs',manual[1])
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
-            with patch.object(update_runner,'LOCK',root/'lock'),patch.object(update_runner.storage,'STATE',root),patch.object(update_runner.storage,'status',return_value={'mode':'Installed'}),patch.object(update_runner.update_policy,'install'),patch.object(update_runner.subprocess,'run') as command:
+            with patch.object(update_runner,'LOCK',root/'lock'),patch.object(update_runner.storage,'STATE',root),patch.object(update_runner.storage,'status',return_value={'mode':'Installed'}),patch.object(update_runner.update_policy,'install'),patch.object(update_runner.standby_network,'maintenance',return_value=nullcontext()),patch.object(update_runner,'package_count',side_effect=[7,2]),patch.object(update_runner,'installed_versions',side_effect=[{'old':'1','same':'1'},{'old':'2','same':'1','new':'1'}]),patch.object(update_runner.subprocess,'run') as command:
                 update_runner.run('manual')
                 self.assertEqual([call.args[0] for call in command.call_args_list],manual)
-                self.assertIn('last_success',(root/'update-result.json').read_text())
+                import json
+                state=json.loads((root/'update-result.json').read_text())
+                self.assertEqual(state['phase'],'complete')
+                self.assertEqual((state['before'],state['remaining'],state['upgraded'],state['installed']),(7,2,1,1))
+                self.assertIn('last_success',state)
     def test_volume_publication(self):
         with tempfile.TemporaryDirectory() as tmp,patch.object(volume_state,'PATH',Path(tmp)/'volume.json'),patch.object(volume_state,'previous',None):
             baseline=volume_state.publish(dict(available=True,level=35,muted=False,fixed=False))

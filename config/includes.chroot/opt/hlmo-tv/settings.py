@@ -13,9 +13,24 @@ from network import nm,network
 from bluetooth import bt,bluetooth,set_power,discover
 from time_settings import date
 from mixer import audio_lock,audio_status,mixer_state
-def system_status():
+def network_details():
+    return dict(ssh=optional_section(device.ssh_status),
+                interfaces=[{'name':p.parent.name,'mac':p.read_text().strip()}
+                            for p in sorted(Path('/sys/class/net').glob('*/address')) if p.parent.name!='lo'])
+
+def power_status():
+    return dict(idle.preferences(), timer=idle.idle.timer_status())
+
+def system_status(include_network=True):
     logs=run('journalctl','-b','-u','hlmo-tv.service','-u','NetworkManager.service','-u','bluetooth.service','-p','warning','-n','16','-o','short-monotonic','--no-pager')
-    return dict(media=current_app.config.get('HLMO_MEDIA'),version=Path(__file__).with_name('VERSION').read_text().strip(),ssh=device.ssh_status(),interfaces=[{'name':p.parent.name,'mac':p.read_text().strip()} for p in sorted(Path('/sys/class/net').glob('*/address')) if p.parent.name!='lo'],kernel=run('uname','-sr'),uptime=run('uptime','-p'),persistence=storage.status()['mode'],logs=[] if logs=='-- No entries --' else logs.splitlines())
+    result=dict(media=current_app.config.get('HLMO_MEDIA'),version=Path(__file__).with_name('VERSION').read_text().strip(),
+                kernel=run('uname','-sr'),uptime=run('uptime','-p'),logs=[] if logs=='-- No entries --' else logs.splitlines())
+    if include_network:
+        result.update(network_details(),persistence=storage.status()['mode'])
+    return result
+
+def system_page_status():
+    return dict(system_status(False),storage=optional_section(volumes.status))
 
 @settings.before_request
 def authorize():
@@ -26,15 +41,30 @@ def authorize():
 @settings.errorhandler(OSError)
 def failure(e): return {'error':str(e) if not isinstance(e,subprocess.TimeoutExpired) else 'Operation timed out'}, 400
 
+def optional_section(reader):
+    # A peripheral status query should not make unrelated settings unusable.
+    try:
+        return reader()
+    except (RuntimeError, OSError, subprocess.SubprocessError) as exc:
+        return {'error': str(exc) or 'Status unavailable'}
+
 @settings.get('/api/settings/<category>')
 def status(category):
+    if category=='network-page': return dict(network=optional_section(network), advanced=optional_section(network_details))
+    if category=='accessories':
+        import remote
+        return dict(bluetooth=optional_section(bluetooth), remote=optional_section(remote.status))
+    if category=='display-page': return dict(display=optional_section(lambda: status('display')), audio=optional_section(audio_status), appearance=preferences(device.read()))
+    if category=='system-page': return dict(system=optional_section(system_page_status), power=optional_section(power_status))
+    if category=='preferences': return dict(appearance=preferences(device.read()), time=optional_section(date), apps={'jellyfin':device.read()['jellyfin']})
     if category=='appearance': return preferences(device.read())
     if category=='storage': return volumes.status()
     if category=='updates': return updates.status()
+    if category=='update-log': return updates.recent_log()
     if category=='network': return network()
     if category=='bluetooth': return bluetooth()
     if category=='time': return date()
-    if category=='system': return system_status()
+    if category=='system': return dict(system_status(), storage=optional_section(volumes.status))
     if category=='audio': return audio_status()
     if category=='volume':
         from volume_state import read
@@ -103,9 +133,12 @@ def change(category,action):
         if action=='test': return {'jellyfin':device.read()['jellyfin'],'result':device.check_url(device.read()['jellyfin'])}
         abort(404)
     if category=='ssh':
-        if action!='toggle': abort(404)
-        return device.set_ssh(d.get('on') is True)
-    if category=='display' and action=='idle':
+        if action=='toggle': return device.set_ssh(d.get('on') is True)
+        if action=='password':
+            device.password_login(d.get('on') is True,d.get('password'))
+            return device.ssh_status()
+        abort(404)
+    if category in ('display','power-settings') and action=='idle':
         key, value = val('key'), d.get('value')
         if key == 'sleep_timer' and type(value) is int and value in idle.SLEEP_TIMES:
             idle.idle.set_timer(value)
@@ -114,7 +147,7 @@ def change(category,action):
         else:
             abort(400)
         idle.idle.activity()
-        return status('display')
+        return power_status() if category=='power-settings' else status('display')
     if category=='display':
         return current_app.config['HLMO_DISPLAY'](action,d)
     if category=='remote':
@@ -132,10 +165,10 @@ def change(category,action):
         abort(404)
     if category=='system' and action=='password':
         device.password_login(d.get('on') is True,d.get('password'))
-        return system_status()
+        return status('system')
     if category=='system' and action=='ssh':
         device.set_ssh(d.get('on') is True)
-        return system_status()
+        return status('system')
     if category=='power':
         if action == 'menu':
             current_app.config['HLMO_COMMANDS'].put('Power')

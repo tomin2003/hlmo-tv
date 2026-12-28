@@ -4,14 +4,9 @@ function systemMenu(d){
     row(details,'HLMO TV','Software version','v'+d.version);
     row(details,'Linux kernel','',d.kernel);
     row(details,'Uptime','',d.uptime.replace(/^up /,''));
-    row(details,'Persistence','Boot configuration',d.persistence);
-    row(details,'Network interfaces','MAC addresses','›',()=>{
-        openPrompt('interfaces','Network interfaces');
-        const list=el('div',undefined,prompt,'dialog-list');
-        for(const n of d.interfaces)row(list,n.name,n.mac,'').tabIndex=0;
-        focus(button(dialogActions(),'Close',()=>closePrompt()));
-    },'interfaces');
-    sshMenu(d.ssh);
+    row(details,'Refresh system information','','↻',()=>refreshSettings('refresh-system'),'refresh-system');
+}
+function diagnosticsMenu(d){
     heading('Diagnostics');
     if(d.media){
         row(details,'Graphics devices',d.media.devices.join(' · ') || 'No DRM render node detected','');
@@ -31,5 +26,5 @@ function systemMenu(d){
         const actions=dialogActions();const done=button(actions,'Close',()=>closePrompt());
         focus(controls(list)[0]||done);
     },'logs');
-    row(details,'Refresh system information','','↻',()=>load('system',true),'refresh-system');
+    row(details,'Refresh system information','','↻',()=>refreshSettings('refresh-diagnostics'),'refresh-diagnostics');
 }

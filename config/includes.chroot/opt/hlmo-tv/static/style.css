@@ -24,7 +24,12 @@ button:disabled{opacity:.74;color:var(--muted);cursor:default}
 .settings-layout{display:grid;grid-template-columns:minmax(0,31%) minmax(0,1fr);gap:2.4vw;flex:1;min-height:0}
 #categories{display:flex;flex-direction:column;gap:.3em;overflow:auto;padding:.18em}
 #categories button{text-align:left;background:transparent;min-height:2.5em}
-#categories button{font-size:.88em;min-height:2.2em;flex-shrink:0}
+#categories button{font-size:.88em;min-height:2.6em;flex-shrink:0;display:flex;align-items:center;gap:.65em}
+#categories .category-icon{width:1.28em;height:1.28em;flex:none;color:inherit}
+#categories button span{min-width:0;overflow-wrap:normal}
+#categories button[aria-current="true"]:not(:focus) .category-icon{color:var(--accent)}
+#details .section-back{margin-bottom:.75em}
+#details .section-back .row-title{color:inherit}
 #categories button[aria-current="true"]{background:var(--surface);color:var(--accent)}
 #categories button:focus{background:#34475b;color:var(--text)}
 #back{margin-top:.3em;color:var(--muted)}

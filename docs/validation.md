@@ -71,8 +71,8 @@ Record ISO SHA-256, firmware mode, kernel version, GPU driver, result and releva
 3. Play Jellyfin and YouTube past the idle timeout, including fullscreen and
    muted video. Check for an HLMO TV sleep lock in `systemd-inhibit --list`.
    Pause and wait five seconds for the playback lock to expire. Confirm the
-   idle sequence starts again. Check package updates block standby and a
-   missing heartbeat prevents automatic entry.
+   idle sequence starts again. Check a missing heartbeat prevents automatic
+   entry, and package maintenance can continue if standby starts.
 4. Set Idle standby to 15 minutes. Leave a paused app open, allow standby
    to start, wake with the remote and verify the same app is open. Repeat
    with active playback and verify that the app stays awake.
@@ -112,6 +112,16 @@ Use a remote volume key to wake. Check the volume is unchanged, the app is
 still open, and the next press works. Repeat with Wi-Fi initially off and
 with a previously saved idle interval. Verify that restarting the launcher during
 standby restores a previously enabled Wi-Fi radio.
+
+On a disposable writable installation, schedule an update a few minutes ahead
+and enter standby using Wi-Fi. Verify it reconnects before APT refresh, that
+Bluetooth and display remain in standby, and that Wi-Fi parks again after both
+success and a failed refresh. Repeat waking during an update, and entering
+standby during a running update. Confirm Wi-Fi initially disabled is not
+enabled by maintenance. In Settings → Updates, compare the refresh and upgrade
+timestamps, before/after counts, actual installed-version changes, and journal
+output; a successful no-op must report no packages changed. Interrupt the
+service and verify failed/interrupted status and Wi-Fi cleanup.
 
 ### In-app power menu
 

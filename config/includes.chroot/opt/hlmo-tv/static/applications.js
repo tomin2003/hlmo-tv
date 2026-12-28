@@ -80,17 +80,17 @@ function sshMenu(d){
     const auth=d.password_login?'Password or public key':d.key_installed?'Public key':'Key required';
     row(details,'SSH access',d.enabled?(hosts||'Waiting for IP address')+' · port '+d.port+' · '+auth:'Configure remote login',d.enabled?'On':'Off',()=>{
         openPrompt('ssh','SSH settings',true);
-        const toggle=button(prompt,d.enabled?'Turn SSH off':'Turn SSH on',()=>{closePrompt();action('system','ssh',{on:!d.enabled})});
+        const toggle=button(prompt,d.enabled?'Turn SSH off':'Turn SSH on',()=>{closePrompt();action('ssh','toggle',{on:!d.enabled})});
         el('p','Account: '+d.username+' · '+auth,prompt,'sub');
         button(prompt,d.password_login?'Change password':'Enable password login',()=>{
             ask('New password for '+d.username,true,first=>{
                 ask('Confirm new password',true,second=>{
                     if(first!==second){showFailure('The passwords did not match.');return}
-                    action('system','password',{on:true,password:first})
+                    action('ssh','password',{on:true,password:first})
                 })
             })
         });
-        if(d.password_login)button(prompt,'Use public keys only',()=>{closePrompt();action('system','password',{on:false})});
+        if(d.password_login)button(prompt,'Use public keys only',()=>{closePrompt();action('ssh','password',{on:false})});
         button(prompt,'Close',()=>closePrompt());focus(toggle);
     },'ssh-toggle');
 }

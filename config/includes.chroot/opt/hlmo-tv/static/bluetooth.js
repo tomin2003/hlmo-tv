@@ -2,7 +2,8 @@
 function bluetoothMenu(d){
     if(d.error){
         empty(d.error);
-        row(details,'Refresh Bluetooth','','↻',()=>load('bluetooth',true),'bt-refresh');
+        row(details,'Refresh Bluetooth','','↻',()=>refreshSettings('bt-refresh'),'bt-refresh');
+        return;
     }
     if(!d.available){empty('No Bluetooth controller available');return}
     row(details,'Bluetooth','Connect wireless accessories',d.powered?'On':'Off',()=>action('bluetooth','radio',{on:!d.powered}),'bt-radio');

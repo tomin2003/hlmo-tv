@@ -13,12 +13,12 @@ CHROME = shutil.which('google-chrome')
 
 @unittest.skipUnless(CHROME, 'requires Google Chrome')
 class DisplayScroll(unittest.TestCase):
-    def test_read_only_tail(self):
+    def test_connector_dialog_and_navigation(self):
         page = (STATIC/'index.html').read_text()
         page = re.sub(r'<link rel="stylesheet" href="/static/([^"]+)">',
                       lambda m: '<style>'+ (STATIC/m[1]).read_text()+'</style>', page)
         page = re.sub(r'<script src="[^"]+"></script>', '', page)
-        scripts = ('\n'.join((STATIC/name).read_text() for name in ('framework.js', 'display.js'))
+        scripts = ('\n'.join((STATIC/name).read_text() for name in ('framework.js', 'dialogs.js', 'display.js'))
                    + '\n' + (STATIC/'navigation.js').read_text().split("$$('[data-app]')")[0])
         check = """
         try {
@@ -34,26 +34,21 @@ class DisplayScroll(unittest.TestCase):
             for(const theme of ['classic','aero','aqua','sakura','mistral','midnight','cinema']){
                 document.documentElement.dataset.theme=theme;
                 details.scrollTop=0;focus(first);
-                assert(details.scrollHeight>details.clientHeight,theme+' overflow');
                 for(let i=1;i<rows.length;i++){
                     navigate('ArrowDown');
                     assert(document.activeElement===rows[i],theme+' row '+i);
                 }
-                const before=details.scrollTop;
-                assert(before>0,theme+' focus scrolling');
-                for(let i=0;i<10;i++)navigate('ArrowDown');
-                assert(details.scrollTop>before,theme+' tail scrolling');
-                assert(details.scrollHeight-details.clientHeight-details.scrollTop<=1,theme+' bottom');
-                assert(document.activeElement===last,theme+' read-only rows not actionable');
-                if(last.getBoundingClientRect().bottom<=details.getBoundingClientRect().top){
-                    navigate('ArrowUp');
-                    assert(document.activeElement===last,theme+' return to last setting');
-                }
+                last.click();
+                assert(!prompt.hidden,theme+' connector dialog opened');
+                const connectors=prompt.querySelectorAll('.dialog-list .row');
+                assert(connectors.length===6,theme+' all connectors preserved');
+                assert(controls(prompt).length===7,theme+' connectors reachable');
+                closePrompt();
+                assert(document.activeElement===last,theme+' focus restored');
                 for(let i=rows.length-2;i>=0;i--){
                     navigate('ArrowUp');
                     assert(document.activeElement===rows[i],theme+' reverse row '+i);
                 }
-                assert(details.scrollTop===0,theme+' top');
                 navigate('ArrowLeft');
                 assert(document.activeElement.dataset.category==='display',theme+' return to category');
             }

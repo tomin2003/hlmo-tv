@@ -8,6 +8,7 @@ import threading
 from pathlib import Path
 import storage
 from update_policy import WRITABLE
+from update_runner import package_count
 
 SERVICE = 'hlmo-update.service'
 MANUAL = 'hlmo-manual-update.service'
@@ -78,12 +79,12 @@ def start():
             systemctl('start','--no-block',MANUAL)
     return status()
 
-def package_count():
-    try:
-        import apt
-        return sum(pkg.is_upgradable for pkg in apt.Cache())
-    except (ImportError, SystemError, OSError):
-        return None
+def recent_log():
+    p = subprocess.run(['journalctl', '-u', SERVICE, '-u', MANUAL, '-n', '60',
+                        '-o', 'short-iso', '--no-pager'], capture_output=True, text=True, timeout=5)
+    if p.returncode:
+        raise RuntimeError('Could not read the package update journal')
+    return {'lines': p.stdout.splitlines()[-60:]}
 
 def status():
     mode = storage.status()['mode']
@@ -94,10 +95,21 @@ def status():
         result = json.loads((storage.STATE/'update-result.json').read_text())
     except (OSError, ValueError):
         pass
+    interrupted = not active and result.get('phase') in ('preparing','network','refreshing','upgrading','finishing')
     automatic = enabled and subprocess.run(['systemctl','is-active','--quiet',TIMER],timeout=4).returncode == 0
     return dict(policy='Debian package updates', installed=mode=='Installed', enabled=enabled,
                 temporary=mode=='Stateless live', protected=mode!='Installed', automatic=automatic, available=package_count() if enabled and not active else None,
                 time=scheduled_time() if enabled else None, date=scheduled_values()[1] if enabled else None, running=active,
                 last=result.get('last_success') if enabled else None,
-                error=result.get('error') if enabled and not active else None,
+                error=('Previous update was interrupted; see update service journal.' if interrupted else result.get('error')) if enabled and not active else None,
+                phase=('failed' if interrupted else result.get('phase')) if enabled else None,
+                kind=result.get('kind') if enabled else None,
+                started=result.get('started') if enabled else None,
+                finished=result.get('finished') if enabled else None,
+                last_refresh=result.get('last_refresh') if enabled else None,
+                last_upgrade=result.get('last_upgrade') if enabled else None,
+                before=result.get('before') if enabled else None,
+                remaining=result.get('remaining') if enabled else None,
+                upgraded=result.get('upgraded') if enabled else None,
+                installed_packages=result.get('installed') if enabled else None,
                 reboot=Path('/run/reboot-required').exists())
