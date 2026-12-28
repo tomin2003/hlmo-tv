@@ -2,7 +2,7 @@
 
 ## Standalone graphical HLMO Setup (experimental)
 
-Build with `sudo ./tools/build-setup` on Debian 13. The live ISO boots a small Debian runtime with Xorg and Firefox in kiosk mode. The local setup service runs independently from the renderer, so a display restart does not restart an installation. The installed system uses the usual HLMO TV services and Cog browser instead.
+Build the reusable runtime with `sudo ./tools/build-setup-base` on Debian 13, then remaster it without root using `./tools/build-setup`. The ISO boots a dedicated Debian runtime with Xorg and a lightweight GTK/WebKit kiosk, not a full desktop or standalone browser. The local setup service runs independently from the renderer, so a display restart does not restart an installation. The installed system uses the usual HLMO TV services and Cog browser instead.
 
 1. Boot the setup ISO on an amd64 machine or VM. Disable Secure Boot for this first implementation.
 2. Connect Ethernet or select a Wi-Fi access point and enter its password. The installer checks access to the Debian archive before proceeding.
@@ -14,6 +14,12 @@ Build with `sudo ./tools/build-setup` on Debian 13. The live ISO boots a small D
 The target receives a locked `hlmotv` account, English (US), hostname `hlmo-tv`, automatic archive selection and saved NetworkManager profiles. SSH starts disabled. The setup environment provides DHCP and personal/open Wi-Fi via the existing NetworkManager helpers. Enterprise, hidden networks, manual IP configuration, Secure Boot and custom partitioning are not implemented in the new UI. Use the native recovery installer if needed.
 
 A failure before disk writes enables retry. After disk writes, errors retain technical details and require restarting the installer. There is no automatic rollback of an erased drive.
+
+## Release build and runtime compatibility
+
+The reusable base contains only boot, network, display and provisioning dependencies. The release builder injects the setup interface, installer backend, and target payload on the ISO outside the compressed root filesystem. The base is checksum-pinned and its runtime ABI must match the source checkout. The boot service verifies the embedded file manifest before running the installer. Only the base build needs root and live-build. A different boot distribution could implement the same ABI in the future; the current base remains Debian for hardware and provisioning compatibility.
+
+Keep and distribute the verified base ISO and checksum together. For a release runner, set `HLMO_SETUP_BASE_SHA256` to a trusted pinned digest or provide the matching .sha256 companion. Run `./tools/build-setup /path/to/base.iso /path/to/output.iso`. Output sizes and real boot compatibility must be measured after building the base. The base by itself is not a functional installer.
 
 ## Native recovery and offline media
 

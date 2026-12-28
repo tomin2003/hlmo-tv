@@ -1,0 +1,15 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Build the reusable boot runtime. The setup app and target payload are absent.
+set -eu
+dest=$1/config
+src=$dest/includes.chroot
+runtime=$src/usr/lib/hlmo-setup-runtime
+install -d "$runtime" "$src/etc/systemd/system" "$dest/hooks/live" "$dest/package-lists" "$dest/includes.binary/hlmo-runtime"
+for file in runtime-start display browser webview.py runtime-abi; do
+    cp -a "config/appliance-setup/$file" "$runtime/"
+done
+cp config/appliance-setup/runtime-abi "$dest/includes.binary/hlmo-runtime/runtime-abi"
+cp config/appliance-setup/*.service "$src/etc/systemd/system/"
+cp config/appliance-setup/enable.hook.chroot "$dest/hooks/live/0900-setup.hook.chroot"
+cp config/appliance-setup/packages.list.chroot "$dest/package-lists/"

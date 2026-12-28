@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The runtime is reusable. The actual installer and payload live on the ISO.
+set -eu
+media=/run/live/medium
+mountpoint -q "$media"
+cd "$media/hlmo"
+cmp /usr/lib/hlmo-setup-runtime/runtime-abi runtime-abi
+sha256sum --strict -c SHA256SUMS
+exec /usr/bin/python3 -B "$media/hlmo/setup/server.py"

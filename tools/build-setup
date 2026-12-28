@@ -1,66 +1,53 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Dedicated Debian live runtime, separate from the installed appliance.
+# Rootless release remaster: inject only the setup interface and target payload.
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd -P)
 cd "$repo"
 source tools/build-common
 if [[ "${1:-}" = --help || "${1:-}" = -h ]]; then
-    echo 'Usage: sudo ./tools/build-setup [OUTPUT.iso]'
-    echo 'Builds the standalone graphical HLMO TV netinstaller from signed Debian archives.'
+    echo 'Usage: ./tools/build-setup [VERIFIED-SETUP-BASE.iso [OUTPUT.iso]]'
+    echo 'Uses the reusable base ISO and its SHA256 companion (or HLMO_SETUP_BASE_SHA256).'
+    echo 'Build the base once with sudo ./tools/build-setup-base.'
     exit 0
 fi
-[[ $# -le 1 ]] || { echo 'Pass at most one output ISO path.' >&2; exit 2; }
-require_commands lb debootstrap xorriso unsquashfs git tar flock sha256sum findmnt python3
-[[ $EUID = 0 ]] || { echo 'live-build requires root. Run sudo ./tools/build-setup.' >&2; exit 1; }
-output=$(realpath -m "${1:-hlmo-tv-setup-amd64.iso}")
+[[ $# -le 2 ]] || { echo 'Pass a base ISO and optional output.' >&2; exit 2; }
+require_commands xorriso git tar flock sha256sum cmp diff
+base=$(realpath "${1:-hlmo-tv-setup-base-amd64.iso}")
+output=$(realpath -m "${2:-hlmo-tv-setup-amd64.iso}")
+test -f "$base" || { echo 'Build or obtain a verified setup base first (tools/build-setup-base).' >&2; exit 1; }
+test "$base" != "$output"
+test ! "$base" -ef "$output"
 test -d "$(dirname "$output")"
+expected=${HLMO_SETUP_BASE_SHA256:-}
+if [[ -z "$expected" && -f "$base.sha256" ]]; then
+    read -r expected _ < "$base.sha256"
+fi
+[[ "$expected" =~ ^[0-9a-fA-F]{64}$ ]] || { echo 'Supply the trusted base SHA256 (companion file or HLMO_SETUP_BASE_SHA256).' >&2; exit 1; }
+base_sha=$(digest "$base")
+[[ "$base_sha" = "${expected,,}" ]] || { echo 'Setup base checksum mismatch.' >&2; exit 1; }
 exec 9>"$output.build-lock"
 flock -n 9 || { echo 'A setup ISO build is already running.' >&2; exit 1; }
-work=$(mktemp -d "$(dirname "$output")/.hlmo-setup.XXXXXXXX")
-trap 'rm -rf "$work"' EXIT
+work=$(mktemp -d "$(dirname "$output")/.hlmo-setup-release.XXXXXXXX")
+trap 'find "$work" -type d -exec chmod u+w {} +; rm -rf "$work"' EXIT
 revision=$(git rev-parse HEAD)
 snapshot "$work/inputs.tar"
 input_sha=$(digest "$work/inputs.tar")
-mkdir "$work/inputs" "$work/live"
+mkdir "$work/inputs"
 tar -xf "$work/inputs.tar" -C "$work/inputs"
 cd "$work/inputs"
-sh config/appliance-setup/stage "$work/live"
-src=$work/live/config/includes.chroot
-setup=$src/usr/lib/hlmo-setup
-cd "$work/live"
-stage 'Configure setup media' lb config --architecture amd64 --distribution trixie \
-    --binary-image iso-hybrid --archive-areas 'main contrib non-free non-free-firmware' \
-    --debian-installer none --apt-recommends false --firmware-chroot true --bootloaders 'syslinux grub-efi' \
-    --bootappend-live 'boot=live quiet hlmo.setup=1 hostname=hlmo-setup' \
-    --iso-volume HLMO_TV_SETUP
-# Cleanup live-build mountpoints before deleting its private work dir on failure.
-cleanup() {
-    cd "$work/live"
-    if ! lb clean --all >/dev/null 2>&1; then
-        echo "Could not clean live-build mounts; retained workspace $work" >&2
-        return
-    fi
-    if ! findmnt --json --output TARGET | python3 -c '
-import json,sys
-prefix=sys.argv[1]+"/"
-def mounted(nodes): return any(n["target"].startswith(prefix) or mounted(n.get("children",[])) for n in nodes)
-sys.exit(mounted(json.load(sys.stdin)["filesystems"]))
-' "$work"; then
-        echo "Build mounts may remain; retained workspace $work" >&2
-        return
-    fi
-    rm -rf "$work"
-}
-trap cleanup EXIT
-stage 'Build setup ISO' lb build
-image=$work/live/live-image-amd64.hybrid.iso
-test -s "$image"
-stage 'Verify boot runtime and target payload' bash -euo pipefail -c '
-    xorriso -osirrox on -indev "$1" -extract /live/filesystem.squashfs "$2" >/dev/null 2>&1
-    for path in server.py backend.py disks.py static/index.html static/setup.js payload/install-target payload/payload.tar; do
-        unsquashfs -cat "$2" "usr/lib/hlmo-setup/$path" | cmp "$3/$path" -
-    done
-    unsquashfs -cat "$2" etc/systemd/system/hlmo-setup.service | cmp "$4" -
-' _ "$image" "$work/setup.squashfs" "$setup" "$src/etc/systemd/system/hlmo-setup.service"
-stage 'Publish setup ISO' publish_iso "$image" "$output" setup
+xorriso -osirrox on -indev "$base" -extract /hlmo-runtime/runtime-abi "$work/runtime-abi" >/dev/null 2>&1
+cmp config/appliance-setup/runtime-abi "$work/runtime-abi"
+sh config/appliance-setup/stage "$work/hlmo"
+# The source is a verified base with BIOS/UEFI boot entries. Replay them.
+xorriso -indev "$base" -outdev "$work/setup.iso" -boot_image any replay -map "$work/hlmo" /hlmo
+test -s "$work/setup.iso"
+# Verify the actual remastered data, ABI and original base fingerprint.
+xorriso -osirrox on -indev "$work/setup.iso" \
+    -extract /hlmo "$work/check" \
+    -extract /hlmo-runtime/runtime-abi "$work/check-abi" >/dev/null 2>&1
+cmp "$work/runtime-abi" "$work/check-abi"
+diff -qr "$work/hlmo" "$work/check"
+(cd "$work/check" && sha256sum --strict -c SHA256SUMS)
+test "$(digest "$base")" = "$base_sha"
+publish_iso "$work/setup.iso" "$output" setup "$base_sha"

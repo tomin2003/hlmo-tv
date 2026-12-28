@@ -14,7 +14,7 @@ from collections import deque
 
 import disks
 
-PAYLOAD = Path('/usr/lib/hlmo-setup/payload')
+PAYLOAD = Path(__file__).resolve().parent.parent/'payload'
 ZONES = Path('/usr/share/zoneinfo')
 MIRROR = 'https://deb.debian.org/debian'
 PHASES = ['Preparing drive', 'Installing Debian', 'Installing HLMO TV',

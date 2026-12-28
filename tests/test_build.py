@@ -20,7 +20,7 @@ class BuildSuite(unittest.TestCase):
         self.repo = Path(self.temp.name) / "repo"
         self.repo.mkdir()
         (self.repo / "tools").mkdir()
-        for name in ("build", "build-common", "build-netinst"):
+        for name in ("build", "build-common", "build-netinst", "build-setup"):
             shutil.copy2(ROOT / "tools" / name, self.repo / "tools")
         shutil.copytree(ROOT / "config", self.repo / "config", symlinks=True,
                         ignore=shutil.ignore_patterns("__pycache__"))
@@ -228,6 +228,63 @@ else:
             self.assertEqual(base.read_bytes(), b"base")
 
 
+    def test_setup_remaster_checks_base_and_payload(self):
+        base = self.repo / "base.iso"
+        base.write_bytes(b"verified base")
+        digest = hashlib.sha256(base.read_bytes()).hexdigest()
+        Path(str(base) + ".sha256").write_text(digest + "  base.iso\n")
+        output = self.repo / "setup.iso"
+        abi = self.repo / "config/appliance-setup/runtime-abi"
+        fixture = self.repo / "disc"
+        (fixture / "hlmo-runtime").mkdir(parents=True)
+        shutil.copy2(abi, fixture / "hlmo-runtime/runtime-abi")
+        fake = self.bin / "xorriso"
+        fake.write_text("""#!/usr/bin/env python3
+import os, shutil, sys
+from pathlib import Path
+a = sys.argv[1:]
+disc = Path(os.environ["DISC"])
+if "-map" in a:
+    assert a[a.index("-boot_image")+1:a.index("-boot_image")+3] == ["any", "replay"]
+    out = Path(a[a.index("-outdev")+1])
+    out.write_bytes(b"remastered")
+    shutil.copytree(disc, out.parent/"remastered")
+    shutil.copytree(a[a.index("-map")+1], out.parent/"remastered/hlmo")
+    if os.environ.get("CORRUPT") == "1":
+        (out.parent/"remastered/hlmo/setup/static/setup.js").write_text("wrong")
+else:
+    src = Path(a[a.index("-indev")+1])
+    tree = disc if src.name == "base.iso" else src.parent/"remastered"
+    for i, arg in enumerate(a):
+        if arg == "-extract":
+            source = tree/a[i+1].lstrip("/")
+            target = Path(a[i+2])
+            if source.is_dir():
+                shutil.copytree(source, target)
+            else:
+                shutil.copyfile(source, target)
+""")
+        fake.chmod(0o755)
+        def run(**env):
+            return subprocess.run([str(self.repo/"tools/build-setup"),str(base),str(output)],
+                                  cwd=self.repo, env=dict(self.env,DISC=str(fixture),**env),
+                                  text=True,capture_output=True)
+        self.ok(run())
+        original = output.read_bytes()
+        meta = self.manifest(output)
+        self.assertEqual(meta["kind"], "setup")
+        self.assertEqual(meta["base_sha256"], digest)
+        self.assertNotEqual(run(CORRUPT="1").returncode,0)
+        self.assertEqual(output.read_bytes(),original)
+        (fixture/"hlmo-runtime/runtime-abi").write_text("incompatible")
+        self.assertNotEqual(run().returncode,0)
+        self.assertEqual(output.read_bytes(),original)
+        base.write_bytes(b"tampered base")
+        self.assertNotEqual(run().returncode,0)
+        self.assertEqual(output.read_bytes(),original)
+        self.assertEqual(self.manifest(output),meta)
+
 if __name__ == "__main__":
     unittest.main()
+
 

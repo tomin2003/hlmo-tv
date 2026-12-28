@@ -1,19 +1,16 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Populate a private live-build config from the repository snapshot.
+# Files injected into a previously built runtime ISO for each release.
 set -eu
-dest=$1/config
-src=$dest/includes.chroot
-install -d "$src/usr/lib/hlmo-setup/static/icons" "$src/etc/systemd/system" "$dest/hooks/live" "$dest/package-lists"
-setup=$src/usr/lib/hlmo-setup
-cp -a config/appliance-setup/server.py config/appliance-setup/backend.py config/appliance-setup/disks.py \
-    config/appliance-setup/display config/appliance-setup/browser "$setup/"
+dest=$1
+setup=$dest/setup
+install -d "$setup/static/icons"
+cp -a config/appliance-setup/server.py config/appliance-setup/backend.py config/appliance-setup/disks.py "$setup/"
 cp -a config/appliance-setup/static/. "$setup/static/"
 app=config/includes.chroot/opt/hlmo-tv
 cp "$app/network.py" "$app/wifi.py" "$app/commands.py" "$setup/"
 cp "$app/static/palette.css" "$setup/static/"
 for icon in settings wifi-1 wifi-2 wifi-3; do cp "$app/static/icons/$icon.svg" "$setup/static/icons/"; done
-cp config/appliance-setup/*.service "$src/etc/systemd/system/"
-cp config/appliance-setup/enable.hook.chroot "$dest/hooks/live/0900-setup.hook.chroot"
-cp config/appliance-setup/packages.list.chroot "$dest/package-lists/"
-sh config/netinst/build-payload "$setup/payload"
+cp config/appliance-setup/runtime-abi "$dest/runtime-abi"
+sh config/netinst/build-payload "$dest/payload"
+(cd "$dest" && find setup payload runtime-abi -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)

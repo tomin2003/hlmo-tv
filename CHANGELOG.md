@@ -1,6 +1,7 @@
 # v0.24.0-rc.1 (2026-12-28)
 
 - Introduce standalone HLMO Setup netinstall media with its own Classic-themed network, region, drive confirmation, background provisioning and completion screens. Keep native Debian media for recovery and offline installs. Experimental until end-to-end installation is verified.
+- Separate the reusable boot runtime from the versioned setup and target payload, use a dedicated WebKit kiosk, and remaster release ISOs without root or live-build.
 - Offer guided graphical installation with a locked appliance account, a whole-disk layout and explicit disk-write confirmation.
 - Offer an optional themed Bluetooth remote setup after installation or factory reset. Discover a single advertising input device, pair and verify it automatically, then continue to Home without keyboard interaction. Keep manual pairing for ambiguous or PIN-protected devices.
 

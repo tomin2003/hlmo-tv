@@ -142,18 +142,31 @@ class SetupAPI(unittest.TestCase):
 class BuildSetup(unittest.TestCase):
     def test_staged_runtime_and_payload_are_separate(self):
         with tempfile.TemporaryDirectory() as tmp:
-            subprocess.run(['sh','config/appliance-setup/stage',tmp],cwd=ROOT,check=True)
-            conf=Path(tmp)/'config'
+            runtime=Path(tmp)/'runtime'
+            media=Path(tmp)/'hlmo'
+            subprocess.run(['sh','config/appliance-setup/stage-runtime',str(runtime)],cwd=ROOT,check=True)
+            subprocess.run(['sh','config/appliance-setup/stage',str(media)],cwd=ROOT,check=True)
+            conf=runtime/'config'
             root=conf/'includes.chroot'
-            setup=root/'usr/lib/hlmo-setup'
+            boot=root/'usr/lib/hlmo-setup-runtime'
+            setup=media/'setup'
+            self.assertTrue((boot/'webview.py').is_file())
+            self.assertFalse((boot/'server.py').exists())
+            self.assertFalse((boot/'payload').exists())
+            self.assertEqual((boot/'runtime-abi').read_bytes(),(media/'runtime-abi').read_bytes())
+            self.assertEqual((conf/'includes.binary/hlmo-runtime/runtime-abi').read_bytes(),(media/'runtime-abi').read_bytes())
             self.assertTrue((setup/'static/setup.js').is_file())
             self.assertEqual((setup/'static/palette.css').read_bytes(),
                              (ROOT/'config/includes.chroot/opt/hlmo-tv/static/palette.css').read_bytes())
             self.assertIn('ConditionKernelCommandLine=hlmo.setup=1',(root/'etc/systemd/system/hlmo-setup.service').read_text())
             self.assertFalse((root/'opt/hlmo-tv').exists())
-            with tarfile.open(setup/'payload/payload.tar') as payload:
+            with tarfile.open(media/'payload/payload.tar') as payload:
                 self.assertIn('./root/opt/hlmo-tv/app.py',payload.getnames())
-                self.assertNotIn('./root/usr/lib/hlmo-setup',payload.getnames())
+                self.assertNotIn('./root/usr/lib/hlmo-setup-runtime',payload.getnames())
+            check=['sha256sum','--strict','-c','SHA256SUMS']
+            self.assertEqual(subprocess.run(check,cwd=media,stdout=subprocess.DEVNULL).returncode,0)
+            (setup/'static/setup.js').write_text('tampered')
+            self.assertNotEqual(subprocess.run(check,cwd=media,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode,0)
 
 
 class WorkerSequence(unittest.TestCase):

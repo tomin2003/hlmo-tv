@@ -1,0 +1,67 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Dedicated Debian live runtime, separate from the installed appliance.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/.." && pwd -P)
+cd "$repo"
+source tools/build-common
+if [[ "${1:-}" = --help || "${1:-}" = -h ]]; then
+    echo 'Usage: sudo ./tools/build-setup-base [OUTPUT.iso]'
+    echo 'Builds the reusable HLMO Setup boot runtime from signed Debian archives.'
+    exit 0
+fi
+[[ $# -le 1 ]] || { echo 'Pass at most one output ISO path.' >&2; exit 2; }
+require_commands lb debootstrap xorriso unsquashfs git tar flock sha256sum findmnt python3
+[[ $EUID = 0 ]] || { echo 'live-build requires root. Run sudo ./tools/build-setup-base.' >&2; exit 1; }
+output=$(realpath -m "${1:-hlmo-tv-setup-base-amd64.iso}")
+test -d "$(dirname "$output")"
+exec 9>"$output.build-lock"
+flock -n 9 || { echo 'A setup ISO build is already running.' >&2; exit 1; }
+work=$(mktemp -d "$(dirname "$output")/.hlmo-setup.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+revision=$(git rev-parse HEAD)
+snapshot "$work/inputs.tar"
+input_sha=$(digest "$work/inputs.tar")
+mkdir "$work/inputs" "$work/live"
+tar -xf "$work/inputs.tar" -C "$work/inputs"
+cd "$work/inputs"
+sh config/appliance-setup/stage-runtime "$work/live"
+src=$work/live/config/includes.chroot
+setup=$src/usr/lib/hlmo-setup-runtime
+cd "$work/live"
+stage 'Configure setup media' lb config --architecture amd64 --distribution trixie \
+    --binary-image iso-hybrid --archive-areas 'main contrib non-free non-free-firmware' \
+    --debian-installer none --apt-recommends false --firmware-chroot true --bootloaders 'syslinux grub-efi' \
+    --bootappend-live 'boot=live quiet hlmo.setup=1 hostname=hlmo-setup' \
+    --iso-volume HLMO_TV_SETUP
+# Cleanup live-build mountpoints before deleting its private work dir on failure.
+cleanup() {
+    cd "$work/live"
+    if ! lb clean --all >/dev/null 2>&1; then
+        echo "Could not clean live-build mounts; retained workspace $work" >&2
+        return
+    fi
+    if ! findmnt --json --output TARGET | python3 -c '
+import json,sys
+prefix=sys.argv[1]+"/"
+def mounted(nodes): return any(n["target"].startswith(prefix) or mounted(n.get("children",[])) for n in nodes)
+sys.exit(mounted(json.load(sys.stdin)["filesystems"]))
+' "$work"; then
+        echo "Build mounts may remain; retained workspace $work" >&2
+        return
+    fi
+    rm -rf "$work"
+}
+trap cleanup EXIT
+stage 'Build setup ISO' lb build
+image=$work/live/live-image-amd64.hybrid.iso
+test -s "$image"
+stage 'Verify boot runtime' bash -euo pipefail -c '
+    xorriso -osirrox on -indev "$1" -extract /live/filesystem.squashfs "$2" -extract /hlmo-runtime/runtime-abi "$5" >/dev/null 2>&1
+    for path in runtime-start display browser webview.py runtime-abi; do
+        unsquashfs -cat "$2" "usr/lib/hlmo-setup-runtime/$path" | cmp "$3/$path" -
+    done
+    cmp "$3/runtime-abi" "$5"
+    unsquashfs -cat "$2" etc/systemd/system/hlmo-setup.service | cmp "$4" -
+' _ "$image" "$work/setup.squashfs" "$setup" "$src/etc/systemd/system/hlmo-setup.service" "$work/runtime-abi"
+stage 'Publish reusable setup runtime' publish_iso "$image" "$output" setup-base

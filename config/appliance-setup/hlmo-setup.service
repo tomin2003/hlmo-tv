@@ -7,8 +7,8 @@ Wants=NetworkManager.service
 [Service]
 Type=simple
 UMask=0077
-WorkingDirectory=/usr/lib/hlmo-setup
-ExecStart=/usr/bin/python3 /usr/lib/hlmo-setup/server.py
+WorkingDirectory=/usr/lib/hlmo-setup-runtime
+ExecStart=/usr/lib/hlmo-setup-runtime/runtime-start
 Restart=no
 
 [Install]

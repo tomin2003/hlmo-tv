@@ -8,7 +8,7 @@ Conflicts=getty@tty1.service
 [Service]
 Type=simple
 ExecStartPre=/usr/bin/chvt 1
-ExecStart=/usr/lib/hlmo-setup/display
+ExecStart=/usr/lib/hlmo-setup-runtime/display
 StandardInput=tty
 TTYPath=/dev/tty1
 TTYReset=yes

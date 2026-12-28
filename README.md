@@ -143,14 +143,23 @@ Both builders take a snapshot of Git-tracked files (including local edits) under
 
 ### Standalone HLMO Setup ISO (experimental)
 
-Build a dedicated netinstaller that boots into the HLMO TV interface and downloads the target operating system from signed Debian archives. No Debian base ISO is needed.
+Build a dedicated netinstaller that boots into the HLMO TV interface and downloads the target operating system from signed Debian archives. No Debian installer frontend or desktop is used.
+
+Build the reusable boot runtime once on Debian 13:
 
 ```bash
 sudo apt install live-build debootstrap xorriso squashfs-tools git util-linux python3
-sudo ./tools/build-setup
+sudo ./tools/build-setup-base
 ```
 
-The output is `hlmo-tv-setup-amd64.iso`. The setup runtime and target payload are separate. It requires an internet connection and supports whole-drive installation in BIOS or UEFI mode with Secure Boot disabled. End-to-end VM and hardware tests are required before switching the release pipeline to this image.
+Keep `hlmo-tv-setup-base-amd64.iso` and its trusted checksum. For each HLMO TV release, including changes to the setup UI or provisioning code:
+
+```bash
+./tools/build-setup
+```
+
+Only the second command is required on a release runner (with xorriso, Git, Python and standard utilities). It runs without sudo, chroot or live-build. It verifies the base digest and runtime ABI, remasters the ISO and checks the injected files before replacing `hlmo-tv-setup-amd64.iso`. The output is still a netinstall, not a full live TV image. Rebuild the base when its kernel, firmware, packages or runtime ABI change. See [installation](docs/installation.md) for limitations and test instructions.
+
 
 ### Native Debian netinstall (recovery)
 
