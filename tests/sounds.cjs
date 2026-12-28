@@ -7,7 +7,7 @@ const contexts=[],observers=[];
 class FakeAudioContext{
     sampleRate=48000;
     state='running';
-    constructor(){contexts.push(this)}
+    constructor(options){assert.equal(options.latencyHint,'balanced');contexts.push(this)}
     close(){this.state='closed';return Promise.resolve()}
     createBuffer(channels,length){
         assert.equal(channels,1);
@@ -38,7 +38,7 @@ const ctx=vm.createContext({
 const {soundBanks,renderCue,renderThemeCue,playUISound}=vm.runInContext(script+'\n;({soundBanks,renderCue,renderThemeCue,playUISound})',ctx);
 const themes=['classic','aqua','cinema','sakura','midnight','mistral','aero'];
 assert.deepEqual(Object.keys(soundBanks).sort(),themes.sort());
-for(const rate of [44100,48000]){
+for(const rate of [32000,44100,48000,96000]){
     const rendered=new Set();
     for(const theme of themes){
         for(const name of ['move','select','back']){
@@ -56,7 +56,7 @@ for(const rate of [44100,48000]){
             assert.equal(pcm[0],0);
             assert.equal(Math.abs(pcm.at(-1)),0);
             const peak=Math.max(...pcm.map(Math.abs));
-            assert.ok(peak>.03&&peak<.3,theme+' '+name+' '+peak);
+            assert.ok(peak>.03&&peak<=.16,theme+' '+name+' '+peak);
             if(theme==='midnight')assert.ok(peak<.09);
             rendered.add(Buffer.from(pcm.buffer).toString('base64'));
         }
@@ -163,4 +163,81 @@ interrupted.state='interrupted';
 interrupted.resume=()=>({then:fn=>{interrupted.state='running';fn();return Promise.resolve()}});
 playUISound('select');
 assert.equal(plays.length,beforeDeferred+2);
-console.log('PASS 21 distinct theme cues, peaks, duration, key repeat, mute, quiet, fallback, reuse and standby audio recovery');
+// Keep real voices alive until their buffers end (or their fade completes).
+// A stress test with 1000 triggers must not accumulate playback nodes.
+const stressDataset={theme:'aero',sounds:'normal'}, live=new Set(), fades=[];
+let stressContext, stressObserver;
+class StressAudioContext extends FakeAudioContext{
+    currentTime=0;
+    constructor(options){super(options);stressContext=this}
+    createGain(){
+        const gain={
+            value:1,
+            setValueAtTime(value,time){assert.equal(time,stressContext.currentTime);this.value=value},
+            linearRampToValueAtTime(value,time){assert.equal(value,0);fades.push(time)}
+        };
+        return {gain,connect(){},disconnect(){}};
+    }
+    createBufferSource(){
+        return {
+            connect(gain){this.gain=gain.gain},
+            disconnect(){},
+            start(){
+                const pcm=this.buffer.getChannelData(0);
+                this.peak=Math.max(...pcm.map(Math.abs));
+                live.add(this);this.end=stressContext.currentTime+pcm.length/48000;
+            },
+            stop(time){this.end=Math.min(this.end,time)}
+        };
+    }
+    advance(time){
+        this.currentTime=time;
+        for(const source of [...live])if(source.end<=time){live.delete(source);source.onended()}
+    }
+    close(){live.clear();return super.close()}
+}
+const stressCtx=vm.createContext({
+    performance:{now:()=>((stressContext?.currentTime||0)*1000)},AudioContext:StressAudioContext,
+    document:{documentElement:{dataset:stressDataset},addEventListener(){}},
+    MutationObserver:class{constructor(fn){stressObserver=fn}observe(){}}
+});
+const stressPlay=vm.runInContext(script+';playUISound',stressCtx);
+for(let i=0;i<1000;i++){
+    if(stressContext)stressContext.advance(i*.001);
+    stressPlay(i%2?'back':'select');
+    assert.ok(live.size<=4,'overlapping voice bound');
+    const peak=[...live].reduce((sum,source)=>sum+source.peak*source.gain.value,0);
+    assert.ok(peak<=.64,'worst-case mix peak '+peak);
+}
+assert.ok(fades.length>0);
+stressContext.advance(2);
+assert.equal(live.size,0);
+stressPlay('select');
+assert.equal(live.size,1);
+stressDataset.hlmoAudioReset='standby';
+stressObserver();
+assert.equal(live.size,0);
+stressPlay('back');
+assert.equal(live.size,1);
+
+// A missing Web Audio implementation must not rewind/stack fallback sounds.
+const legacyClips=[];
+const legacyCtx=vm.createContext({
+    performance:{now:()=>0},
+    document:{documentElement:{dataset:{}},addEventListener(){}},
+    Audio:class{
+        paused=true;
+        constructor(path){this.path=path;legacyClips.push(this)}
+        play(){this.paused=false;this.starts=(this.starts||0)+1;return Promise.resolve()}
+        pause(){this.paused=true}
+    }
+});
+const legacyPlay=vm.runInContext(script+';playUISound',legacyCtx);
+legacyPlay('select');legacyPlay('back');legacyPlay('select');
+assert.equal(legacyClips.length,1);
+assert.equal(legacyClips[0].starts,1);
+legacyClips[0].ended=true;
+legacyPlay('back');
+assert.equal(legacyClips.length,2);
+assert.equal(legacyClips[1].starts,1);
+console.log('PASS 21 distinct theme cues, peak headroom, 1000 rapid triggers, fade-out, key repeat, mute, quiet, fallback, reuse and standby audio recovery');
