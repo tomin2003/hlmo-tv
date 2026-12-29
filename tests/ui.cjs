@@ -95,7 +95,7 @@ const dir=path.join(__dirname,'../config/includes.chroot/opt/hlmo-tv/static');
   await page.locator('#prompt h2 .recovery-symbol').waitFor();
   assert.equal(await page.locator('#prompt > .recovery-symbol').count(),0);
   await page.route('http://media.test/**',r=>r.fulfill({contentType:'text/html',body:'<input type="password"><textarea></textarea>'}));
-  const bundle='(()=>{const keyboardCSS='+JSON.stringify(fs.readFileSync(path.join(dir,'keyboard.css'),'utf8'))+';'+['keyboard-layout.js','external-keyboard.js'].map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n')+'})();';
+  const bundle='(()=>{const keyboardCSS='+JSON.stringify(fs.readFileSync(path.join(dir,'keyboard.css'),'utf8'))+';const inputPalette='+JSON.stringify(fs.readFileSync(path.join(dir,'palette.css'),'utf8'))+';'+['keyboard-layout.js','external-keyboard.js'].map(f=>fs.readFileSync(path.join(dir,f),'utf8')).join('\n')+'})();';
   await page.addInitScript({content:bundle});await page.goto('http://media.test/');
   const field=page.locator('input');await field.focus();
   await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');assert.equal(await field.inputValue(),'q');

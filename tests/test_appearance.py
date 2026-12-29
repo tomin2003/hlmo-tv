@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'config/includes.chroot/opt/hlmo-tv'))
 import config_store
+import appearance
 from appearance import preferences, launcher_html, THEMES
 
 
@@ -32,6 +33,18 @@ class AppearanceTests(unittest.TestCase):
             saved=config_store.read()
             self.assertEqual(saved['jellyfin'],'example')
             self.assertEqual(preferences(saved),dict(hint_source='keyboard',sounds='quiet',theme='aero', hints='off', mapped={}))
+
+    def test_input_theme_feedback_is_validated_and_public(self):
+        with tempfile.TemporaryDirectory() as state:
+            path = Path(state)/'input-theme'
+            with patch.object(appearance, 'INPUT_THEME', path):
+                appearance.publish_input_theme({'theme':'sakura', 'jellyfin':'private'})
+                self.assertEqual(path.read_text(), 'sakura')
+                self.assertEqual(path.stat().st_mode & 0o777, 0o644)
+                appearance.publish_input_theme({'theme':'showa'})
+                self.assertEqual(path.read_text(), 'mistral')
+                appearance.publish_input_theme({'theme':'malicious'})
+                self.assertEqual(path.read_text(), 'classic')
 
     def test_translate_only_saved_actions(self):
         remote=SimpleNamespace(KEYS={'up':103,'ok':28,'home':172},

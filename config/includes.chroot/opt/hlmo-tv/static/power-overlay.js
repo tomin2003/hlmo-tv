@@ -112,6 +112,9 @@
             }
             paused.clear();return;
         }
+        // Close in-page input modals before parking the web process. This event
+        // grants no capabilities; page scripts can only request dismissal.
+        document.dispatchEvent(new Event('hlmo:system-modal'));
         document.querySelectorAll('video,audio').forEach(pause);
         if(typeof painted==='function'){
             const state=JSON.parse(raw);

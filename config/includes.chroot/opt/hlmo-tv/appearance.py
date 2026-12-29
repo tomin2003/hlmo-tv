@@ -1,5 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Launcher preferences. Never expose device identities or arbitrary CSS paths."""
+from pathlib import Path
+import os
+import tempfile
+
+INPUT_THEME = Path("/opt/hlmo-tv/extensions/feedback/input-theme")
+
 THEMES = ('classic', 'aqua', 'cinema', 'sakura', 'midnight', 'mistral', 'aero')
 HINTS = ('auto', 'remote', 'keyboard', 'off')
 SOUNDS = ('normal', 'quiet', 'off')
@@ -14,6 +20,22 @@ def theme_name(config):
     if theme == "showa":  # Earlier preview builds
         theme = "mistral"
     return theme if theme in THEMES else 'classic'
+
+
+def publish_input_theme(config):
+    """The browser reads just the theme name, not the private settings."""
+    try:
+        with tempfile.NamedTemporaryFile(mode='w', dir=INPUT_THEME.parent, delete=False) as tmp:
+            try:
+                tmp.write(theme_name(config))
+                tmp.flush()
+                os.fchmod(tmp.fileno(), 0o644)
+                os.replace(tmp.name, INPUT_THEME)
+            finally:
+                Path(tmp.name).unlink(missing_ok=True)
+    except OSError as exc:
+        # A missing feedback mount must not prevent the launcher from starting.
+        print(f'<4>Input theme feedback: {exc}', flush=True)
 
 
 def launcher_html(template, config):

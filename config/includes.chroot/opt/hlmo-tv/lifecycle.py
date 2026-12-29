@@ -8,6 +8,7 @@ from standby import restore_wifi
 from mixer import mixer_state
 from audio_recovery import AudioRecovery
 import device,browser_user
+from appearance import publish_input_theme
 
 class ApplianceRequestHandler(WSGIRequestHandler):
     def log_request(self, code='-', size='-'):
@@ -102,17 +103,24 @@ def run(app,commands,recovery,display_state,apps,user_agent):
             # Keep diagnostic categories without recording pages or tokens.
             if re.search(r'(eglInitialize|gbm_create|drmModeSetCrtc|permission denied|failed to initialize)',line,re.I):
                 print('Graphics initialization warning: check DRM connector, device access and driver.',flush=True)
+            protocol=re.search(r'\b(xdg_popup|xdg_wm_base|xdg_surface|wl_display)(?:@\d+)?: error (\d+)',line,re.I)
+            if protocol:
+                print(f'<4>Cog Wayland protocol error: {protocol.group(1)} code {protocol.group(2)}',flush=True)
+            elif re.search(r'(xdg_popup|xdg_wm_base|xdg_surface|wl_display).*?(error|invalid|failed)|wayland.*protocol error|protocol error.*wayland',line,re.I):
+                print('<4>Cog Wayland protocol warning: popup or surface operation failed.',flush=True)
             match=re.search(r'> (Page load error|TLS Error|Crash!|Out of memory!): (.*)',line)
             if match:
                 # The intentional radio outage must not replace the parked app with Home.
                 if overlay.pending == 'standby' and match.group(1) == 'Page load error':
                     continue
+                print(f'<4>Cog reported: {match.group(1)}',flush=True)
                 try: errors.put_nowait((epoch,match.group(1),'Browser reported a navigation failure.'))
                 except queue.Full: pass
     def start(url=HOME,output=None,mode=None):
         nonlocal proc,compositor
         close()
         config=device.read()
+        publish_input_theme(config)
         if output is None and config['display']=='auto': output=device.preferred_hdmi()
         output=output if output is not None else config['display']
         mode=mode if mode is not None else config['mode']
@@ -194,6 +202,7 @@ def run(app,commands,recovery,display_state,apps,user_agent):
             show_error(name,'No network connection' if no_network else 'Cannot connect to '+name,detail,'network' if no_network else 'apps' if name=='Jellyfin' else 'network');return
         if name == 'Jellyfin':
             diagnostics.publish(media, url)
+        publish_input_theme(device.read())
         active=name
         print(f"Navigating to {name}", flush=True)
         if not cogctl("open", url):

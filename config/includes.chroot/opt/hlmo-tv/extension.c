@@ -37,13 +37,40 @@ static void power_painted(gint revision, gpointer unused)
         g_timeout_add(20, park_page, GUINT_TO_POINTER((guint) revision));
 }
 
-static void window_created(WebKitScriptWorld *world, WebKitWebPage *page,
-                           WebKitFrame *frame, gpointer source)
+/* Only the fixed, validated theme name and power visibility cross into the
+ * isolated input world. No launcher API, credentials or input injection. */
+static gchar *read_input_theme(gpointer unused)
 {
-    JSCContext *ctx = webkit_frame_get_js_context_for_script_world(frame, world);
-    JSCValue *result = jsc_context_evaluate(ctx, source, -1);
-    g_object_unref(result);
-    g_object_unref(ctx);
+    gchar *content = NULL;
+    gsize length = 0;
+    (void) unused;
+    if (!g_file_get_contents("/opt/hlmo-tv/extensions/feedback/input-theme",
+                             &content, &length, NULL))
+        return g_strdup("classic");
+    if (length > 32) {
+        g_free(content);
+        return g_strdup("classic");
+    }
+    return content;
+}
+
+static gboolean input_power_visible(gpointer unused)
+{
+    (void) unused;
+    return g_file_test(POWER_PATH, G_FILE_TEST_EXISTS);
+}
+
+static void input_window_created(WebKitScriptWorld *world, WebKitWebPage *page,
+                                 WebKitFrame *frame, gpointer source)
+{
+    g_autoptr(JSCContext) ctx = webkit_frame_get_js_context_for_script_world(frame, world);
+    g_autoptr(JSCValue) theme = jsc_value_new_function(ctx, "__hlmoReadInputTheme",
+        G_CALLBACK(read_input_theme), NULL, NULL, G_TYPE_STRING, 0);
+    jsc_context_set_value(ctx, "__hlmoReadInputTheme", theme);
+    g_autoptr(JSCValue) power = jsc_value_new_function(ctx, "__hlmoInputPowerVisible",
+        G_CALLBACK(input_power_visible), NULL, NULL, G_TYPE_BOOLEAN, 0);
+    jsc_context_set_value(ctx, "__hlmoInputPowerVisible", power);
+    g_autoptr(JSCValue) result = jsc_context_evaluate(ctx, source, -1);
 }
 
 static void media_window_created(WebKitScriptWorld *world, WebKitWebPage *page,
@@ -113,9 +140,11 @@ static void volume_window_created(WebKitScriptWorld *world, WebKitWebPage *page,
 G_MODULE_EXPORT void webkit_web_process_extension_initialize(WebKitWebProcessExtension *extension)
 {
     gchar *source = NULL;
-    if (g_file_get_contents("/opt/hlmo-tv/extensions/keyboard.bundle", &source, NULL, NULL))
-        g_signal_connect(webkit_script_world_get_default(), "window-object-cleared",
-                         G_CALLBACK(window_created), source);
+    if (g_file_get_contents("/opt/hlmo-tv/extensions/keyboard.bundle", &source, NULL, NULL)) {
+        WebKitScriptWorld *world = webkit_script_world_new_with_name("hlmo-input");
+        g_signal_connect(world, "window-object-cleared",
+                         G_CALLBACK(input_window_created), source);
+    }
     gchar *media = NULL;
     if (g_file_get_contents("/opt/hlmo-tv/extensions/media-policy.js", &media, NULL, NULL))
         g_signal_connect(webkit_script_world_get_default(), "window-object-cleared",

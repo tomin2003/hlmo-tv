@@ -13,14 +13,91 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
         };
         window.addEventListener('DOMContentLoaded',lighten,{once:true});
     }
-    let host, target, root, shifted=false, row=0, col=0, buttons=[];
-    const eligible = t => t && !t.disabled && !t.readOnly &&
+    // Use one in-page modal at a time. Never ask Cog for a separate popup surface.
+    const themes=['classic','aqua','cinema','sakura','midnight','mistral','aero'];
+    const readTheme=window.__hlmoReadInputTheme, readPower=window.__hlmoInputPowerVisible;
+    const theme=()=>{
+        const saved=typeof readTheme==='function'?readTheme().trim():'';
+        return themes.includes(saved)?saved:'classic';
+    };
+    const powerOpen=()=>typeof readPower==='function'&&!!readPower();
+    let host, target, root, panel, mode, checkTimer, shifted=false, row=0, col=0, buttons=[];
+    let choices=[], index=0, optionList, observer;
+    const consumed=new Set();
+    const eligible=t=>t&&!t.disabled&&!t.readOnly&&!t.matches?.(':disabled')&&
         (t instanceof HTMLTextAreaElement || t instanceof HTMLInputElement && ['text','password','search','email','url','tel'].includes(t.type));
+    const dropdown=t=>t instanceof HTMLSelectElement&&!t.multiple&&t.size<=1&&!t.matches(':disabled');
+    const enabled=o=>!o.disabled&&!o.hidden&&!o.closest('optgroup')?.disabled&&!o.closest('optgroup')?.hidden;
+    const active=()=>{
+        let field=document.activeElement;
+        while(field?.shadowRoot?.activeElement)field=field.shadowRoot.activeElement;
+        return field;
+    };
     function dismiss(){
-        if(host) host.remove();
-        host=null; target=null;
+        if(checkTimer)clearInterval(checkTimer);
+        checkTimer=null;observer?.disconnect();observer=null;
+        if(host)host.remove();
+        host=target=root=panel=optionList=null;mode=null;buttons=[];choices=[];
+    }
+    function valid(){
+        return host?.isConnected&&target?.isConnected&&target.getClientRects().length&&
+            (mode==='select'?dropdown(target):eligible(target));
+    }
+    function mount(t,kind){
+        if(!document.body||powerOpen())return false;
+        dismiss();target=t;mode=kind;
+        host=document.createElement('div');host.dataset.hlmoInput=kind;
+        host.style.cssText='all:initial!important;position:fixed!important;inset:0!important;margin:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;pointer-events:none!important;display:block!important;box-sizing:border-box!important';
+        root=host.attachShadow({mode:'closed'});
+        const style=document.createElement('style');style.textContent=inputPalette+keyboardCSS+`
+          *{box-sizing:border-box}
+          .shade{position:absolute;inset:0;display:grid;place-items:end center;padding:2vh 0;
+            color:var(--text);font:clamp(16px,2.4vh,30px) system-ui,sans-serif;
+            direction:ltr;text-align:left;letter-spacing:normal}
+          .shade.select{place-items:center;padding:4vh 4vw;background:var(--scrim);pointer-events:auto}
+          section{pointer-events:auto;padding:1em;background:var(--panel);border:1px solid var(--edge);
+            border-radius:var(--radius);box-shadow:0 1em 3em #0007;color:var(--text);width:min(84vw,48em)}
+          @supports (backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px)){
+            section{background:var(--dialog);-webkit-backdrop-filter:blur(.68em) saturate(135%);
+                backdrop-filter:blur(.68em) saturate(135%)}
+          }
+          button{background:var(--idle);color:inherit;font:inherit;border:2px solid var(--rim);
+            border-radius:var(--radius);cursor:pointer;min-width:0;box-shadow:inset 0 1px #ffffff38}
+          #prompt .keys button,.dialog-actions button{border-radius:var(--radius)}
+          button[data-selected]{border-color:var(--focus);background:var(--selected);
+            box-shadow:var(--focus-ring),var(--glow)}
+          button:disabled{opacity:.55;cursor:default}
+          .dialog-actions{margin-top:.4em}
+          .select section{width:min(68vw,34em);max-height:88vh;display:flex;flex-direction:column;gap:.45em}
+          h2{font-size:1.2em;margin:0 .2em .15em;overflow-wrap:anywhere}
+          .list{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:.35em;scroll-padding:.35em}
+          .choice{width:100%;display:flex;align-items:center;text-align:left;padding:.55em .75em;margin:.2em 0;gap:.75em}
+          .choice span:first-child{flex:1;overflow-wrap:anywhere;white-space:pre-wrap}
+          .choice span:last-child{flex:none;color:var(--accent)}
+          .group{font-size:.82em;color:var(--muted);padding:.6em .75em .1em;overflow-wrap:anywhere}
+          .hint{font-size:.82em;color:var(--muted);text-align:center;margin:0}
+          [data-theme=sakura] h2{font-family:Georgia,serif;font-weight:400}
+          :is([data-theme=aero],[data-theme=aqua],[data-theme=mistral]) button{text-shadow:0 1px .24em #002744}
+          @media(max-height:550px){.shade{padding:1vh 0}section{padding:.55em}#prompt .keys button{min-height:1.45em;padding:.05em 0}}
+        `;root.append(style);
+        const shade=document.createElement('div');shade.className='shade '+kind;shade.dataset.theme=theme();
+        root.append(shade);panel=document.createElement('section');panel.id='prompt';
+        panel.setAttribute('role','dialog');panel.setAttribute('aria-label',kind==='select'?'Choose option':'Keyboard');
+        panel.setAttribute('aria-modal','true');shade.append(panel);
+        // Keep the editable/select field focused. Buttons work with a mouse too.
+        for(const name of ['pointerdown','mousedown'])(kind==='select'?shade:panel).addEventListener(name,e=>e.preventDefault());
+        shade.addEventListener('click',e=>{if(e.target===shade&&kind==='select')dismiss()});
+        const full=document.fullscreenElement;
+        (full&&!['VIDEO','IFRAME'].includes(full.tagName)?full:document.body).append(host);
+        if(typeof host.showPopover==='function'){
+            try{host.setAttribute('popover','manual');host.showPopover()}
+            catch(e){host.removeAttribute('popover')}
+        }
+        checkTimer=setInterval(()=>{if(!valid()||powerOpen())dismiss()},100);
+        return true;
     }
     function edit(key){
+        if(!valid()){dismiss();return}
         if(key==='Shift'){shifted=!shifted;draw();return}
         if(key==='Cancel'){dismiss();return}
         if(key==='Enter'){
@@ -32,7 +109,6 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
             input.dispatchEvent(new KeyboardEvent('keyup',{key:'Enter',code:'Enter',bubbles:true}));
             return;
         }
-        // WebKit's editing commands retain the selection and dispatch editing events.
         if(key==='Clear')target.select();
         if(key==='Delete'||key==='Clear')document.execCommand('delete');
         else document.execCommand('insertText',false,key==='Space'?' ':key);
@@ -42,15 +118,12 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
         buttons[row][col].setAttribute('data-selected','');
     }
     function draw(){
-        root.querySelector('section')?.remove();
-        const panel=document.createElement('section');root.append(panel);
-        panel.id='prompt';
+        panel.replaceChildren();
         const grid=document.createElement('div');grid.className='keys';panel.append(grid);
         function make(parent,k){
             const b=document.createElement('button');b.type='button';b.tabIndex=-1;
             b.textContent=k==='Delete'?'⌫ Delete':k==='Enter'?'OK':k==='Shift'&&shifted?'Shift ✓':k;
-            b.dataset.key=k;
-            b.onmousedown=e=>e.preventDefault();b.onclick=()=>edit(k);parent.append(b);return b;
+            b.dataset.key=k;b.onclick=()=>edit(k);parent.append(b);return b;
         }
         buttons=drawKeyboardKeys(grid,shifted,make);
         const actions=document.createElement('div');actions.className='dialog-actions';panel.append(actions);
@@ -58,32 +131,144 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
         paint();
     }
     function show(t){
-        if(!eligible(t)||!document.body)return;
-        if(host&&target===t)return;
-        dismiss();target=t;row=col=0;shifted=false;
-        host=document.createElement('div');host.style.cssText='all:initial!important;position:fixed!important;bottom:2vh!important;left:8vw!important;width:84vw!important;z-index:2147483647!important';
-        root=host.attachShadow({mode:'closed'});document.body.append(host);
-        const style=document.createElement('style');style.textContent=keyboardCSS+'*{box-sizing:border-box}section{padding:1em;background:#192630;border:1px solid #40566c;border-radius:1em;color:#f5f7fa;font:clamp(16px,2.4vh,30px) system-ui,sans-serif}.dialog-actions{margin-top:.4em}button{background:#202c38;color:inherit;font:inherit;border:2px solid transparent;border-radius:.65em;cursor:pointer;min-width:0}button[data-selected]{border-color:#e9f4ff;background:#34475b;box-shadow:0 0 0 2px #8cc9ff55} .dialog-actions button{font-size:.85em;font-weight:600}';root.append(style);draw();
+        if(!eligible(t)||host&&target===t)return;
+        if(!mount(t,'keyboard'))return;
+        row=col=0;shifted=false;draw();
     }
-    window.addEventListener('focusin',e=>eligible(e.target)?show(e.target):dismiss(),true);
-    window.addEventListener('focusout',e=>{if(e.target===target)dismiss()},true);
-    const consumed=new Set();
-    window.addEventListener('keyup',e=>{
-        if(e.isTrusted && consumed.delete(e.key)){e.preventDefault();e.stopImmediatePropagation()}
+    function choose(i){
+        const select=target, option=choices[i]?.option;
+        if(!valid()||!option||!enabled(option)||!Array.from(select.options).includes(option)){
+            dismiss();return;
+        }
+        const changed=select.selectedIndex!==option.index;
+        select.selectedIndex=option.index;
+        dismiss();
+        if(changed){
+            select.dispatchEvent(new Event('input',{bubbles:true,composed:true}));
+            select.dispatchEvent(new Event('change',{bubbles:true}));
+        }
+    }
+    function paintChoice(){
+        for(let i=0;i<choices.length;i++){
+            const item=choices[i].button;
+            if(i===index)item.setAttribute('data-selected','');
+            else item.removeAttribute('data-selected');
+        }
+        choices[index]?.button.scrollIntoView({block:'nearest'});
+    }
+    function showChoices(select){
+        if(!dropdown(select)||powerOpen())return;
+        if(host&&target===select&&mode==='select')return;
+        select.focus({preventScroll:true});
+        if(!mount(select,'select'))return;
+        const h=document.createElement('h2');
+        h.textContent=select.getAttribute('aria-label')||select.labels?.[0]?.textContent.trim()||'Choose option';
+        panel.append(h);
+        optionList=document.createElement('div');optionList.className='list';
+        optionList.setAttribute('role','listbox');panel.append(optionList);
+        let lastGroup=null;
+        for(const option of select.options){
+            const group=option.closest('optgroup');
+            if(option.hidden||group?.hidden)continue;
+            if(group!==lastGroup&&group){
+                const label=document.createElement('div');label.className='group';label.textContent=group.label;
+                optionList.append(label);
+            }
+            lastGroup=group;
+            const button=document.createElement('button');
+            button.type='button';button.className='choice';button.tabIndex=-1;
+            button.disabled=!enabled(option);button.setAttribute('role','option');
+            button.setAttribute('aria-selected',String(option.selected));
+            const label=document.createElement('span');label.textContent=option.label;
+            const mark=document.createElement('span');mark.textContent=option.selected?'✓':'';
+            button.append(label,mark);
+            const i=choices.length;choices.push({button,option});button.onclick=()=>choose(i);
+            optionList.append(button);
+        }
+        index=choices.findIndex(c=>c.option.selected&&!c.button.disabled);
+        if(index<0)index=choices.findIndex(c=>!c.button.disabled);
+        const hint=document.createElement('p');hint.className='hint';hint.textContent='↑ ↓ Move   ·   OK Select   ·   Back Cancel';
+        panel.append(hint);
+        if(!choices.some(c=>!c.button.disabled))hint.textContent='No available options · Back Cancel';
+        paintChoice();
+        observer=new MutationObserver(()=>dismiss());
+        observer.observe(select,{subtree:true,childList:true,attributes:true,characterData:true,
+            attributeFilter:['disabled','hidden','label','selected','multiple','size']});
+    }
+    function moveChoice(direction){
+        for(let i=index+direction;i>=0&&i<choices.length;i+=direction){
+            if(!choices[i].button.disabled){index=i;paintChoice();return}
+        }
+    }
+    function fieldFrom(e){
+        const path=e.composedPath();
+        return path.find(dropdown)||path.find(n=>n instanceof HTMLLabelElement&&dropdown(n.control))?.control;
+    }
+    function consume(e){e.preventDefault();e.stopImmediatePropagation()}
+    // Native select menus are normally opened from mousedown or a keyboard
+    // default action, before the page receives change. Stop those actions.
+    for(const name of ['pointerdown','mousedown','click']){
+        window.addEventListener(name,e=>{
+            if(powerOpen()){dismiss();consume(e);return}
+            if(e.button!==0)return;
+            const select=fieldFrom(e);
+            if(!select)return;
+            consume(e);
+            if(name==='click')showChoices(select);
+        },true);
+    }
+    window.addEventListener('focusin',e=>{
+        const field=e.composedPath()[0];
+        if(eligible(field))show(field);
+        else if(field!==target)dismiss();
     },true);
+    window.addEventListener('focusout',e=>{if(e.composedPath()[0]===target)dismiss()},true);
+    for(const name of ['pagehide','blur'])window.addEventListener(name,dismiss);
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)dismiss()});
+    document.addEventListener('fullscreenchange',dismiss);
+    document.addEventListener('hlmo:system-modal',dismiss);
+    window.addEventListener('keyup',e=>{
+        if(e.isTrusted&&consumed.delete(e.key))consume(e);
+    },true);
+    window.addEventListener('keypress',e=>{if(e.isTrusted&&consumed.has(e.key))consume(e)},true);
     window.addEventListener('keydown',e=>{
+        if(powerOpen()){dismiss();consumed.add(e.key);consume(e);return}
+        if(host&&!valid())dismiss();
+        const field=e.composedPath()[0];
+        const focused=dropdown(field)?field:active();
         if(e.key==='F8'){
-            consumed.add(e.key);e.preventDefault();e.stopImmediatePropagation();
+            consumed.add(e.key);consume(e);
             if(e.repeat)return;
             if(host)dismiss();
-            else if(eligible(document.activeElement))show(document.activeElement);
+            else if(dropdown(focused))showChoices(focused);
+            else if(eligible(focused))show(focused);
             else Array.from(document.querySelectorAll('input,textarea')).find(t=>eligible(t)&&t.getClientRects().length)?.focus();
             return;
         }
-        if(!host||!target.isConnected){dismiss();return}
-        if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Escape','BrowserBack','GoBack','Enter','Backspace'].includes(e.key))return;
-        consumed.add(e.key);e.preventDefault();e.stopImmediatePropagation();
-        if(['Escape','BrowserBack','GoBack'].includes(e.key)){dismiss();return}
+        if(!host&&dropdown(focused)&&['Enter',' ','Spacebar','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','F4'].includes(e.key)){
+            consumed.add(e.key);consume(e);
+            if(!e.repeat)showChoices(focused);
+            return;
+        }
+        if(!host)return;
+        if(e.key==='Tab'){dismiss();return}
+        const back=['Escape','BrowserBack','GoBack'].includes(e.key);
+        if(mode==='select'){
+            // Even type-ahead keys must not change the underlying native select
+            // until the modal explicitly commits an option.
+            consumed.add(e.key);consume(e);
+            if(!back&&!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter',' ','Spacebar','Home','End'].includes(e.key))return;
+            if(back){dismiss();return}
+            if(['Enter',' ','Spacebar'].includes(e.key)){if(!e.repeat&&index>=0)choose(index);return}
+            if(e.key==='Home'||e.key==='End'){
+                index=e.key==='Home'?choices.findIndex(c=>!c.button.disabled):choices.map(c=>!c.button.disabled).lastIndexOf(true);
+                paintChoice();return;
+            }
+            moveChoice(['ArrowDown','ArrowRight'].includes(e.key)?1:-1);return;
+        }
+        if(!back&&!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Backspace'].includes(e.key))return;
+        consumed.add(e.key);consume(e);
+        if(back){dismiss();return}
         if(e.key==='Enter'){if(!e.repeat)edit(buttons[row][col].dataset.key);return}
         if(e.key==='Backspace'){edit('Delete');return}
         if(e.key==='ArrowDown'||e.key==='ArrowUp'){

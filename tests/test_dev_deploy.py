@@ -106,7 +106,7 @@ class Deploy(unittest.TestCase):
             real_run(['sh','-c',script], **kwargs)
         with patch.object(target.subprocess, 'run', side_effect=build):
             files = target.stage(io.BytesIO(payload), work)
-        for name in ('protection.js','volume.bundle'):
+        for name in ('protection.js','volume.bundle','keyboard.bundle'):
             self.assertIn(b'--selected:', files['extensions/'+name])
         self.assertIn(files['static/external-keyboard.js'], files['extensions/keyboard.bundle'])
         self.assertEqual(files['static/media-policy.js'], files['extensions/media-policy.js'])

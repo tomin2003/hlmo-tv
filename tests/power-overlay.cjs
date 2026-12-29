@@ -2,7 +2,7 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const script=fs.readFileSync('config/includes.chroot/opt/hlmo-tv/static/power-overlay.js','utf8');
 let poll,raw='',root,now=1000;
-const frames=[],acks=[],handlers={};
+const frames=[],acks=[],handlers={},modalEvents=[];
 class Node {
     constructor(){this.style={};this.children=[]}
     append(node){this.children.push(node);node.isConnected=true}
@@ -16,7 +16,7 @@ const media=paused=>({paused,isConnected:true,plays:0,
     pause(){this.paused=true},play(){this.plays++;this.paused=false;return Promise.resolve()}});
 const playing=media(false),paused=media(true),focus={};
 const doc={activeElement:focus,documentElement:new Node(),createElement:()=>new Node(),
-    createElementNS:()=>new Node(),querySelectorAll:()=>[playing,paused],addEventListener(){}};
+    createElementNS:()=>new Node(),querySelectorAll:()=>[playing,paused],addEventListener(){},dispatchEvent:e=>modalEvents.push(e.type)};
 doc.documentElement.dataset={};
 const win={__hlmoReadPower:()=>raw,__hlmoPowerPainted:r=>acks.push(r),
     addEventListener:(name,fn)=>handlers[name]=fn};
@@ -27,9 +27,10 @@ const update=revision=>{
 const powerPalette=fs.readFileSync('config/includes.chroot/opt/hlmo-tv/static/palette.css','utf8');
 const location={origin:'https://media.example'};
 vm.runInNewContext(script,{window:win,document:doc,location,powerPalette,performance:{now:()=>now},
-    requestAnimationFrame:fn=>frames.push(fn),setInterval:fn=>{poll=fn}});
+    requestAnimationFrame:fn=>frames.push(fn),setInterval:fn=>{poll=fn},Event:class{constructor(type){this.type=type}}});
 update(1);
 assert.ok(playing.paused&&paused.paused);
+assert.deepEqual(modalEvents,['hlmo:system-modal']);
 assert.equal(root.children[1]['data-theme'],'sakura');
 assert.ok(root.children[0].textContent.includes(powerPalette));
 assert.match(root.children[0].textContent,/background:var\(--selected\)/);
