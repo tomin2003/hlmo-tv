@@ -54,6 +54,21 @@ static gchar *read_input_theme(gpointer unused)
     return content;
 }
 
+static gchar *read_input_sounds(gpointer unused)
+{
+    gchar *content = NULL;
+    (void) unused;
+    if (!g_file_get_contents("/opt/hlmo-tv/extensions/feedback/input-sounds",
+                             &content, NULL, NULL))
+        return g_strdup("off");
+    if (g_strcmp0(content, "normal") && g_strcmp0(content, "quiet") &&
+        g_strcmp0(content, "off")) {
+        g_free(content);
+        return g_strdup("off");
+    }
+    return content;
+}
+
 static gboolean input_power_visible(gpointer unused)
 {
     (void) unused;
@@ -67,6 +82,9 @@ static void input_window_created(WebKitScriptWorld *world, WebKitWebPage *page,
     g_autoptr(JSCValue) theme = jsc_value_new_function(ctx, "__hlmoReadInputTheme",
         G_CALLBACK(read_input_theme), NULL, NULL, G_TYPE_STRING, 0);
     jsc_context_set_value(ctx, "__hlmoReadInputTheme", theme);
+    g_autoptr(JSCValue) sounds = jsc_value_new_function(ctx, "__hlmoReadInputSounds",
+        G_CALLBACK(read_input_sounds), NULL, NULL, G_TYPE_STRING, 0);
+    jsc_context_set_value(ctx, "__hlmoReadInputSounds", sounds);
     g_autoptr(JSCValue) power = jsc_value_new_function(ctx, "__hlmoInputPowerVisible",
         G_CALLBACK(input_power_visible), NULL, NULL, G_TYPE_BOOLEAN, 0);
     jsc_context_set_value(ctx, "__hlmoInputPowerVisible", power);

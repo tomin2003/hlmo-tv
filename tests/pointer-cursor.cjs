@@ -14,6 +14,15 @@ const src=fs.readFileSync(path.join(__dirname,'../config/includes.chroot/opt/hlm
   await page.mouse.move(60,40);
   await cursor.waitFor({state:'visible'});
   assert.equal(await cursor.evaluate(e=>getComputedStyle(e).pointerEvents),'none');
+  // A later top-layer popover must not paint over an already visible cursor.
+  await page.evaluate(()=>{
+    const dialog=document.createElement('div');dialog.id='test-popover';
+    dialog.style.cssText='position:fixed;inset:0;width:150px;height:80px;margin:0;background:red';
+    dialog.setAttribute('popover','manual');document.body.append(dialog);dialog.showPopover();
+    document.dispatchEvent(new Event('hlmo:input-modal'));
+  });
+  assert(await cursor.evaluate(e=>e.matches(':popover-open')));
+  await page.evaluate(()=>document.querySelector('#test-popover').remove());
   await page.mouse.click(60,40);
   assert.equal(await page.evaluate(()=>window.clicked),1);
   await cursor.waitFor({state:'hidden',timeout:4500});

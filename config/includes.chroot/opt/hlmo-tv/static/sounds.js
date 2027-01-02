@@ -107,9 +107,17 @@ function renderThemeCue(theme,name,rate){
     return limitCue(softenOnset(renderCue(softened,rate),rate));
 }
 
+// Shared by the launcher and the isolated external-app input bundle. The
+// latter never reads preferences from page-owned attributes or fetches sounds
+// from the external origin.
+const externalSoundWorld=typeof window!=='undefined'&&typeof window.__hlmoReadInputSounds==='function';
+const soundState=()=>externalSoundWorld?{
+    theme:window.__hlmoReadInputTheme?.()?.trim(),
+    sounds:document.hidden||window.__hlmoInputPowerVisible?.()?'off':window.__hlmoReadInputSounds().trim(),
+}:document.documentElement.dataset;
 const playUISound=(()=>{
     let context, lastMove=-Infinity, sequence=0;
-    let generation=document.documentElement.dataset.hlmoAudioReset;
+    let generation=soundState().hlmoAudioReset, expiry;
     const cache=new Map();
     const fallback=new Map();
     const voices=new Set();
@@ -132,6 +140,7 @@ const playUISound=(()=>{
         }
     }
     function resetAudio(){
+        if(externalSoundWorld)clearTimeout(expiry);
         sequence++;lastMove=-Infinity;
         releaseContext();
         for(const clip of fallback.values()){
@@ -140,20 +149,27 @@ const playUISound=(()=>{
         fallback.clear();legacyPlaying=undefined;
     }
     function syncStandby(){
-        const current=document.documentElement.dataset.hlmoAudioReset;
+        const state=soundState(), current=state.hlmoAudioReset;
         // Never keep a stream alive through standby or when sounds are off.
         if(current!==generation){
             generation=current;
             resetAudio();
-        }else if(document.documentElement.dataset.sounds==='off'&&(context||fallback.size)){
+        }else if(state.sounds==='off'&&(context||fallback.size)){
             resetAudio();
         }
     }
-    if(typeof MutationObserver==='function'){
+    if(!externalSoundWorld&&typeof MutationObserver==='function'){
         new MutationObserver(syncStandby).observe(document.documentElement,
             {attributes:true,attributeFilter:['data-hlmo-audio-reset','data-sounds']});
     }
     if(typeof window!=='undefined')window.addEventListener('pagehide',resetAudio);
+    if(externalSoundWorld){
+        // Release the warmed audio output before standby and after leaving
+        // the page. A short idle timeout avoids retaining a silent stream
+        // throughout an entire film.
+        document.addEventListener('hlmo:system-modal',resetAudio);
+        document.addEventListener('visibilitychange',()=>{if(document.hidden)resetAudio()});
+    }
     function warmOutput(active){
         if(!silence){
             // Keep a zero-valued source active in the Web Audio graph. Do not
@@ -169,7 +185,7 @@ const playUISound=(()=>{
     function legacy(name,gain){
         // The HTML audio fallback cannot share the Web Audio mix. Never
         // overlap fallback clips or abruptly rewind one that is still playing.
-        if(legacyBusy())return;
+        if(externalSoundWorld||legacyBusy())return;
         try{
             if(!fallback.has(name))fallback.set(name,new Audio('/static/sounds/'+name+'.wav'));
             const clip=fallback.get(name);
@@ -183,13 +199,14 @@ const playUISound=(()=>{
         // Also check synchronously in case the observer has not run yet.
         syncStandby();
         if(context?.state==='closed')releaseContext();
-        const {theme,sounds}=document.documentElement.dataset;
+        const {theme,sounds}=soundState();
         if(sounds==='off'||!Object.hasOwn(soundBanks.classic,name)||legacyBusy())return;
         if(name==='move'){
             const now=performance.now();
             if(now-lastMove<65)return;
             lastMove=now;
         }
+        if(externalSoundWorld){clearTimeout(expiry);expiry=setTimeout(resetAudio,3000)}
         const request=++sequence;
         const level=sounds==='quiet' ? .35 : 1;
         const id=Object.hasOwn(soundBanks,theme)?theme:'classic';
@@ -202,8 +219,8 @@ const playUISound=(()=>{
             if(active.state==='suspended'||active.state==='interrupted'){
                 const at=performance.now();
                 const current=()=>request===sequence&&context===active&&performance.now()-at<180
-                    &&document.documentElement.dataset.hlmoAudioReset===generation
-                    &&document.documentElement.dataset.sounds!=='off';
+                    &&soundState().hlmoAudioReset===generation
+                    &&soundState().sounds!=='off';
                 active.resume().then(()=>{
                     if(current()&&active.state==='running'){
                         readyAt=active.currentTime+coldLead;
@@ -263,7 +280,7 @@ const playUISound=(()=>{
     };
 })();
 
-document.addEventListener('click',e=>{
+if(!externalSoundWorld)document.addEventListener('click',e=>{
     const button=e.target.closest('button');
     if(button)playUISound((button.id==='back'||button.dataset?.cue==='back')?'back':'select');
 },true);

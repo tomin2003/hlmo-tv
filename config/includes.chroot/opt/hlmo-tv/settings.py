@@ -97,7 +97,9 @@ def change(category,action):
     if category=='appearance':
         options = {'theme': THEMES, 'hints': HINTS, 'sounds': SOUNDS}
         if action not in options or d.get('value') not in options[action]: abort(400)
-        return preferences(device.save(**{action:d['value']}))
+        saved=device.save(**{action:d['value']})
+        if action in ('theme','sounds'):appearance.publish_input_theme(saved)
+        return preferences(saved)
     if category=='storage':
         if d.get('confirmed') is not True: abort(400)
         if action=='initialize':return volumes.initialize(val('identity'))

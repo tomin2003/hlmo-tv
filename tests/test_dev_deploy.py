@@ -110,6 +110,8 @@ class Deploy(unittest.TestCase):
             self.assertIn(b'--selected:', files['extensions/'+name])
         self.assertIn(files['static/external-keyboard.js'], files['extensions/keyboard.bundle'])
         self.assertIn(files['static/pointer-cursor.js'], files['extensions/keyboard.bundle'])
+        self.assertIn(files['static/sounds.js'], files['extensions/keyboard.bundle'])
+        self.assertIn(files['static/external-navigation.js'], files['extensions/keyboard.bundle'])
         self.assertTrue(files['pointer-runtime/cursor-theme/default/cursors/left_ptr'].startswith(b'Xcur'))
         self.assertEqual(files['static/media-policy.js'], files['extensions/media-policy.js'])
 

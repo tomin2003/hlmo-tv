@@ -40,6 +40,11 @@ class AppearanceTests(unittest.TestCase):
             with patch.object(appearance, 'INPUT_THEME', path):
                 appearance.publish_input_theme({'theme':'sakura', 'jellyfin':'private'})
                 self.assertEqual(path.read_text(), 'sakura')
+                self.assertEqual(path.with_name('input-sounds').read_text(), 'normal')
+                appearance.publish_input_theme({'theme':'sakura','sounds':'quiet'})
+                self.assertEqual(path.with_name('input-sounds').read_text(), 'quiet')
+                appearance.publish_input_theme({'theme':'sakura','sounds':'off'})
+                self.assertEqual(path.with_name('input-sounds').read_text(), 'off')
                 self.assertEqual(path.stat().st_mode & 0o777, 0o644)
                 appearance.publish_input_theme({'theme':'showa'})
                 self.assertEqual(path.read_text(), 'mistral')

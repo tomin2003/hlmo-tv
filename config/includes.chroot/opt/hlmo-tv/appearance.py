@@ -23,19 +23,22 @@ def theme_name(config):
 
 
 def publish_input_theme(config):
-    """The browser reads just the theme name, not the private settings."""
-    try:
-        with tempfile.NamedTemporaryFile(mode='w', dir=INPUT_THEME.parent, delete=False) as tmp:
-            try:
-                tmp.write(theme_name(config))
-                tmp.flush()
-                os.fchmod(tmp.fileno(), 0o644)
-                os.replace(tmp.name, INPUT_THEME)
-            finally:
-                Path(tmp.name).unlink(missing_ok=True)
-    except OSError as exc:
-        # A missing feedback mount must not prevent the launcher from starting.
-        print(f'<4>Input theme feedback: {exc}', flush=True)
+    """Publish only validated appearance values to the isolated browser world."""
+    sounds = config.get('sounds')
+    for path, value in ((INPUT_THEME, theme_name(config)),
+                        (INPUT_THEME.with_name('input-sounds'), sounds if sounds in SOUNDS else 'normal')):
+        try:
+            with tempfile.NamedTemporaryFile(mode='w', dir=path.parent, delete=False) as tmp:
+                try:
+                    tmp.write(value)
+                    tmp.flush()
+                    os.fchmod(tmp.fileno(), 0o644)
+                    os.replace(tmp.name, path)
+                finally:
+                    Path(tmp.name).unlink(missing_ok=True)
+        except OSError as exc:
+            # A missing feedback mount must not prevent startup.
+            print(f'<4>Input appearance feedback: {exc}', flush=True)
 
 
 def launcher_html(template, config):

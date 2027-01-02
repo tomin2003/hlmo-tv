@@ -25,6 +25,7 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
     let blockedField=null, suspended=false;
     let choices=[], index=0, optionList, observer;
     const consumed=new Set();
+    const cue=name=>{if(typeof playExternalSound==='function')playExternalSound(name)};
     const eligible=t=>t&&!t.disabled&&!t.readOnly&&!t.matches?.(':disabled')&&
         (t instanceof HTMLTextAreaElement || t instanceof HTMLInputElement && ['text','password','search','email','url','tel'].includes(t.type));
     const dropdown=t=>t instanceof HTMLSelectElement&&!t.multiple&&t.size<=1&&!t.matches(':disabled');
@@ -102,6 +103,7 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
             try{host.setAttribute('popover','manual');host.showPopover()}
             catch(e){host.removeAttribute('popover')}
         }
+        document.dispatchEvent?.(new Event('hlmo:input-modal'));
         return true;
     }
     function edit(key){
@@ -131,7 +133,7 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
         function make(parent,k){
             const b=document.createElement('button');b.type='button';b.tabIndex=-1;
             b.textContent=k==='Delete'?'⌫ Delete':k==='Enter'?'OK':k==='Shift'&&shifted?'Shift ✓':k;
-            b.dataset.key=k;b.onclick=()=>edit(k);parent.append(b);return b;
+            b.dataset.key=k;b.onclick=e=>{if(e?.isTrusted)cue(k==='Cancel'?'back':'select');edit(k)};parent.append(b);return b;
         }
         buttons=drawKeyboardKeys(grid,shifted,make);
         const actions=document.createElement('div');actions.className='dialog-actions';panel.append(actions);
@@ -191,7 +193,7 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
             const label=document.createElement('span');label.textContent=option.label;
             const mark=document.createElement('span');mark.textContent=option.selected?'✓':'';
             button.append(label,mark);
-            const i=choices.length;choices.push({button,option});button.onclick=()=>choose(i);
+            const i=choices.length;choices.push({button,option});button.onclick=e=>{if(e?.isTrusted)cue('select');choose(i)};
             optionList.append(button);
         }
         index=choices.findIndex(c=>c.option.selected&&!c.button.disabled);
@@ -233,7 +235,7 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
                 return;
             }
             consume(e);
-            if(name==='click')showChoices(select);
+            if(name==='click'){if(e.isTrusted)cue('select');showChoices(select);}
         },true);
     }
     function reconcileFocus(){
@@ -285,6 +287,7 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
         if(e.key==='F8'){
             consumed.add(e.key);consume(e);
             if(e.repeat)return;
+            if(e.isTrusted)cue(host?'back':'select');
             if(host)dismissForField();
             else if(dropdown(focused))showChoices(focused);
             else if(eligible(focused))show(focused);
@@ -293,7 +296,7 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
         }
         if(!host&&e.isTrusted&&eligible(focused)&&visible(focused)&&e.key==='Enter'){
             consumed.add(e.key);consume(e);
-            if(!e.repeat)show(focused);
+            if(!e.repeat){cue('select');show(focused);}
             return;
         }
         // Plain D-pad directions belong to the web application's focus
@@ -302,7 +305,7 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
         if(!host&&dropdown(focused)&&(['Enter',' ','Spacebar','F4'].includes(e.key)||
                 e.altKey&&['ArrowDown','ArrowUp'].includes(e.key))){
             consumed.add(e.key);consume(e);
-            if(!e.repeat)showChoices(focused);
+            if(!e.repeat){if(e.isTrusted)cue('select');showChoices(focused);}
             return;
         }
         if(!host)return;
@@ -313,19 +316,22 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
             // until the modal explicitly commits an option.
             consumed.add(e.key);consume(e);
             if(!back&&!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter',' ','Spacebar','Home','End'].includes(e.key))return;
-            if(back){dismiss();return}
-            if(['Enter',' ','Spacebar'].includes(e.key)){if(!e.repeat&&index>=0)choose(index);return}
+            if(back){if(e.isTrusted&&!e.repeat)cue('back');dismiss();return}
+            if(['Enter',' ','Spacebar'].includes(e.key)){if(!e.repeat&&index>=0){if(e.isTrusted)cue('select');choose(index);}return}
+            const previous=index;
             if(e.key==='Home'||e.key==='End'){
                 index=e.key==='Home'?choices.findIndex(c=>!c.button.disabled):choices.map(c=>!c.button.disabled).lastIndexOf(true);
-                paintChoice();return;
+                paintChoice();if(index!==previous&&e.isTrusted)cue('move');return;
             }
-            moveChoice(['ArrowDown','ArrowRight'].includes(e.key)?1:-1);return;
+            moveChoice(['ArrowDown','ArrowRight'].includes(e.key)?1:-1);
+            if(index!==previous&&e.isTrusted)cue('move');return;
         }
         if(!back&&!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Backspace'].includes(e.key))return;
         consumed.add(e.key);consume(e);
-        if(back){dismissForField();return}
-        if(e.key==='Enter'){if(!e.repeat)edit(buttons[row][col].dataset.key);return}
-        if(e.key==='Backspace'){edit('Delete');return}
+        if(back){if(e.isTrusted&&!e.repeat)cue('back');dismissForField();return}
+        if(e.key==='Enter'){if(!e.repeat){const key=buttons[row][col].dataset.key;if(e.isTrusted)cue(key==='Cancel'?'back':'select');edit(key)}return}
+        if(e.key==='Backspace'){if(e.isTrusted)cue('select');edit('Delete');return}
+        const previousRow=row,previousCol=col;
         if(e.key==='ArrowDown'||e.key==='ArrowUp'){
             const next=Math.max(0,Math.min(buttons.length-1,row+(e.key==='ArrowDown'?1:-1)));
             if(next!==row&&(next===buttons.length-1||row===buttons.length-1)){
@@ -335,5 +341,6 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
             row=next;
         }
         col=Math.max(0,Math.min(buttons[row].length-1,col+(e.key==='ArrowRight')-(e.key==='ArrowLeft')));paint();
+        if(e.isTrusted&&(row!==previousRow||col!==previousCol))cue('move');
     },true);
 }

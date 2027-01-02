@@ -23,11 +23,11 @@ class Select extends Element{
  constructor(options){super('select');this.options=options.map((o,i)=>({...o,index:i,closest:()=>null}));this.size=0;this.selectedIndex=0;this.events=[]}
  dispatchEvent(e){this.events.push(e.type)}
 }
-const events={},docEvents={},edits=[],field=new Field();
+const events={},docEvents={},edits=[],cues=[],field=new Field();
 const document={activeElement:field,body:new Element('body'),createElement:t=>new Element(t),execCommand:(...a)=>edits.push(a),
  addEventListener:(k,fn)=>docEvents[k]=fn};
 let power='',observer,poll;
-const context={keyboardCSS:'',inputPalette:fs.readFileSync(path.join(base,'palette.css'),'utf8'),
+const context={playExternalSound:name=>cues.push(name),keyboardCSS:'',inputPalette:fs.readFileSync(path.join(base,'palette.css'),'utf8'),
  location:new URL('https://media.example/'),document,HTMLInputElement:Field,HTMLTextAreaElement:class{},
  HTMLSelectElement:Select,HTMLLabelElement:class{},Event:class{constructor(type){this.type=type}},
  MutationObserver:class{constructor(fn){observer=fn}observe(){}disconnect(){}},
@@ -45,8 +45,10 @@ assert.equal(document.body.children.length,1);
 assert.equal(modal().shadow.children[1].dataset.theme,'sakura');
 assert.match(modal().shadow.children[0].textContent,/background:var\(--selected\)/);
 press('ArrowDown');press('Enter');assert.deepEqual(edits.pop(),['insertText',false,'q']);
+assert.deepEqual(cues,['move','select']);
 press('ArrowRight');press('Enter');assert.deepEqual(edits.pop(),['insertText',false,'w']);
 assert(press('Escape'));assert.equal(document.body.children.length,0);
+assert.deepEqual(cues.slice(-3),['move','select','back']);
 poll();assert(!modal(),'Back must not immediately reopen the keyboard');
 assert(!press('Enter',{isTrusted:false}),'synthetic submit must reach the app');
 assert(press('Enter'));assert(modal(),'OK reopens the still-focused input');
@@ -69,6 +71,7 @@ assert(!modal());
 assert(press('Enter'));assert.equal(modal().dataset.hlmoInput,'select');
 assert.equal(modal().shadow.children[1].dataset.theme,'sakura');
 assert(press('ArrowDown'));assert(press('n'));assert.equal(select.selectedIndex,0);
+const beforeEdge=cues.length;assert(press('ArrowDown'));assert.equal(cues.length,beforeEdge);
 assert(press('Enter'));assert.equal(select.selectedIndex,3);
 assert.deepEqual(select.events,['input','change']);assert(!modal());
 const next=new Select([{label:'Next field',selected:true},{label:'Next option'}]);

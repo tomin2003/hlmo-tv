@@ -122,8 +122,10 @@ repair assumes one held mouse button at a time. The library is preloaded
 only into Cog's Wayland process tree, not the manager or Weston.
 
 A private transparent Xcursor replaces Cog's fixed native cursor. The
-isolated input world paints a large outlined white pointer in the same web
-surface, with no hit testing. It appears on actual mouse movement, click
+isolated input world paints a high-contrast round motion-remote reticle
+with a theme-colored center and a press animation, with no hit testing.
+The cursor re-enters the top layer after in-page selectors, popovers, and
+HTML dialogs are opened, so a higher z-index alone is not relied on. It appears on actual mouse movement, click
 or wheel input and hides after three seconds, keyboard input, page/document
 exit, fullscreen changes or system modal activation. Ordinary mouse-only
 HID interfaces are not grabbed by remote mapping, even as a sibling of a
@@ -137,3 +139,27 @@ and a newly attached mouse may require restarting Cog. Test click, drag,
 scroll, custom selector selection, cursor timeout, remote switching,
 and app transitions on a physical Weston TV, and basic pointer operation
 on the DRM fallback. No browser profile reset is needed.
+
+
+## External app navigation sounds
+
+The isolated input world reuses the launcher's original Web Audio sound bank
+and softened onset, mixer limits, and quiet/off behavior. Only validated
+theme and sound preference strings are exposed through native read-only
+callbacks; no audio assets are fetched from Jellyfin or YouTube, and no
+launcher API token is exposed. The top-level external client receives
+move/back/select cues for trusted directional/Back/OK key presses and
+mouse activation of interactive controls. The HLMO selector and keyboard
+use explicit cues for actual selection changes and actions, rather than
+replaying the underlying application's events. Generic app cues are
+suppressed during large visible video or audio playback and ordinary text
+editing; small preview cards do not suppress browsing sounds. External
+audio contexts are released after three seconds of inactivity, on the
+system modal, or on page exit/hide. The launcher retains its existing
+audio fallback; the external client does not fetch fallback assets.
+
+Verify Jellyfin and YouTube with each normal/quiet/off preference, actual
+remote focus navigation, mouse selection, search keyboard, dropdowns,
+video playback, and Home/standby transitions. External clients do not
+always expose their actual selection state, so directional cues follow
+trusted directional input rather than guaranteeing focus movement.

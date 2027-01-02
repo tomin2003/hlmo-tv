@@ -1,30 +1,52 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Isolated world: paint a non-interactive TV pointer without synthesizing events.
+// Isolated world: paint an original motion-remote reticle, never hit-test it.
 if (window.__hlmoSoftwareCursor === true) {
     (() => {
-        let host, timer, visible=false;
+        let host, graphic, dot, timer, watcher, visible=false;
+        const accents={classic:'#8cc9ff',aqua:'#86efff',cinema:'#94dfff',sakura:'#f7a9ca',
+            midnight:'#d2c2ff',mistral:'#a9eaff',aero:'#bcffcd'};
         const hide=()=>{
             clearTimeout(timer);
             if(!host || !visible)return;
-            visible=false;
+            visible=false;watcher?.disconnect();
             try{host.hidePopover()}catch(e){}
             host.style.setProperty('display','none','important');
+            graphic.style.transform='scale(1)';
         };
+        function raise(){
+            if(!visible||!host?.isConnected)return;
+            // Top-layer painting follows insertion order, not z-index.
+            // Reopen our manual popover after a newly opened dialog.
+            try{
+                if(host.matches(':popover-open'))host.hidePopover();
+                host.setAttribute('popover','manual');host.showPopover();
+            }catch(e){
+                host.removeAttribute('popover');
+                // Older WebKit: keep the cursor last in the root stacking context.
+                document.documentElement.append(host);
+            }
+        }
         function create(){
             host=document.createElement('div');
             host.dataset.hlmoCursor='';
             host.setAttribute('aria-hidden','true');
-            host.style.cssText='all:initial!important;position:fixed!important;inset:auto!important;top:0!important;left:0!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;width:clamp(28px,4.6vh,52px)!important;height:clamp(28px,4.6vh,52px)!important;pointer-events:none!important;overflow:visible!important;z-index:2147483647!important;display:none!important';
+            host.style.cssText='all:initial!important;position:fixed!important;inset:auto!important;top:0!important;left:0!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;width:clamp(34px,5.2vh,58px)!important;height:clamp(34px,5.2vh,58px)!important;pointer-events:none!important;overflow:visible!important;z-index:2147483647!important;display:none!important';
             const shadow=host.attachShadow({mode:'closed'});
-            const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
-            svg.setAttribute('viewBox','0 0 40 40');
-            svg.setAttribute('width','100%');svg.setAttribute('height','100%');
-            svg.style.cssText='display:block;filter:drop-shadow(0 2px 3px #000b);pointer-events:none';
-            const path=document.createElementNS(svg.namespaceURI,'path');
-            path.setAttribute('d','M2 2 L2 31 L10 23 L17 37 L23 34 L16 20 L28 20 Z');
-            path.setAttribute('fill','#fff');path.setAttribute('stroke','#101820');
-            path.setAttribute('stroke-width','2.5');path.setAttribute('stroke-linejoin','round');
-            svg.append(path);shadow.append(svg);
+            const ns='http://www.w3.org/2000/svg';
+            graphic=document.createElementNS(ns,'svg');
+            graphic.setAttribute('viewBox','0 0 48 48');
+            graphic.setAttribute('width','100%');graphic.setAttribute('height','100%');
+            graphic.style.cssText='display:block;filter:drop-shadow(0 2px 3px #000b);pointer-events:none;transition:transform 90ms ease-out;transform-origin:center';
+            const circle=(r,fill,stroke,width)=>{
+                const node=document.createElementNS(ns,'circle');
+                for(const [key,value] of Object.entries({cx:24,cy:24,r,fill,stroke,'stroke-width':width}))
+                    node.setAttribute(key,String(value));
+                graphic.append(node);return node;
+            };
+            circle(19,'#10182050','#101820',4);
+            circle(19,'none','#ffffff',2.7);
+            dot=circle(5,'#8cc9ff','#101820',1.8);
+            shadow.append(graphic);
             document.documentElement.append(host);
         }
         function show(e){
@@ -33,18 +55,31 @@ if (window.__hlmoSoftwareCursor === true) {
                document.hidden || window.__hlmoInputPowerVisible?.())return;
             if(!document.documentElement)return;
             if(!host?.isConnected){visible=false;create()}
-            host.style.setProperty('transform','translate('+e.clientX+'px,'+e.clientY+'px)','important');
+            host.style.setProperty('transform','translate('+e.clientX+'px,'+e.clientY+'px) translate(-50%,-50%)','important');
+            graphic.style.transform=e.buttons?'scale(.78)':'scale(1)';
             if(!visible){
+                const theme=window.__hlmoReadInputTheme?.()?.trim();
+                dot.setAttribute('fill',accents[theme]||accents.classic);
                 host.style.setProperty('display','block','important');
-                // A manual popover also appears above modal dialogues and the OSK.
-                try{host.setAttribute('popover','manual');host.showPopover()}
-                catch(e){host.removeAttribute('popover')}
-                visible=true;
+                visible=true;raise();
+                watcher?.observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
             }
             clearTimeout(timer);timer=setTimeout(hide,3000);
         }
         for(const name of ['pointermove','pointerdown','pointerup','wheel'])
             window.addEventListener(name,show,{capture:true,passive:true});
+        // Our custom selector explicitly signals after adding its top layer.
+        document.addEventListener('hlmo:input-modal',raise);
+        // Native HTML popovers and dialogs can create their own top layers.
+        document.addEventListener('toggle',e=>{if(e.target!==host&&e.newState==='open')raise()},true);
+        if(typeof MutationObserver==='function'){
+            watcher=new MutationObserver(records=>{
+                if(!visible)return;
+                if(records.some(r=>r.target!==host&&(r.type==='attributes'&&r.target.matches?.('dialog[open]')||
+                    Array.from(r.addedNodes||[]).some(n=>n!==host&&(n.matches?.('dialog[open]')||n.querySelector?.('dialog[open]'))))))
+                    raise();
+            });
+        }
         window.addEventListener('pointerout',e=>{if(!e.relatedTarget)hide()},true);
         for(const name of ['keydown','blur','pagehide'])
             window.addEventListener(name,hide,true);
