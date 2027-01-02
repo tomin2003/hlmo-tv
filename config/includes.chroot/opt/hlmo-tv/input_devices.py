@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+import errno
 from evdev import InputDevice,list_devices,ecodes
 
 VIRTUAL="HLMO TV Remote"
@@ -15,6 +16,17 @@ def matches(d, ident):
 
 def is_virtual(d):
     return d.name==VIRTUAL or d.phys==VIRTUAL_PHYS
+
+def evdev_query(query):
+    # Some python-evdev builds report an unplug during EVIOCG* as a
+    # SystemError instead of OSError. Normalize only this C ioctl failure
+    # so the callers' usual per-device disconnect path can handle it.
+    try:
+        return query()
+    except SystemError as exc:
+        if 'ioctl_EVIOCG' not in str(exc):
+            raise
+        raise OSError(errno.ENODEV, 'evdev ioctl failed; device unavailable') from exc
 
 def pointer_device(caps):
     rel, absolute, keys = (caps.get(code, ()) for code in
@@ -44,7 +56,7 @@ def has_pointer():
         try:
             d=InputDevice(path)
             try:
-                if not is_virtual(d) and pointer_device(d.capabilities()):
+                if not is_virtual(d) and pointer_device(evdev_query(d.capabilities)):
                     return True
             finally:d.close()
         except OSError:pass
@@ -76,7 +88,11 @@ def discover():
     for path in list_devices():
         try:
             d=InputDevice(path)
-            caps=d.capabilities()
+            try:
+                caps=evdev_query(d.capabilities)
+            except OSError:
+                d.close()
+                continue
             if not is_virtual(d) and caps.get(ecodes.EV_KEY) and not pointer_only(caps):
                 result.append(d)
             else:d.close()

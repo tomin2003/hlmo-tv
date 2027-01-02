@@ -9,7 +9,7 @@ import appearance
 import remote
 from idle import idle
 from power_overlay import overlay
-from input_devices import group, matches, is_virtual, bluetooth_remote, hint_source, pointer_only, pointer_device, mouse_side_action
+from input_devices import group, matches, is_virtual, bluetooth_remote, hint_source, pointer_only, pointer_device, mouse_side_action, evdev_query
 from key_state import KeyState
 from injection import VirtualRemote
 
@@ -96,7 +96,8 @@ def input_worker(stop, commands, mixer):
         pointers.discard(path)
         pointer_interfaces.discard(path)
         dropped.discard(path)
-        devices.pop(path).close()
+        try:devices.pop(path).close()
+        except OSError:pass
     def warn(path,kind):
         now=time.monotonic()
         key=(path,kind)
@@ -121,7 +122,11 @@ def input_worker(stop, commands, mixer):
                 for path in present-set(devices):
                     try:
                         d=InputDevice(path)
-                        caps=d.capabilities()
+                        try:
+                            caps=evdev_query(d.capabilities)
+                        except OSError:
+                            d.close()
+                            continue
                         keys=caps.get(K.EV_KEY,[])
                         if not is_virtual(d) and keys:
                             devices[path]=d
@@ -157,10 +162,10 @@ def input_worker(stop, commands, mixer):
                 try:
                     if wanted and path not in states:
                         # Do not take a device away from the compositor mid-press.
-                        if d.active_keys():continue
+                        if evdev_query(d.active_keys):continue
                         if virtual is None:virtual=VirtualRemote()
                         d.grab()
-                        blocked[path]=set(d.active_keys())
+                        blocked[path]=set(evdev_query(d.active_keys))
                         try:list(d.read())
                         except BlockingIOError:pass
                         states[path]=KeyState(K.KEY_ESC,repeat,emitter(d),lambda:transition('EscapeHome'))
@@ -190,7 +195,7 @@ def input_worker(stop, commands, mixer):
                         if path in dropped:
                             if e.type==K.EV_SYN and e.code==K.SYN_REPORT:
                                 dropped.discard(path)
-                                if state:blocked[path].update(d.active_keys())
+                                if state:blocked[path].update(evdev_query(d.active_keys))
                             continue
                         if e.type in (K.EV_REL,K.EV_ABS) and path in pointers:
                             if not overlay.consume_standby(1):idle.activity()
@@ -257,13 +262,15 @@ def input_worker(stop, commands, mixer):
                         if code is None:code=aliases.get(e.code,e.code)
                         state.event(e.code,code,e.value,time.monotonic())
                 except BlockingIOError:pass
-                except OSError:remove(path)
+                except OSError as exc:
+                    warn(path,f'input device unavailable: {exc}')
+                    remove(path)
             now=time.monotonic()
             active={}
             for path,state in list(states.items()):
                 d=devices[path]
                 try:
-                    physical=set(d.active_keys())
+                    physical=set(evdev_query(d.active_keys))
                     active[path]=physical
                     blocked[path].intersection_update(physical)
                     remote.reconcile(d,physical)
@@ -271,7 +278,9 @@ def input_worker(stop, commands, mixer):
                     state.hold=config.get('back_hold_ms',1500)/1000
                     if remote.learning(d):state.release()
                     elif state.tick(now):warn(path,'repeat limit reached; waiting for physical release')
-                except OSError:remove(path)
+                except OSError as exc:
+                    warn(path,f'input device unavailable: {exc}')
+                    remove(path)
             for path,physical in active.items():
                 if path not in devices or path in pointers:continue
                 d=devices[path]
@@ -281,8 +290,11 @@ def input_worker(stop, commands, mixer):
             for path,started in list(native_back.items()):
                 if started is not None and now-started>=config.get('back_hold_ms',1500)/1000:
                     try:
-                        if set(devices[path].active_keys()) & {K.KEY_ESC,K.KEY_BACK}:transition('EscapeHome')
-                    except OSError:pass
+                        if set(evdev_query(devices[path].active_keys)) & {K.KEY_ESC,K.KEY_BACK}:transition('EscapeHome')
+                    except OSError as exc:
+                        warn(path,f'input device unavailable: {exc}')
+                        remove(path)
+                        continue
                     native_back[path]=None
     finally:
         appearance.hint_source='keyboard'

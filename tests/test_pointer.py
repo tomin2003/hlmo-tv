@@ -168,6 +168,85 @@ class PointerCompatibility(unittest.TestCase):
                         [(codes.KEY_ENTER,1),(codes.KEY_ENTER,0),(codes.KEY_DOWN,1),(codes.KEY_DOWN,0)])
                     overlay.key.assert_not_called()
 
+    def test_disconnect_ioctl_failure_does_not_stop_other_remote(self):
+        import importlib.util
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        names='EV_REL EV_ABS EV_KEY EV_SYN SYN_DROPPED SYN_REPORT REL_X REL_Y ABS_X ABS_Y BTN_LEFT BTN_TOOL_FINGER BTN_SIDE BTN_BACK BTN_EXTRA BTN_FORWARD KEY_UP KEY_DOWN KEY_LEFT KEY_RIGHT KEY_ENTER KEY_KPENTER KEY_OK KEY_SELECT KEY_A KEY_BACK KEY_ESC KEY_F11 KEY_F12 KEY_HOMEPAGE KEY_HOME KEY_POWER KEY_SLEEP KEY_VOLUMEUP KEY_VOLUMEDOWN KEY_MUTE BUS_BLUETOOTH'.split()
+        codes=SimpleNamespace(**{key:i for i,key in enumerate(names,1)})
+        def load(name,path):
+            spec=importlib.util.spec_from_file_location(name,APP/path)
+            module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+            return module
+        for phase in ('discover','before-grab','after-grab','reconcile','resynchronize'):
+            with self.subTest(phase=phase):
+                def hid(path,name,uniq):
+                    d=Mock(path=path,name=name,phys='bluetooth',uniq=uniq,
+                           info=SimpleNamespace(vendor=1,product=2,bustype=codes.BUS_BLUETOOTH))
+                    d.capabilities.return_value={codes.EV_KEY:[codes.KEY_OK,codes.KEY_POWER]}
+                    d.active_keys.return_value=[]
+                    return d
+                bad=hid('/dev/input/event20','Razer Keyboard','razer')
+                good=hid('/dev/input/event18','Xiaomi RC Keyboard','xiaomi')
+                error=SystemError('<built-in function ioctl_EVIOCG_bits> returned NULL without setting an exception')
+                if phase=='discover':
+                    bad.capabilities.side_effect=error
+                elif phase=='before-grab':
+                    bad.active_keys.side_effect=[error]
+                elif phase=='after-grab':
+                    bad.active_keys.side_effect=[[],error]
+                else:
+                    bad.active_keys.side_effect=[[],[],error]
+                bad.read.side_effect=[iter([]),iter([
+                    SimpleNamespace(type=codes.EV_SYN,code=codes.SYN_DROPPED,value=0),
+                    SimpleNamespace(type=codes.EV_SYN,code=codes.SYN_REPORT,value=0)])]
+                events=[SimpleNamespace(type=codes.EV_KEY,code=code,value=value)
+                        for code in (codes.KEY_OK,codes.KEY_POWER) for value in (1,0)]
+                good.read.side_effect=[iter([]),iter(events)]
+                all_devices={d.path:d for d in (bad,good)}
+                evdev=SimpleNamespace(InputDevice=all_devices.__getitem__,list_devices=lambda:list(all_devices),ecodes=codes)
+                overlay=SimpleNamespace(visible=False,pending=None,consume_standby=Mock(return_value=False),key=Mock())
+                remote=Mock()
+                for name in ('should_grab','quarantined','learning','capture'):
+                    getattr(remote,name).return_value=False
+                virtual=Mock()
+                commands=Mock()
+                with patch.dict(sys.modules,evdev=evdev):
+                    devices=load('disconnect_input_devices','input_devices.py')
+                    with self.assertRaisesRegex(SystemError,'unrelated'):
+                        devices.evdev_query(Mock(side_effect=SystemError('unrelated')))
+                    with patch.dict(sys.modules,input_devices=devices,device=SimpleNamespace(read=lambda:{'remote':{}}),
+                        appearance=SimpleNamespace(),remote=remote,idle=SimpleNamespace(idle=SimpleNamespace(standby=False,activity=lambda:False)),
+                        power_overlay=SimpleNamespace(overlay=overlay),injection=SimpleNamespace(VirtualRemote=lambda:virtual)):
+                        sys.path.insert(0,str(APP))
+                        try: worker=load('disconnect_inputs','inputs.py')
+                        finally:sys.path.pop(0)
+                class Stop:
+                    done=False
+                    def is_set(self):return self.done
+                stop=Stop()
+                ticks=0
+                def read_ready(devices,*args):
+                    nonlocal ticks
+                    ticks+=1
+                    if ticks==1:
+                        return ([bad] if phase=='resynchronize' else []),[],[]
+                    self.assertNotIn(bad,devices)
+                    self.assertIn(good,devices)
+                    bad.close.assert_called_once()
+                    good.close.assert_not_called()
+                    stop.done=True
+                    return [good],[],[]
+                worker.threading=SimpleNamespace(Thread=lambda **_:SimpleNamespace(start=lambda:None))
+                worker.select=SimpleNamespace(select=read_ready)
+                worker.input_worker(stop,commands,Mock())
+                self.assertEqual(ticks,2)
+                self.assertEqual([x.args for x in virtual.emit.call_args_list],
+                                 [(codes.KEY_ENTER,1),(codes.KEY_ENTER,0)])
+                commands.put.assert_called_once_with('Power')
+                good.close.assert_called_once()
+
     @unittest.skipUnless(shutil.which('cc'), 'requires C compiler')
     def test_native_dispatch_compatibility(self):
         # Exercise the actual interposing function against a small WPE ABI
