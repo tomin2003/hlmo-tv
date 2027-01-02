@@ -9,7 +9,7 @@ import appearance
 import remote
 from idle import idle
 from power_overlay import overlay
-from input_devices import group, matches, is_virtual, bluetooth_remote, hint_source, pointer_only
+from input_devices import group, matches, is_virtual, bluetooth_remote, hint_source, pointer_only, pointer_device, mouse_side_action
 from key_state import KeyState
 from injection import VirtualRemote
 
@@ -51,6 +51,7 @@ def input_worker(stop, commands, mixer):
     devices={}
     capabilities={}
     pointers=set()
+    pointer_interfaces=set()
     states={}
     blocked={}
     dropped=set()
@@ -93,6 +94,7 @@ def input_worker(stop, commands, mixer):
         blocked.pop(path,None)
         capabilities.pop(path,None)
         pointers.discard(path)
+        pointer_interfaces.discard(path)
         dropped.discard(path)
         devices.pop(path).close()
     def warn(path,kind):
@@ -124,6 +126,13 @@ def input_worker(stop, commands, mixer):
                             devices[path]=d
                             capabilities[path]=keys
                             if pointer_only(caps):pointers.add(path)
+                            if pointer_device(caps):
+                                pointer_interfaces.add(path)
+                                # Create the virtual keyboard during discovery,
+                                # before a mouse-only user needs its first Back.
+                                if virtual is None and any(mouse_side_action(k)=='Back' for k in keys):
+                                    try:virtual=VirtualRemote()
+                                    except OSError as exc:warn(path,f'virtual keyboard unavailable: {exc}')
                         else:d.close()
                     except OSError:continue
             if not idle.standby and now>=next_config:
@@ -189,6 +198,23 @@ def input_worker(stop, commands, mixer):
                             if state:
                                 blocked[path].add(e.code)
                                 state.release()
+                            continue
+                        # Thumb buttons are always appliance navigation, not
+                        # browser history. The native Cog bridge filters the
+                        # original mouse events; no grab of normal mouse input.
+                        side=mouse_side_action(e.code) if path in pointer_interfaces else None
+                        if side:
+                            if state and e.code in blocked[path]:
+                                if e.value==0:blocked[path].discard(e.code)
+                                continue
+                            if e.value==1:
+                                if side=='Home':transition('Home')
+                                elif not action(K.KEY_ESC,1):
+                                    try:
+                                        if virtual is None:virtual=VirtualRemote()
+                                        virtual.emit(K.KEY_ESC,1)
+                                        virtual.emit(K.KEY_ESC,0)
+                                    except OSError as exc:warn(path,f'mouse Back unavailable: {exc}')
                             continue
                         if not state:
                             if remote.learning(d):continue

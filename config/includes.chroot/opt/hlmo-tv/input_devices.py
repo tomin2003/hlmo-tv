@@ -30,6 +30,15 @@ def pointer_only(caps):
         ecodes.KEY_UP, ecodes.KEY_DOWN, ecodes.KEY_LEFT, ecodes.KEY_RIGHT,
         ecodes.KEY_ENTER, ecodes.KEY_OK, ecodes.KEY_A))
 
+def mouse_side_action(code):
+    # Linux's conventional rear (Back) and front (Forward) thumb buttons,
+    # including devices that expose the explicit browser-button codes.
+    if code in (ecodes.BTN_SIDE, ecodes.BTN_BACK):
+        return 'Back'
+    if code in (ecodes.BTN_EXTRA, ecodes.BTN_FORWARD):
+        return 'Home'
+    return None
+
 def has_pointer():
     for path in list_devices():
         try:

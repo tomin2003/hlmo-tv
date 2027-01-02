@@ -24,7 +24,7 @@ class PointerCompatibility(unittest.TestCase):
         import sys
         from types import SimpleNamespace
         from unittest.mock import patch
-        names='EV_REL EV_ABS EV_KEY REL_X REL_Y ABS_X ABS_Y BTN_LEFT BTN_TOOL_FINGER KEY_UP KEY_DOWN KEY_LEFT KEY_RIGHT KEY_ENTER KEY_OK KEY_A'.split()
+        names='EV_REL EV_ABS EV_KEY REL_X REL_Y ABS_X ABS_Y BTN_LEFT BTN_TOOL_FINGER BTN_SIDE BTN_BACK BTN_EXTRA BTN_FORWARD KEY_UP KEY_DOWN KEY_LEFT KEY_RIGHT KEY_ENTER KEY_OK KEY_A'.split()
         codes=SimpleNamespace(**{key:i for i,key in enumerate(names)})
         spec=importlib.util.spec_from_file_location('pointer_devices_fixture',APP/'input_devices.py')
         module=importlib.util.module_from_spec(spec)
@@ -36,6 +36,77 @@ class PointerCompatibility(unittest.TestCase):
         self.assertFalse(module.pointer_only({**mouse,codes.EV_KEY:[codes.BTN_LEFT,codes.KEY_UP]}))
         pad={codes.EV_ABS:[codes.ABS_X,codes.ABS_Y],codes.EV_KEY:[codes.BTN_TOOL_FINGER]}
         self.assertTrue(module.pointer_only(pad))
+        for code in (codes.BTN_SIDE,codes.BTN_BACK):
+            self.assertEqual(module.mouse_side_action(code),'Back')
+        for code in (codes.BTN_EXTRA,codes.BTN_FORWARD):
+            self.assertEqual(module.mouse_side_action(code),'Home')
+        self.assertIsNone(module.mouse_side_action(codes.BTN_LEFT))
+
+    def test_mouse_thumb_buttons_route_to_appliance_without_mouse_grab(self):
+        import importlib.util
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        names='EV_REL EV_ABS EV_KEY EV_SYN SYN_DROPPED SYN_REPORT REL_X REL_Y REL_WHEEL ABS_X ABS_Y BTN_LEFT BTN_TOOL_FINGER BTN_SIDE BTN_BACK BTN_EXTRA BTN_FORWARD KEY_UP KEY_DOWN KEY_LEFT KEY_RIGHT KEY_ENTER KEY_KPENTER KEY_OK KEY_SELECT KEY_A KEY_BACK KEY_ESC KEY_F11 KEY_F12 KEY_HOMEPAGE KEY_HOME KEY_POWER KEY_SLEEP KEY_VOLUMEUP KEY_VOLUMEDOWN KEY_MUTE BUS_BLUETOOTH'.split()
+        codes=SimpleNamespace(**{key:i for i,key in enumerate(names,1)})
+        def load(name,path):
+            spec=importlib.util.spec_from_file_location(name,APP/path)
+            module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+            return module
+        for modal,standby in ((False,False),(True,False),(False,True)):
+            with self.subTest(modal=modal,standby=standby):
+                keys=[codes.BTN_LEFT,codes.BTN_SIDE,codes.BTN_EXTRA]
+                mouse=Mock(path='/dev/input/event4',name='Mouse',phys='usb',uniq='',
+                           info=SimpleNamespace(vendor=1,product=2,bustype=3))
+                mouse.capabilities.return_value={codes.EV_KEY:keys,codes.EV_REL:[codes.REL_X,codes.REL_Y]}
+                mouse.active_keys.return_value=[]
+                events=[SimpleNamespace(type=codes.EV_REL,code=codes.REL_WHEEL,value=1)]
+                for code in keys:
+                    events.extend(SimpleNamespace(type=codes.EV_KEY,code=code,value=value) for value in (1,2,0))
+                mouse.read.side_effect=([iter([])] if modal else [])+[iter(events)]
+                evdev=SimpleNamespace(InputDevice=lambda _:mouse,list_devices=lambda:[mouse.path],ecodes=codes)
+                overlay=SimpleNamespace(visible=modal,consume_standby=Mock(return_value=standby),key=Mock())
+                idle=SimpleNamespace(standby=standby,activity=Mock(return_value=False))
+                remote=Mock()
+                for name in ('should_grab','quarantined','learning','capture'):
+                    getattr(remote,name).return_value=False
+                virtual=Mock()
+                commands=Mock()
+                with patch.dict(sys.modules,evdev=evdev):
+                    devices=load('thumb_input_devices','input_devices.py')
+                    with patch.dict(sys.modules,input_devices=devices,device=SimpleNamespace(read=lambda:{'remote':{}}),
+                        appearance=SimpleNamespace(),remote=remote,idle=SimpleNamespace(idle=idle),
+                        power_overlay=SimpleNamespace(overlay=overlay),injection=SimpleNamespace(VirtualRemote=lambda:virtual)):
+                        # key_state has no external dependencies and is already
+                        # used by the normal remote tests.
+                        sys.path.insert(0,str(APP))
+                        try:worker=load('thumb_inputs','inputs.py')
+                        finally:sys.path.pop(0)
+                class Stop:
+                    done=False
+                    def is_set(self):return self.done
+                stop=Stop()
+                def read_ready(*args):
+                    stop.done=True
+                    return [mouse],[],[]
+                worker.threading=SimpleNamespace(Thread=lambda **_:SimpleNamespace(start=lambda:None))
+                worker.select=SimpleNamespace(select=read_ready)
+                worker.input_worker(stop,commands,Mock())
+                if modal:
+                    mouse.grab.assert_called_once()
+                    overlay.key.assert_called_once_with('back')
+                    virtual.emit.assert_not_called()
+                    commands.put.assert_called_once_with('Home')
+                elif standby:
+                    mouse.grab.assert_not_called()
+                    virtual.emit.assert_not_called()
+                    commands.put.assert_not_called()
+                else:
+                    mouse.grab.assert_not_called()
+                    self.assertEqual([x.args for x in virtual.emit.call_args_list],
+                        [(codes.KEY_ESC,1),(codes.KEY_ESC,0)])
+                    commands.put.assert_called_once_with('Home')
+                    overlay.key.assert_not_called()
 
     @unittest.skipUnless(shutil.which('cc'), 'requires C compiler')
     def test_native_dispatch_compatibility(self):
@@ -60,6 +131,7 @@ void wpe_view_backend_dispatch_pointer_event(struct wpe_view_backend *b, struct 
 """)
             (d/'main.c').write_text("""
 #include <assert.h>
+#include <stdlib.h>
 #include <wpe/wpe.h>
 #include <linux/input-event-codes.h>
 extern struct wpe_input_pointer_event last;
@@ -87,6 +159,35 @@ int main(void){
   e.button=0;e.state=0;
   wpe_view_backend_dispatch_pointer_event(&b,&e);
   assert(last.button==2 && last.state==0);
+  // Old Wayland sends raw side presses and unidentified releases.
+  e.time=2;e.button=BTN_SIDE;e.state=1;
+  wpe_view_backend_dispatch_pointer_event(&b,&e);
+  assert(last.time==1);
+  e.type=wpe_input_pointer_event_type_motion;e.x=55;
+  wpe_view_backend_dispatch_pointer_event(&b,&e);
+  assert(last.x==55 && last.button==0 && last.state==0);
+  e.type=wpe_input_pointer_event_type_button;e.time=3;e.button=0;e.state=0;
+  wpe_view_backend_dispatch_pointer_event(&b,&e);
+  assert(last.time==2);
+  // New Wayland forwards numbered releases; all four aliases are reserved.
+  for(int n=4;n<=7;n++){
+    e.button=n;e.state=1;wpe_view_backend_dispatch_pointer_event(&b,&e);
+    e.state=0;wpe_view_backend_dispatch_pointer_event(&b,&e);
+    assert(last.time==2);
+  }
+  e.button=1;e.state=1;wpe_view_backend_dispatch_pointer_event(&b,&e);
+  assert(last.time==3 && last.button==1 && last.state==1);
+  e.state=0;wpe_view_backend_dispatch_pointer_event(&b,&e);
+  assert(last.state==0);
+  // Direct DRM retains primary button representation, filters raw side aliases.
+  unsetenv("WAYLAND_DISPLAY");
+  for(int n=BTN_SIDE;n<=BTN_BACK;n++){
+    e.button=n;e.time=4;e.state=1;wpe_view_backend_dispatch_pointer_event(&b,&e);
+    e.state=0;wpe_view_backend_dispatch_pointer_event(&b,&e);
+    assert(last.time==3);
+  }
+  e.button=BTN_LEFT;e.state=1;wpe_view_backend_dispatch_pointer_event(&b,&e);
+  assert(last.time==4 && last.button==BTN_LEFT && last.state==1);
   return 0;
 }
 """)
@@ -95,4 +196,4 @@ int main(void){
             cc('-shared','-fPIC',str(APP/'pointer_compat.c'),'-ldl','-o','compat.so')
             cc('main.c','-L.','-lfixture','-Wl,-rpath,'+tmp,'-o','test')
             import os
-            subprocess.run([str(d/'test')],env={**os.environ,'LD_PRELOAD':str(d/'compat.so')},check=True)
+            subprocess.run([str(d/'test')],env={**os.environ,'LD_PRELOAD':str(d/'compat.so'),'WAYLAND_DISPLAY':'fixture'},check=True)

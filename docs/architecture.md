@@ -119,7 +119,9 @@ library normalizes the old events before WPE dispatches them, restoring
 trusted clicks; numbered button events from newer Cog versions are left
 unchanged. The old interface loses the released button identity, so the
 repair assumes one held mouse button at a time. The library is preloaded
-only into Cog's Wayland process tree, not the manager or Weston.
+into Cog's process tree on both display paths, not the manager or Weston.
+Only Wayland gets the legacy button-number correction; DRM retains its
+existing primary-button representation.
 
 A private transparent Xcursor replaces Cog's fixed native cursor. The
 isolated input world paints a high-contrast rounded stemless motion-remote arrow
@@ -129,15 +131,25 @@ HTML dialogs are opened, so a higher z-index alone is not relied on. It appears 
 or wheel input and hides after three seconds, keyboard input, page/document
 exit, fullscreen changes or system modal activation. Ordinary mouse-only
 HID interfaces are not grabbed by remote mapping, even as a sibling of a
-Bluetooth remote; pointer motion resets the idle timer. The appliance
-power overlay retains its existing remote-only input policy.
+Bluetooth remote; pointer motion resets the idle timer. The usual rear
+mouse thumb button (Linux BTN_SIDE or BTN_BACK) sends the same Escape
+pulse as the remote's Back button. The usual front thumb button
+(BTN_EXTRA or BTN_FORWARD) invokes the global Home command. Both are
+one-shot actions on physical press, not repeat or browser history.
+The Cog pointer bridge suppresses their native button events on Wayland
+and DRM, leaving ordinary clicks, dragging and scrolling untouched.
+Standard mouse interfaces need no exclusive input grab or per-device
+mapping. The power overlay accepts the thumb Back/Home actions through
+the same policy as the remote, while standby consumes the initial wake
+press. Physical front/rear labeling varies on some mice; this mapping
+uses standard Linux button identities.
 
 Direct DRM is a fallback: Cog 0.18.4 requires its native hardware cursor
 to be enabled to receive pointer events. When a mouse is detected at
 browser startup that cursor is enabled; it is not themed or auto-hidden
 and a newly attached mouse may require restarting Cog. Test click, drag,
-scroll, custom selector selection, cursor timeout, remote switching,
-and app transitions on a physical Weston TV, and basic pointer operation
+scroll, thumb Back/Home (including open selectors and power menus),
+custom selector selection, cursor timeout, remote switching and app transitions on a physical Weston TV, and basic pointer operation
 on the DRM fallback. No browser profile reset is needed.
 
 

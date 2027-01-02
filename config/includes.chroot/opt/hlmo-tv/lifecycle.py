@@ -165,10 +165,10 @@ def run(app,commands,recovery,display_state,apps,user_agent):
         browser_env.pop('HLMO_SOFTWARE_CURSOR',None)
         browser_env.pop('COG_PLATFORM_DRM_CURSOR',None)
         runtime_assets=Path('/opt/hlmo-tv/pointer-runtime')
+        compat=runtime_assets/'pointer_compat.so'
+        if compat.is_file():
+            browser_env['LD_PRELOAD']=':'.join(filter(None,[str(compat),browser_env.get('LD_PRELOAD')]))
         if platform==['--platform=wl']:
-            compat=runtime_assets/'pointer_compat.so'
-            if compat.is_file():
-                browser_env['LD_PRELOAD']=':'.join(filter(None,[str(compat),browser_env.get('LD_PRELOAD')]))
             cursor_theme=runtime_assets/'cursor-theme'
             if (cursor_theme/'default/cursors/left_ptr').is_file():
                 browser_env['XCURSOR_PATH']=str(cursor_theme)
