@@ -122,8 +122,8 @@ repair assumes one held mouse button at a time. The library is preloaded
 only into Cog's Wayland process tree, not the manager or Weston.
 
 A private transparent Xcursor replaces Cog's fixed native cursor. The
-isolated input world paints a high-contrast round motion-remote reticle
-with a theme-colored center and a press animation, with no hit testing.
+isolated input world paints a high-contrast rounded stemless motion-remote arrow
+with a theme-colored fill, tip-aligned hotspot and press animation, with no hit testing.
 The cursor re-enters the top layer after in-page selectors, popovers, and
 HTML dialogs are opened, so a higher z-index alone is not relied on. It appears on actual mouse movement, click
 or wheel input and hides after three seconds, keyboard input, page/document

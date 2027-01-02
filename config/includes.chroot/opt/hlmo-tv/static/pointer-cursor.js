@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Isolated world: paint an original motion-remote reticle, never hit-test it.
+// Isolated world: paint an original stemless motion-remote arrow, never hit-test it.
 if (window.__hlmoSoftwareCursor === true) {
     (() => {
-        let host, graphic, dot, timer, watcher, visible=false;
+        let host, graphic, fill, timer, watcher, visible=false;
         const accents={classic:'#8cc9ff',aqua:'#86efff',cinema:'#94dfff',sakura:'#f7a9ca',
             midnight:'#d2c2ff',mistral:'#a9eaff',aero:'#bcffcd'};
         const hide=()=>{
@@ -36,16 +36,18 @@ if (window.__hlmoSoftwareCursor === true) {
             graphic=document.createElementNS(ns,'svg');
             graphic.setAttribute('viewBox','0 0 48 48');
             graphic.setAttribute('width','100%');graphic.setAttribute('height','100%');
-            graphic.style.cssText='display:block;filter:drop-shadow(0 2px 3px #000b);pointer-events:none;transition:transform 90ms ease-out;transform-origin:center';
-            const circle=(r,fill,stroke,width)=>{
-                const node=document.createElementNS(ns,'circle');
-                for(const [key,value] of Object.entries({cx:24,cy:24,r,fill,stroke,'stroke-width':width}))
+            graphic.style.cssText='display:block;filter:drop-shadow(0 2px 3px #000b);pointer-events:none;transition:transform 90ms ease-out;transform-origin:8.333333% 8.333333%';
+            // Original rounded, stemless arrowhead. The tip at (4,4)
+            // is the hotspot, and the press animation scales around it.
+            const silhouette='M5 4 Q3 3 4 6 L9 41 Q9.6 45 12.5 42 L23.5 30.5 L41 27 Q45 26 41.5 23.8 Z';
+            const path=(color,stroke,width)=>{
+                const node=document.createElementNS(ns,'path');
+                for(const [key,value] of Object.entries({d:silhouette,fill:color,stroke,'stroke-width':width,'stroke-linejoin':'round'}))
                     node.setAttribute(key,String(value));
                 graphic.append(node);return node;
             };
-            circle(19,'#10182050','#101820',4);
-            circle(19,'none','#ffffff',2.7);
-            dot=circle(5,'#8cc9ff','#101820',1.8);
+            path('#101820','#101820',4.5);
+            fill=path('#8cc9ff','#ffffff',1.8);
             shadow.append(graphic);
             document.documentElement.append(host);
         }
@@ -55,11 +57,11 @@ if (window.__hlmoSoftwareCursor === true) {
                document.hidden || window.__hlmoInputPowerVisible?.())return;
             if(!document.documentElement)return;
             if(!host?.isConnected){visible=false;create()}
-            host.style.setProperty('transform','translate('+e.clientX+'px,'+e.clientY+'px) translate(-50%,-50%)','important');
+            host.style.setProperty('transform','translate('+e.clientX+'px,'+e.clientY+'px) translate(-8.333333%,-8.333333%)','important');
             graphic.style.transform=e.buttons?'scale(.78)':'scale(1)';
             if(!visible){
                 const theme=window.__hlmoReadInputTheme?.()?.trim();
-                dot.setAttribute('fill',accents[theme]||accents.classic);
+                fill.setAttribute('fill',accents[theme]||accents.classic);
                 host.style.setProperty('display','block','important');
                 visible=true;raise();
                 watcher?.observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['open']});
