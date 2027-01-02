@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Installed only in the isolated WPE world. No DOM action can select a command.
+// Installed only in the isolated WPE world. A trusted hit must also match a
+// physical left-button release observed by the privileged input manager.
 (function installPowerOverlay(){
     const read=window.__hlmoReadPower, painted=window.__hlmoPowerPainted;
     if(typeof read!=='function')return;
@@ -27,7 +28,7 @@
       }
       h1{font-size:3.3vmin;margin:.5vmin 1.6vmin 2.5vmin;line-height:1.2}
       p{font-size:2vmin;color:var(--muted);margin:0 1.6vmin 2.6vmin;overflow-wrap:anywhere}
-      .option{display:flex;align-items:center;gap:2vmin;border-radius:var(--radius);
+      .option{cursor:pointer;display:flex;align-items:center;gap:2vmin;border-radius:var(--radius);
         padding:1.55vmin 1.9vmin;margin-top:.65vmin;border:2px solid var(--rim);background:var(--idle)}
       svg{width:3.1vmin;height:3.1vmin;fill:none;stroke:currentColor;stroke-width:1.8;
         stroke-linecap:round;stroke-linejoin:round}
@@ -40,7 +41,8 @@
       :is([data-theme=aero],[data-theme=aqua]) .option{text-shadow:0 1px .24em #002744}
     `;
     const paused=new Map();
-    let host, shade, panel, previous='', holdUntil=0;
+    let host, shade, panel, previous='', holdUntil=0, current, press, rows=[];
+    const pointer=window.__hlmoPowerPointer;
     function element(tag,parent,text){
         const node=document.createElement(tag);
         if(text)node.textContent=text;
@@ -60,7 +62,7 @@
         catch(e){host.removeAttribute('popover')}
     }
     function option(id,selected,danger=false){
-        const row=element('div',panel);
+        const row=element('div',panel);rows.push(row);
         row.className='option'+(selected?' selected':'')+(selected&&danger?' danger':'');
         const ns='http://www.w3.org/2000/svg';
         const svg=document.createElementNS(ns,'svg'), path=document.createElementNS(ns,'path');
@@ -73,6 +75,7 @@
             const preview=location.origin==='http://127.0.0.1:8080'&&document.documentElement.dataset.theme;
             mount(preview||state.theme||'classic');
         }
+        current=state;press=null;rows=[];
         panel.replaceChildren();
         const id=state.choices[state.index];
         shade.setAttribute('data-standby',state.working&&id==='standby'?'yes':'no');
@@ -90,10 +93,11 @@
                 'This will end the current session.');
             option('cancel',!state.confirm);option(id,state.confirm,id==='poweroff'||id==='reboot');
         }
-        // Give the compositor a frame before WebKit parks its page thread.
+        // Give the compositor a frame before acknowledging the revision.
+        // Only a committed power action parks the page thread.
         requestAnimationFrame(()=>requestAnimationFrame(()=>{
             if(host?.isConnected&&previous===read()&&previous&&
-               JSON.parse(previous).revision===state.revision)painted(state.revision);
+               JSON.parse(previous).revision===state.revision)painted(state.revision,!!state.working);
         }));
     }
     function pause(media){
@@ -103,21 +107,22 @@
         if(!document.documentElement)return;
         const raw=read();
         if(raw===previous)return;
+        const opening=!previous;
         previous=raw;
         if(!raw){
-            host?.remove();host=panel=null;
+            host?.remove();host=panel=null;current=press=null;rows=[];
             holdUntil=performance.now()+150;
             for(const [media,source] of paused){
                 if(media.isConnected&&media.paused&&!media.ended&&media.currentSrc===source)media.play().catch(()=>{});
             }
             paused.clear();return;
         }
-        // Close in-page input modals before parking the web process. This event
-        // grants no capabilities; page scripts can only request dismissal.
-        document.dispatchEvent(new Event('hlmo:system-modal'));
+        // Close in-page input modals when opening or committing power. Keep
+        // the cursor visible across interactive revisions.
+        const state=JSON.parse(raw);
+        if(opening||state.working)document.dispatchEvent(new Event('hlmo:system-modal'));
         document.querySelectorAll('video,audio').forEach(pause);
         if(typeof painted==='function'){
-            const state=JSON.parse(raw);
             // Share only a local DOM generation with the launcher's sound
             // engine, before the black frame is acknowledged and DRM parks.
             // Both the timers and manual standby pass through this state.
@@ -127,9 +132,27 @@
         }
     }
     document.addEventListener('playing',event=>{if(previous)pause(event.target)},true);
-    for(const name of ['keydown','keyup','keypress','click','pointerdown','wheel']){
+    function hit(event){
+        if(!current||current.working||!host?.isConnected||!event.isTrusted||
+           event.button!==0||event.pointerType!=='mouse'||!event.composedPath().includes(host))return -1;
+        return rows.findIndex(row=>{
+            const r=row.getBoundingClientRect();
+            return event.clientX>=r.left&&event.clientX<r.right&&event.clientY>=r.top&&event.clientY<r.bottom;
+        });
+    }
+    for(const name of ['keydown','keyup','keypress','click','contextmenu','auxclick',
+                       'pointerdown','pointerup','pointercancel','mousedown','mouseup','wheel']){
         window.addEventListener(name,event=>{
             if(previous||performance.now()<holdUntil){
+                if(name==='pointerdown'){
+                    const row=hit(event);
+                    press=row>=0?{revision:current.revision,row}:null;
+                }else if(name==='pointerup'){
+                    const row=hit(event);
+                    if(row>=0&&press?.revision===current.revision&&press.row===row)
+                        pointer?.(current.revision,row);
+                    press=null;
+                }else if(name==='pointercancel')press=null;
                 event.stopImmediatePropagation();event.preventDefault();
             }
         },{capture:true,passive:false});

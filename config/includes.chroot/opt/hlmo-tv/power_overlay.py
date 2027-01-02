@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Only physical key events can confirm an action in the overlay."""
+"""Power actions require physical navigation and acknowledgement of the current frame."""
 import json
 from pathlib import Path
 import subprocess
@@ -32,15 +32,18 @@ class PowerOverlay:
         self.error = ''
         self.deadline = 0
         self.wake_requested = threading.Event()
+        self.clear_pointer()
 
     def close(self):
         with self.lock:
             self.visible = False
             self.pending = None
             self.error = ''
+            self.clear_pointer()
             PATH.unlink(missing_ok=True)
 
     def publish(self):
+        self.clear_pointer()
         self.revision += 1
         self.deadline = time.monotonic() + 3
         # The native wait reads the leading revision before sleeping.
@@ -108,6 +111,56 @@ class PowerOverlay:
             else:
                 return
             self.publish()
+
+    def clear_pointer(self):
+        self.mouse_press = self.mouse_release = self.mouse_request = None
+
+    def pointer_button(self, path, value):
+        """Observe the real mouse button independently of the web process."""
+        with self.lock:
+            if not self.visible or self.pending or self.painted != self.revision:
+                return
+            now = time.monotonic()
+            if value == 1:
+                self.mouse_press = (path, self.revision, now)
+                self.mouse_release = None
+                if self.mouse_request and now-self.mouse_request[2] > .4:
+                    self.mouse_request = None
+            elif value == 0 and self.mouse_press and self.mouse_press[:2] == (path, self.revision):
+                if now-self.mouse_press[2] <= 3:
+                    self.mouse_release = (self.revision, now)
+                    self._match_pointer()
+                self.mouse_press = None
+
+    def pointer_hit(self, revision, row):
+        """Accept only a painted menu row plus an independently observed click."""
+        with self.lock:
+            if not self.visible or self.pending or revision != self.revision or revision != self.painted:
+                return
+            limit = 1 if self.error else len(self.choices) if self.confirm is None else 2
+            if not 0 <= row < limit:
+                return
+            self.mouse_request = (revision, row, time.monotonic())
+            self._match_pointer()
+
+    def _match_pointer(self):
+        if not self.mouse_release or not self.mouse_request:
+            return
+        revision, row, requested = self.mouse_request
+        released_revision, released = self.mouse_release
+        if revision != released_revision or revision != self.revision or abs(requested-released) > .4:
+            return
+        self.clear_pointer()
+        # A click selects the row AND activates it, but a second separately
+        # painted confirmation is still required for every power action.
+        if self.error:
+            self.key('ok')
+        elif self.confirm is None:
+            self.index = row
+            self.key('ok')
+        else:
+            self.confirm = row == 1
+            self.key('ok')
 
     def consume_standby(self, value):
         if self.pending != 'standby':

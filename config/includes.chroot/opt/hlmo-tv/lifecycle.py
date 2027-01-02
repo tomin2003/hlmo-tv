@@ -97,6 +97,11 @@ def run(app,commands,recovery,display_state,apps,user_agent):
                 if epoch == serial:
                     overlay.acknowledge(int(painted.group(1)))
                 continue
+            pointer = re.fullmatch(r'HLMO:power-pointer:([0-9]{1,10}):([0-3])\n', line)
+            if pointer:
+                if epoch == serial:
+                    overlay.pointer_hit(int(pointer.group(1)), int(pointer.group(2)))
+                continue
             if line in ('HLMO:media:0\n','HLMO:media:1\n'):
                 if epoch == serial:
                     idle.heartbeat(line.strip().endswith('1'))
@@ -230,6 +235,9 @@ def run(app,commands,recovery,display_state,apps,user_agent):
         last_hdmi=device.preferred_hdmi()
         next_probe=0
         while not stop.is_set():
+            # Never leave a running launcher with a dead physical-input worker.
+            if not input_thread.is_alive():
+                raise RuntimeError("Physical input worker stopped; restarting launcher")
             overlay.poll(stop, lambda: input_thread.is_alive() and proc is not None and proc.poll() is None and
                          (compositor is None or compositor.poll() is None), proc, compositor)
             if time.monotonic()>=next_probe:

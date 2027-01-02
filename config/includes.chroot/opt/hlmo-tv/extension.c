@@ -30,11 +30,22 @@ static gboolean park_page(gpointer data)
 }
 
 /* Return from the frame callback before parking WebKit's main loop. */
-static void power_painted(gint revision, gpointer unused)
+static void power_painted(gint revision, gboolean working, gpointer unused)
 {
     (void) unused;
-    if (revision > 0)
+    if (revision <= 0 || !power_current(POWER_PATH, (guint) revision))
+        return;
+    if (working)
         g_timeout_add(20, park_page, GUINT_TO_POINTER((guint) revision));
+    else
+        g_printerr("HLMO:painted:%u\n", (guint) revision);
+}
+
+static void power_pointer(gint revision, gint row, gpointer unused)
+{
+    (void) unused;
+    if (revision > 0 && row >= 0 && row <= 3 && power_current(POWER_PATH, (guint) revision))
+        g_printerr("HLMO:power-pointer:%u:%u\n", (guint) revision, (guint) row);
 }
 
 /* Only the fixed, validated theme name and power visibility cross into the
@@ -75,6 +86,13 @@ static gboolean input_power_visible(gpointer unused)
     return g_file_test(POWER_PATH, G_FILE_TEST_EXISTS);
 }
 
+static gboolean input_power_interactive(gpointer unused)
+{
+    g_autofree gchar *content = read_power(unused);
+    // The launcher writes the fixed boolean as the final JSON field.
+    return g_str_has_suffix(content, "\"working\":false}");
+}
+
 static void input_window_created(WebKitScriptWorld *world, WebKitWebPage *page,
                                  WebKitFrame *frame, gpointer source)
 {
@@ -88,6 +106,9 @@ static void input_window_created(WebKitScriptWorld *world, WebKitWebPage *page,
     g_autoptr(JSCValue) power = jsc_value_new_function(ctx, "__hlmoInputPowerVisible",
         G_CALLBACK(input_power_visible), NULL, NULL, G_TYPE_BOOLEAN, 0);
     jsc_context_set_value(ctx, "__hlmoInputPowerVisible", power);
+    g_autoptr(JSCValue) interactive = jsc_value_new_function(ctx, "__hlmoInputPowerInteractive",
+        G_CALLBACK(input_power_interactive), NULL, NULL, G_TYPE_BOOLEAN, 0);
+    jsc_context_set_value(ctx, "__hlmoInputPowerInteractive", interactive);
     g_autoptr(JSCValue) cursor = jsc_value_new_boolean(ctx,
         g_strcmp0(g_getenv("HLMO_SOFTWARE_CURSOR"), "1") == 0);
     jsc_context_set_value(ctx, "__hlmoSoftwareCursor", cursor);
@@ -137,8 +158,11 @@ static void protection_created(WebKitScriptWorld *world, WebKitWebPage *page,
     jsc_context_set_value(ctx, "__hlmoReadPower", power);
     if (webkit_frame_is_main_frame(frame)) {
         g_autoptr(JSCValue) painted = jsc_value_new_function(ctx, "__hlmoPowerPainted",
-            G_CALLBACK(power_painted), NULL, NULL, G_TYPE_NONE, 1, G_TYPE_INT);
+            G_CALLBACK(power_painted), NULL, NULL, G_TYPE_NONE, 2, G_TYPE_INT, G_TYPE_BOOLEAN);
         jsc_context_set_value(ctx, "__hlmoPowerPainted", painted);
+        g_autoptr(JSCValue) pointer = jsc_value_new_function(ctx, "__hlmoPowerPointer",
+            G_CALLBACK(power_pointer), NULL, NULL, G_TYPE_NONE, 2, G_TYPE_INT, G_TYPE_INT);
+        jsc_context_set_value(ctx, "__hlmoPowerPointer", pointer);
         g_autoptr(JSCValue) read = jsc_value_new_function(ctx, "__hlmoReadIdle",
             G_CALLBACK(read_idle), NULL, NULL, G_TYPE_STRING, 0);
         jsc_context_set_value(ctx, "__hlmoReadIdle", read);

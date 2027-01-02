@@ -54,7 +54,7 @@ if (window.__hlmoSoftwareCursor === true) {
         function show(e){
             if(!e.isTrusted || (e.pointerType && e.pointerType!=='mouse') ||
                !Number.isFinite(e.clientX) || !Number.isFinite(e.clientY) ||
-               document.hidden || window.__hlmoInputPowerVisible?.())return;
+               document.hidden || (window.__hlmoInputPowerVisible?.()&&!window.__hlmoInputPowerInteractive?.()))return;
             if(!document.documentElement)return;
             if(!host?.isConnected){visible=false;create()}
             host.style.setProperty('transform','translate('+e.clientX+'px,'+e.clientY+'px) translate(-8.333333%,-8.333333%)','important');

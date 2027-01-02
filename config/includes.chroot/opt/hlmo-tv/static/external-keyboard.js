@@ -221,7 +221,7 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
     // default action, before the page receives change. Stop those actions.
     for(const name of ['pointerdown','mousedown','click']){
         window.addEventListener(name,e=>{
-            if(powerOpen()){dismissForField();consume(e);return}
+            if(powerOpen()){dismissForField();e.preventDefault();return}
             if(e.button!==0)return;
             if(e.isTrusted)suspended=false;
             const select=fieldFrom(e);

@@ -40,8 +40,9 @@ web surface. With the selector closed, arrows remain available to the web
 application for focus navigation; OK opens the currently focused select.
 Inside the selector, arrows move through enabled choices, OK commits and sends
 the usual bubbling input/change events if the value changes, and Back
-cancels without modifying the field. The power overlay dismisses input
-modals before parking the web process. Navigation, loss of focus, fullscreen
+cancels without modifying the field. Opening the power overlay dismisses input
+modals but keeps the web process responsive until a power action is confirmed.
+Navigation, loss of focus, fullscreen
 changes, disappearing/replaced fields and hidden documents also dismiss them.
 
 The browser-side keyboard retains WebKit editing commands and the saved HLMO
@@ -129,7 +130,8 @@ with a theme-colored fill, tip-aligned hotspot and press animation, with no hit 
 The cursor re-enters the top layer after in-page selectors, popovers, and
 HTML dialogs are opened, so a higher z-index alone is not relied on. It appears on actual mouse movement, click
 or wheel input and hides after three seconds, keyboard input, page/document
-exit, fullscreen changes or system modal activation. Ordinary mouse-only
+exit, fullscreen changes or system modal activation (except while the interactive
+power menu is open). Ordinary mouse-only
 HID interfaces are not grabbed by remote mapping, even as a sibling of a
 Bluetooth remote; pointer motion resets the idle timer. The usual rear
 mouse thumb button (Linux BTN_SIDE or BTN_BACK) sends the same Escape
@@ -139,9 +141,13 @@ one-shot actions on physical press, not repeat or browser history.
 The Cog pointer bridge suppresses their native button events on Wayland
 and DRM, leaving ordinary clicks, dragging and scrolling untouched.
 Standard mouse interfaces need no exclusive input grab or per-device
-mapping. The power overlay accepts the thumb Back/Home actions through
-the same policy as the remote, while standby consumes the initial wake
-press. Physical front/rear labeling varies on some mice; this mapping
+mapping. The interactive power menu routes physical remote keys directly
+through the appliance manager and leaves ordinary mouse motion and clicks native.
+A row click must match an independently observed physical left-button press/release
+and the current painted revision; a second separately painted confirmation is
+required for a power action. Only pending actions park the web process and
+permit blocking pointer input. Thumb Back/Home use the same appliance policy,
+while standby consumes the initial wake press. Physical front/rear labeling varies on some mice; this mapping
 uses standard Linux button identities.
 
 Direct DRM is a fallback: Cog 0.18.4 requires its native hardware cursor

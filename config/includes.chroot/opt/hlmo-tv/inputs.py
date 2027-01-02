@@ -108,6 +108,7 @@ def input_worker(stop, commands, mixer):
         while not stop.is_set():
             if was_visible != overlay.visible:
                 was_visible=overlay.visible
+                if was_visible:remote.abort_learning()
                 native_back.clear()
                 for path,state in states.items():
                     blocked[path].update(state.keys)
@@ -152,7 +153,7 @@ def input_worker(stop, commands, mixer):
             auto_groups={group(d) for path,d in devices.items() if path not in pointers and bluetooth_remote(d,capabilities[path])}
             appearance.hint_source=hint_source(devices.values(),mapping,auto_groups)
             for path,d in list(devices.items()):
-                wanted=overlay.visible or (path not in pointers and (remote.should_grab(d,mapping) or group(d) in auto_groups or remote.quarantined(d)))
+                wanted=(overlay.visible and (path not in pointers or overlay.pending)) or (path not in pointers and (remote.should_grab(d,mapping) or group(d) in auto_groups or remote.quarantined(d)))
                 try:
                     if wanted and path not in states:
                         # Do not take a device away from the compositor mid-press.
@@ -215,6 +216,28 @@ def input_worker(stop, commands, mixer):
                                         virtual.emit(K.KEY_ESC,1)
                                         virtual.emit(K.KEY_ESC,0)
                                     except OSError as exc:warn(path,f'mouse Back unavailable: {exc}')
+                            continue
+                        if overlay.visible:
+                            if state and e.code in blocked[path]:
+                                if e.value==0:blocked[path].discard(e.code)
+                                continue
+                            # The interactive mouse stays native. Its physical
+                            # release authorizes only the isolated overlay hit.
+                            if path in pointers and not state and e.code==K.BTN_LEFT:
+                                overlay.pointer_button(path,e.value)
+                                continue
+                            # The root manager handles the menu directly, even
+                            # if the HID interface has not been grabbed yet or
+                            # a learned mapping is in effect.
+                            code=mapping.get('keys',{}).get(str(e.code)) if matches(d,mapping.get('device')) else None
+                            if code is None:code=aliases.get(e.code,e.code)
+                            if e.value==1:
+                                key=(group(d),code)
+                                now=time.monotonic()
+                                old=last_pulse.get(key)
+                                if not (old and old[0]!=path and now-old[1]<.14):
+                                    last_pulse[key]=(path,now)
+                                    action(code,1)
                             continue
                         if not state:
                             if remote.learning(d):continue

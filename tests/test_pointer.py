@@ -63,9 +63,9 @@ class PointerCompatibility(unittest.TestCase):
                 events=[SimpleNamespace(type=codes.EV_REL,code=codes.REL_WHEEL,value=1)]
                 for code in keys:
                     events.extend(SimpleNamespace(type=codes.EV_KEY,code=code,value=value) for value in (1,2,0))
-                mouse.read.side_effect=([iter([])] if modal else [])+[iter(events)]
+                mouse.read.side_effect=[iter(events)]
                 evdev=SimpleNamespace(InputDevice=lambda _:mouse,list_devices=lambda:[mouse.path],ecodes=codes)
-                overlay=SimpleNamespace(visible=modal,consume_standby=Mock(return_value=standby),key=Mock())
+                overlay=SimpleNamespace(visible=modal,pending=None,consume_standby=Mock(return_value=standby),key=Mock(),pointer_button=Mock())
                 idle=SimpleNamespace(standby=standby,activity=Mock(return_value=False))
                 remote=Mock()
                 for name in ('should_grab','quarantined','learning','capture'):
@@ -93,7 +93,8 @@ class PointerCompatibility(unittest.TestCase):
                 worker.select=SimpleNamespace(select=read_ready)
                 worker.input_worker(stop,commands,Mock())
                 if modal:
-                    mouse.grab.assert_called_once()
+                    mouse.grab.assert_not_called()
+                    self.assertEqual([x.args for x in overlay.pointer_button.call_args_list],[(mouse.path,1),(mouse.path,2),(mouse.path,0)])
                     overlay.key.assert_called_once_with('back')
                     virtual.emit.assert_not_called()
                     commands.put.assert_called_once_with('Home')
@@ -106,6 +107,65 @@ class PointerCompatibility(unittest.TestCase):
                     self.assertEqual([x.args for x in virtual.emit.call_args_list],
                         [(codes.KEY_ESC,1),(codes.KEY_ESC,0)])
                     commands.put.assert_called_once_with('Home')
+                    overlay.key.assert_not_called()
+
+    def test_remote_ok_and_power_route_with_and_without_overlay(self):
+        import importlib.util
+        import sys
+        from types import SimpleNamespace
+        from unittest.mock import Mock, patch
+        names='EV_REL EV_ABS EV_KEY EV_SYN SYN_DROPPED SYN_REPORT REL_X REL_Y ABS_X ABS_Y BTN_LEFT BTN_TOOL_FINGER BTN_SIDE BTN_BACK BTN_EXTRA BTN_FORWARD KEY_UP KEY_DOWN KEY_LEFT KEY_RIGHT KEY_ENTER KEY_KPENTER KEY_OK KEY_SELECT KEY_A KEY_BACK KEY_ESC KEY_F11 KEY_F12 KEY_HOMEPAGE KEY_HOME KEY_POWER KEY_SLEEP KEY_VOLUMEUP KEY_VOLUMEDOWN KEY_MUTE BUS_BLUETOOTH'.split()
+        codes=SimpleNamespace(**{key:i for i,key in enumerate(names,1)})
+        def load(name,path):
+            spec=importlib.util.spec_from_file_location(name,APP/path)
+            module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+            return module
+        for modal,grabbed,learned in ((False,True,False),(False,True,True),
+                                      (True,True,False),(True,True,True),(True,False,True)):
+            with self.subTest(modal=modal,grabbed=grabbed,learned=learned):
+                key=codes.KEY_SELECT if learned else codes.KEY_OK
+                keys=[key,codes.KEY_DOWN,codes.KEY_POWER]
+                d=Mock(path='/dev/input/event7',name='TV Remote',phys='bluetooth',uniq='test',
+                       info=SimpleNamespace(vendor=1,product=2,bustype=codes.BUS_BLUETOOTH))
+                d.capabilities.return_value={codes.EV_KEY:keys}
+                # A physically held key defers claiming the interface.
+                d.active_keys.return_value=[] if grabbed else [key]
+                events=[SimpleNamespace(type=codes.EV_KEY,code=code,value=value)
+                        for code in keys for value in (1,0)]
+                d.read.side_effect=([iter([])] if grabbed else [])+[iter(events)]
+                evdev=SimpleNamespace(InputDevice=lambda _:d,list_devices=lambda:[d.path],ecodes=codes)
+                overlay=SimpleNamespace(visible=modal,pending=None,consume_standby=Mock(return_value=False),key=Mock())
+                remote=Mock()
+                for name in ('should_grab','quarantined','learning','capture'):
+                    getattr(remote,name).return_value=False
+                virtual=Mock()
+                commands=Mock()
+                config={'remote':{'device':'bluetooth:test','keys':{str(key):codes.KEY_ENTER}} if learned else {}}
+                with patch.dict(sys.modules,evdev=evdev):
+                    devices=load('remote_input_devices','input_devices.py')
+                    with patch.dict(sys.modules,input_devices=devices,device=SimpleNamespace(read=lambda:config),
+                        appearance=SimpleNamespace(),remote=remote,idle=SimpleNamespace(idle=SimpleNamespace(standby=False,activity=lambda:False)),
+                        power_overlay=SimpleNamespace(overlay=overlay),injection=SimpleNamespace(VirtualRemote=lambda:virtual)):
+                        sys.path.insert(0,str(APP))
+                        try: worker=load('remote_inputs','inputs.py')
+                        finally:sys.path.pop(0)
+                class Stop:
+                    done=False
+                    def is_set(self):return self.done
+                stop=Stop()
+                def read_ready(*args):
+                    stop.done=True
+                    return [d],[],[]
+                worker.threading=SimpleNamespace(Thread=lambda **_:SimpleNamespace(start=lambda:None))
+                worker.select=SimpleNamespace(select=read_ready)
+                worker.input_worker(stop,commands,Mock())
+                commands.put.assert_called_once_with('Power')
+                if modal:
+                    self.assertEqual([x.args for x in overlay.key.call_args_list],[('ok',),('next',)])
+                    virtual.emit.assert_not_called()
+                else:
+                    self.assertEqual([x.args for x in virtual.emit.call_args_list],
+                        [(codes.KEY_ENTER,1),(codes.KEY_ENTER,0),(codes.KEY_DOWN,1),(codes.KEY_DOWN,0)])
                     overlay.key.assert_not_called()
 
     @unittest.skipUnless(shutil.which('cc'), 'requires C compiler')

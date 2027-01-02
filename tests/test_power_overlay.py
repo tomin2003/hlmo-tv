@@ -102,6 +102,59 @@ class Popup(unittest.TestCase):
         power.perform.assert_called_once_with('reboot')
         self.assertFalse(power.PATH.exists())
 
+    def physical_click(self, path='mouse'):
+        self.menu.pointer_button(path,1)
+        self.menu.pointer_button(path,0)
+
+    def test_pointer_requires_physical_click_current_paint_and_second_confirmation(self):
+        revision=self.frame()['revision']
+        self.menu.pointer_hit(revision,1)
+        self.assertIsNone(self.menu.confirm)
+        # Web process and evdev reports may arrive in either order.
+        self.physical_click()
+        self.assertIs(self.menu.confirm,False)
+        self.assertEqual(self.menu.index,1)
+        next_revision=self.menu.revision
+        self.menu.pointer_hit(revision,1)
+        self.physical_click()
+        self.assertIsNone(self.menu.pending)
+        self.frame()
+        self.physical_click()
+        self.menu.pointer_hit(next_revision,1)
+        self.assertEqual(self.menu.pending,'reboot')
+        self.menu.poll()
+        power.perform.assert_not_called()
+        self.frame()
+        self.menu.poll()
+        power.perform.assert_called_once_with('reboot')
+
+    def test_pointer_cancel_or_wrong_mouse_and_stale_report(self):
+        revision=self.frame()['revision']
+        self.menu.pointer_button('one',1)
+        self.menu.pointer_button('two',0)
+        self.menu.pointer_hit(revision,2)
+        self.assertIsNone(self.menu.confirm)
+        self.menu.key('next')  # invalidates all pending reports
+        rev=self.frame()['revision']
+        self.physical_click()
+        self.menu.pointer_hit(revision,2)
+        self.assertIsNone(self.menu.confirm)
+        self.menu.pointer_hit(rev,3)
+        self.assertFalse(self.menu.visible)
+        power.perform.assert_not_called()
+
+    def test_pointer_confirmation_cancel_is_not_shutdown(self):
+        rev=self.frame()['revision']
+        self.physical_click()
+        self.menu.pointer_hit(rev,2)
+        rev=self.frame()['revision']
+        self.physical_click()
+        self.menu.pointer_hit(rev,0)
+        self.assertIsNone(self.menu.confirm)
+        self.assertIsNone(self.menu.pending)
+        self.assertTrue(self.menu.visible)
+        power.perform.assert_not_called()
+
     def test_timer_goes_directly_to_black_and_waits_for_paint(self):
         self.menu.close()
         with patch.object(power.idle, 'claim_standby', return_value=True), \

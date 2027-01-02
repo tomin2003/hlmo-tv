@@ -34,6 +34,8 @@ handlers.wheel(mouse);assert.equal(host.open,true);handlers.keydown();assert.equ
 handlers.pointerdown(mouse);assert.equal(host.open,true);docHandlers['hlmo:system-modal']();assert.equal(host.open,false);
 handlers.pointerup(mouse);handlers.pointerout({relatedTarget:null});assert.equal(host.open,false);
 window.__hlmoInputPowerVisible=()=>true;handlers.pointermove(mouse);assert.equal(host.open,false);
+window.__hlmoInputPowerInteractive=()=>true;handlers.pointermove(mouse);assert.equal(host.open,true);
+docHandlers['hlmo:system-modal']();window.__hlmoInputPowerInteractive=()=>false;handlers.pointermove(mouse);assert.equal(host.open,false);
 window.__hlmoInputPowerVisible=()=>false;window.__hlmoReadInputTheme=()=>'sakura';handlers.pointermove(mouse);assert.equal(host.open,true);assert.equal(arrow.attributes.fill,'#f7a9ca');
 document.hidden=true;docHandlers.visibilitychange();assert.equal(host.open,false);
 console.log('Pointer visibility, timeout and input switching passed');
