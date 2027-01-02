@@ -36,14 +36,19 @@ Package lists, installer preseed, initramfs hook, service units, APT configurati
 
 The WPE extension intercepts the usual pointer and keyboard activation of
 single-choice HTML select elements and renders a list within the existing
-web surface. Arrow keys move through enabled choices, OK commits and sends
+web surface. With the selector closed, arrows remain available to the web
+application for focus navigation; OK opens the currently focused select.
+Inside the selector, arrows move through enabled choices, OK commits and sends
 the usual bubbling input/change events if the value changes, and Back
 cancels without modifying the field. The power overlay dismisses input
 modals before parking the web process. Navigation, loss of focus, fullscreen
 changes, disappearing/replaced fields and hidden documents also dismiss them.
 
 The browser-side keyboard retains WebKit editing commands and the saved HLMO
-palette. This is not a custom Cog UIProcess option-menu handler: a site's own
+palette. The keyboard reconciles actual focus and visibility so it can
+appear when a delayed or reused field becomes visible. Back/Cancel suppress
+automatic reopening for that field until focus/visibility changes; OK or a
+click on the focused field reopens it explicitly. This is not a custom Cog UIProcess option-menu handler: a site's own
 HTML/JavaScript keyboard or picker, explicit programmatic native showPicker
 calls, and controls hidden inside closed site shadow roots are not replaced.
 Listboxes and multi-select controls retain native behaviour.

@@ -7,7 +7,7 @@ const read=f=>fs.readFileSync(path.join(dir,f),'utf8');
 const bundle='(()=>{const keyboardCSS='+JSON.stringify(read('keyboard.css'))+
  ';const inputPalette='+JSON.stringify(read('palette.css'))+';'+read('keyboard-layout.js')+'\n'+read('external-keyboard.js')+'})();';
 const options='<option value="old">Original</option><optgroup label="Languages"><option disabled>Disabled</option><option hidden>Hidden</option><option value="new">New</option></optgroup><optgroup disabled label="Unavailable"><option>Unavailable</option></optgroup>'+Array.from({length:40},(_,i)=>'<option>Option '+i+'</option>').join('');
-const html='<label for="choice">Language</label><select id="choice">'+options+'</select><input type="password"><button id="outside">Outside</button>';
+const html='<label for="choice">Language</label><select id="choice">'+options+'</select><select id="next"><option>Next field</option><option>Second</option></select><input type="password"><button id="outside">Outside</button>';
 (async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM||undefined,args:['--no-sandbox']});
  try{
@@ -21,7 +21,7 @@ const html='<label for="choice">Language</label><select id="choice">'+options+'<
     "const origAttach=Element.prototype.attachShadow;Element.prototype.attachShadow=function(o){return window.__inputRoot=origAttach.call(this,o)};"+
     bundle});
   await page.goto('http://media.test/');
-  const select=page.locator('select'),input=page.locator('input'),modal=page.locator('[data-hlmo-input]');
+  const select=page.locator('#choice'),next=page.locator('#next'),input=page.locator('input'),modal=page.locator('[data-hlmo-input]');
   await page.evaluate(()=>{window.events=[];for(const name of ['input','change'])document.querySelector('select').addEventListener(name,e=>window.events.push([name,e.target.value]))});
   await select.focus();await page.keyboard.press('Enter');await modal.waitFor();
   assert.equal(await modal.getAttribute('data-hlmo-input'),'select');
@@ -33,6 +33,18 @@ const html='<label for="choice">Language</label><select id="choice">'+options+'<
   assert.equal(await select.inputValue(),'new');
   assert.deepEqual(await page.evaluate(()=>window.events),[['input','new'],['change','new']]);
   assert(await select.evaluate(e=>document.activeElement===e));
+  // Simulate the app's D-pad focus manager while the dropdown is closed.
+  await page.evaluate(()=>document.addEventListener('keydown',e=>{
+    if(e.key==='ArrowDown'&&document.activeElement.id==='choice'){
+      e.preventDefault();document.querySelector('#next').focus();
+    }
+  }));
+  await page.keyboard.press('ArrowDown');assert(await next.evaluate(e=>document.activeElement===e));
+  assert.equal(await modal.count(),0);
+  await page.keyboard.press('Enter');await modal.waitFor();
+  assert.equal(await page.evaluate(()=>window.__inputRoot.querySelector('[data-selected]').textContent),'Next field✓');
+  assert.equal(await page.evaluate(()=>window.__inputRoot.querySelector('.hint')),null);
+  await page.keyboard.press('Escape');
   await select.click();await modal.waitFor();
   await page.keyboard.press('End');
   assert.equal(await page.evaluate(()=>window.__inputRoot.querySelector('[data-selected]').textContent),'Option 39');
@@ -67,7 +79,11 @@ const html='<label for="choice">Language</label><select id="choice">'+options+'<
     await page.keyboard.press('Escape');
     await page.locator('#outside').focus();
   }
-  await input.focus();await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
+  await input.focus();await modal.waitFor();
+  await page.keyboard.press('Escape');await modal.waitFor({state:'detached'});
+  await page.waitForTimeout(350);assert.equal(await modal.count(),0);
+  await page.keyboard.press('Enter');await modal.waitFor();
+  await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
   assert.equal(await input.inputValue(),'q');
   await select.focus();await page.keyboard.press('Enter');await modal.waitFor();
   await select.evaluate(e=>e.remove());await modal.waitFor({state:'detached'});

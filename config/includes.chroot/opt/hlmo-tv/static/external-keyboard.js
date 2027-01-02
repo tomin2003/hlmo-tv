@@ -21,7 +21,8 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
         return themes.includes(saved)?saved:'classic';
     };
     const powerOpen=()=>typeof readPower==='function'&&!!readPower();
-    let host, target, root, panel, mode, checkTimer, shifted=false, row=0, col=0, buttons=[];
+    let host, target, root, panel, mode, shifted=false, row=0, col=0, buttons=[];
+    let blockedField=null, suspended=false;
     let choices=[], index=0, optionList, observer;
     const consumed=new Set();
     const eligible=t=>t&&!t.disabled&&!t.readOnly&&!t.matches?.(':disabled')&&
@@ -34,13 +35,21 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
         return field;
     };
     function dismiss(){
-        if(checkTimer)clearInterval(checkTimer);
-        checkTimer=null;observer?.disconnect();observer=null;
+        observer?.disconnect();observer=null;
         if(host)host.remove();
         host=target=root=panel=optionList=null;mode=null;buttons=[];choices=[];
     }
+    const visible=t=>t?.isConnected&&t.getClientRects().length&&
+        !['hidden','collapse'].includes(window.getComputedStyle?.(t)?.visibility);
+    // Keep auto-opening suppressed for a field explicitly dismissed by the
+    // user, until it loses focus/becomes hidden or is explicitly activated.
+    function dismissForField(){
+        const field=active();
+        if(eligible(field))blockedField=field;
+        dismiss();
+    }
     function valid(){
-        return host?.isConnected&&target?.isConnected&&target.getClientRects().length&&
+        return host?.isConnected&&visible(target)&&active()===target&&
             (mode==='select'?dropdown(target):eligible(target));
     }
     function mount(t,kind){
@@ -75,7 +84,7 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
           .choice span:first-child{flex:1;overflow-wrap:anywhere;white-space:pre-wrap}
           .choice span:last-child{flex:none;color:var(--accent)}
           .group{font-size:.82em;color:var(--muted);padding:.6em .75em .1em;overflow-wrap:anywhere}
-          .hint{font-size:.82em;color:var(--muted);text-align:center;margin:0}
+          .empty{color:var(--muted);padding:.5em}
           [data-theme=sakura] h2{font-family:Georgia,serif;font-weight:400}
           :is([data-theme=aero],[data-theme=aqua],[data-theme=mistral]) button{text-shadow:0 1px .24em #002744}
           @media(max-height:550px){.shade{padding:1vh 0}section{padding:.55em}#prompt .keys button{min-height:1.45em;padding:.05em 0}}
@@ -93,15 +102,14 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
             try{host.setAttribute('popover','manual');host.showPopover()}
             catch(e){host.removeAttribute('popover')}
         }
-        checkTimer=setInterval(()=>{if(!valid()||powerOpen())dismiss()},100);
         return true;
     }
     function edit(key){
         if(!valid()){dismiss();return}
         if(key==='Shift'){shifted=!shifted;draw();return}
-        if(key==='Cancel'){dismiss();return}
+        if(key==='Cancel'){dismissForField();return}
         if(key==='Enter'){
-            const input=target;dismiss();
+            const input=target;dismissForField();
             if(input instanceof HTMLTextAreaElement) document.execCommand('insertText',false,'\n');
             else if(input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true,cancelable:true}))){
                 if(input.form)input.form.requestSubmit();
@@ -131,8 +139,9 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
         paint();
     }
     function show(t){
-        if(!eligible(t)||host&&target===t)return;
+        if(!eligible(t)||!visible(t)||active()!==t||host&&target===t)return;
         if(!mount(t,'keyboard'))return;
+        blockedField=null;
         row=col=0;shifted=false;draw();
     }
     function choose(i){
@@ -157,10 +166,10 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
         choices[index]?.button.scrollIntoView({block:'nearest'});
     }
     function showChoices(select){
-        if(!dropdown(select)||powerOpen())return;
+        if(!dropdown(select)||!visible(select)||powerOpen())return;
         if(host&&target===select&&mode==='select')return;
         select.focus({preventScroll:true});
-        if(!mount(select,'select'))return;
+        if(active()!==select||!mount(select,'select'))return;
         const h=document.createElement('h2');
         h.textContent=select.getAttribute('aria-label')||select.labels?.[0]?.textContent.trim()||'Choose option';
         panel.append(h);
@@ -187,9 +196,10 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
         }
         index=choices.findIndex(c=>c.option.selected&&!c.button.disabled);
         if(index<0)index=choices.findIndex(c=>!c.button.disabled);
-        const hint=document.createElement('p');hint.className='hint';hint.textContent='↑ ↓ Move   ·   OK Select   ·   Back Cancel';
-        panel.append(hint);
-        if(!choices.some(c=>!c.button.disabled))hint.textContent='No available options · Back Cancel';
+        if(!choices.some(c=>!c.button.disabled)){
+            const empty=document.createElement('p');empty.className='empty';empty.textContent='No available options';
+            panel.append(empty);
+        }
         paintChoice();
         observer=new MutationObserver(()=>dismiss());
         observer.observe(select,{subtree:true,childList:true,attributes:true,characterData:true,
@@ -209,49 +219,94 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
     // default action, before the page receives change. Stop those actions.
     for(const name of ['pointerdown','mousedown','click']){
         window.addEventListener(name,e=>{
-            if(powerOpen()){dismiss();consume(e);return}
+            if(powerOpen()){dismissForField();consume(e);return}
             if(e.button!==0)return;
+            if(e.isTrusted)suspended=false;
             const select=fieldFrom(e);
-            if(!select)return;
+            if(!select){
+                // A click on a field which already has focus must reopen the
+                // keyboard even if focusin does not fire a second time.
+                if(name==='click'){
+                    const field=e.composedPath().find(eligible);
+                    if(field&&active()===field)show(field);
+                }
+                return;
+            }
             consume(e);
             if(name==='click')showChoices(select);
         },true);
     }
-    window.addEventListener('focusin',e=>{
+    function reconcileFocus(){
+        const field=active();
+        if(blockedField&&(field!==blockedField||!visible(blockedField)))blockedField=null;
+        if(suspended||document.hidden){if(host)dismiss();return}
+        if(host&&!valid())dismiss();
+        // SPA views may focus a field before its transition makes it visible,
+        // or preserve the same field across visits. Reconcile actual focus
+        // rather than depending solely on a fresh focusin event. Idle pages
+        // without an active editing field don't need a native power check.
+        const pending=!host&&field!==blockedField&&eligible(field)&&visible(field);
+        if(!host&&!pending)return;
+        if(powerOpen()){dismissForField();return}
+        if(pending)show(field);
+    }
+    window.addEventListener('focusin',reconcileFocus,true);
+    window.addEventListener('focusout',e=>{
         const field=e.composedPath()[0];
-        if(eligible(field))show(field);
-        else if(field!==target)dismiss();
+        if(field===blockedField)blockedField=null;
+        if(field===target)dismiss();
     },true);
-    window.addEventListener('focusout',e=>{if(e.composedPath()[0]===target)dismiss()},true);
-    for(const name of ['pagehide','blur'])window.addEventListener(name,dismiss);
-    document.addEventListener('visibilitychange',()=>{if(document.hidden)dismiss()});
-    document.addEventListener('fullscreenchange',dismiss);
-    document.addEventListener('hlmo:system-modal',dismiss);
+    for(const name of ['pagehide','blur'])window.addEventListener(name,()=>{
+        suspended=true;dismiss();blockedField=null;consumed.clear();
+    });
+    for(const name of ['pageshow','focus'])window.addEventListener(name,()=>{
+        suspended=false;reconcileFocus();
+    });
+    document.addEventListener('visibilitychange',()=>{
+        if(document.hidden){dismiss();blockedField=null}
+        else reconcileFocus();
+    });
+    document.addEventListener('fullscreenchange',dismissForField);
+    document.addEventListener('hlmo:system-modal',dismissForField);
+    setInterval(reconcileFocus,150);
+    reconcileFocus();
     window.addEventListener('keyup',e=>{
         if(e.isTrusted&&consumed.delete(e.key))consume(e);
     },true);
     window.addEventListener('keypress',e=>{if(e.isTrusted&&consumed.has(e.key))consume(e)},true);
     window.addEventListener('keydown',e=>{
-        if(powerOpen()){dismiss();consumed.add(e.key);consume(e);return}
+        if(powerOpen()){dismissForField();consumed.add(e.key);consume(e);return}
+        if(e.isTrusted)suspended=false;
         if(host&&!valid())dismiss();
-        const field=e.composedPath()[0];
-        const focused=dropdown(field)?field:active();
+        const focused=active();
+        // Releasing OK/Back after a modal closes must not activate the
+        // underlying app or immediately reopen the same modal on repeat.
+        if(!host&&e.repeat&&consumed.has(e.key)){consume(e);return}
         if(e.key==='F8'){
             consumed.add(e.key);consume(e);
             if(e.repeat)return;
-            if(host)dismiss();
+            if(host)dismissForField();
             else if(dropdown(focused))showChoices(focused);
             else if(eligible(focused))show(focused);
-            else Array.from(document.querySelectorAll('input,textarea')).find(t=>eligible(t)&&t.getClientRects().length)?.focus();
+            else Array.from(document.querySelectorAll('input,textarea')).find(t=>eligible(t)&&visible(t))?.focus();
             return;
         }
-        if(!host&&dropdown(focused)&&['Enter',' ','Spacebar','ArrowDown','ArrowUp','ArrowLeft','ArrowRight','F4'].includes(e.key)){
+        if(!host&&e.isTrusted&&eligible(focused)&&visible(focused)&&e.key==='Enter'){
+            consumed.add(e.key);consume(e);
+            if(!e.repeat)show(focused);
+            return;
+        }
+        // Plain D-pad directions belong to the web application's focus
+        // navigation until OK explicitly opens a select. Alt+Down/Up and
+        // F4 are desktop popup shortcuts and must also stay in-page.
+        if(!host&&dropdown(focused)&&(['Enter',' ','Spacebar','F4'].includes(e.key)||
+                e.altKey&&['ArrowDown','ArrowUp'].includes(e.key))){
             consumed.add(e.key);consume(e);
             if(!e.repeat)showChoices(focused);
             return;
         }
         if(!host)return;
-        if(e.key==='Tab'){dismiss();return}
+        if(e.key==='Tab'){dismissForField();return}
         const back=['Escape','BrowserBack','GoBack'].includes(e.key);
         if(mode==='select'){
             // Even type-ahead keys must not change the underlying native select
@@ -268,7 +323,7 @@ if (/^https?:$/.test(location.protocol) && location.origin!=='http://127.0.0.1:8
         }
         if(!back&&!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Enter','Backspace'].includes(e.key))return;
         consumed.add(e.key);consume(e);
-        if(back){dismiss();return}
+        if(back){dismissForField();return}
         if(e.key==='Enter'){if(!e.repeat)edit(buttons[row][col].dataset.key);return}
         if(e.key==='Backspace'){edit('Delete');return}
         if(e.key==='ArrowDown'||e.key==='ArrowUp'){
