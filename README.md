@@ -107,6 +107,8 @@ TV=hlmotv@YOUR_TV
 ./tools/dev-deploy "$TV"
 ```
 
+The two SSH channels share one authenticated connection for each deployment, so password authentication normally prompts only once for SSH and once for sudo. SSH key authentication removes the SSH password prompt without changing the TV's sudo policy.
+
 The dry run stages and validates the checkout without replacing launcher files. Deployment sends the current Git-tracked launcher files, including uncommitted edits, builds native extensions and checks the API on the appliance, installs only changed files and restarts the launcher. It checks that the launcher and its Cog process become stable, and attempts automatic rollback if startup fails. Add new source files to Git before deploying. Only deploy trusted code: the staged build runs with root privileges, even in a dry run.
 
 Restore the previous deployment if necessary:

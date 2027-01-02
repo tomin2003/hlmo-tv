@@ -114,6 +114,50 @@ class Deploy(unittest.TestCase):
         self.assertEqual(files['static/media-policy.js'], files['extensions/media-policy.js'])
 
 
+class SSHTransport(unittest.TestCase):
+    def setUp(self):
+        self.client = runpy.run_path(str(ROOT/'tools/dev-deploy'))
+        self.deploy = self.client['deploy']
+        self.host = 'hlmotv@tv.test'
+        self.data = b'trusted deployment'
+
+    def test_channels_share_private_control_socket_and_close(self):
+        import hashlib
+        import stat
+        def upload(args, input):
+            self.assertEqual(input, self.data)
+            self.assertEqual(args[0], 'ssh')
+            socket = Path(args[args.index('-S')+1])
+            self.assertEqual(stat.S_IMODE(socket.parent.stat().st_mode), 0o700)
+            self.assertIn('ControlMaster=auto', args)
+            self.assertIn('ControlPersist=60', args)
+            self.assertIn('-T', args)
+            return b'/tmp/hlmo.abcdefghijkl\n'
+        with patch.object(subprocess,'check_output',side_effect=upload) as sent, \
+             patch.object(subprocess,'run') as run:
+            self.deploy(self.host, self.data, 'deploy')
+        prefix = sent.call_args.args[0][:7]
+        interactive, close = run.call_args_list
+        self.assertEqual(interactive.args[0][:7], prefix)
+        self.assertEqual(interactive.args[0][7:10], ['-t','--',self.host])
+        self.assertIn('sudo sh -c', interactive.args[0][-1])
+        self.assertIn(hashlib.sha256(self.data).hexdigest(), interactive.args[0][-1])
+        self.assertEqual(close.args[0], prefix+['-O','exit','--',self.host])
+        self.assertFalse(Path(prefix[2]).parent.exists())
+
+    def test_cleanup_when_upload_or_install_fails(self):
+        for invalid in (True, False):
+            with self.subTest(invalid_upload=invalid), \
+                 patch.object(subprocess,'check_output',return_value=b'bad' if invalid else b'/tmp/hlmo.abcdefghijkl') as sent, \
+                 patch.object(subprocess,'run') as run:
+                if not invalid:
+                    run.side_effect = [subprocess.CalledProcessError(1,'ssh'), None]
+                with self.assertRaises(ValueError if invalid else subprocess.CalledProcessError):
+                    self.deploy(self.host, self.data, 'check')
+                self.assertEqual(run.call_args.args[0][-4:], ['-O','exit','--',self.host])
+                self.assertFalse(Path(sent.call_args.args[0][2]).parent.exists())
+
+
 class Startup(unittest.TestCase):
     def test_cog_under_session_wrapper_and_direct_launch(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -69,7 +69,11 @@ Use a trusted checkout on Linux or WSL with Git, Python 3, Node.js and
 OpenSSH. Enable SSH in Settings → Network & Internet → Advanced networking on a development TV running a
 compatible HLMO image. Use its IP or an SSH config alias. The TV needs
 sudo access and the compiler and WPE headers included in the standard image.
-The tool uses two SSH sessions, so key authentication is convenient.
+The tool multiplexes the upload and interactive sudo command over one SSH
+connection, using a private control socket per invocation. It closes the
+connection afterward, with a 60-second idle timeout as a fallback. Password
+authentication needs one SSH prompt and one sudo prompt; using an SSH key
+leaves only the sudo prompt (assuming the key is already unlocked).
 
 ```bash
 TV=hlmotv@192.168.1.123

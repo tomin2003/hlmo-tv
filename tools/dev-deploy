@@ -10,6 +10,7 @@ import re
 import shlex
 import subprocess
 import sys
+import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -60,15 +61,34 @@ def main():
     args = parser.parse_args()
     action = 'rollback' if args.rollback else 'check' if args.dry_run else 'deploy'
     data = package(args.rollback)
+    deploy(args.target, data, action)
+
+
+def deploy(target, data, action):
     digest = hashlib.sha256(data).hexdigest()
-    print(f'Sending {len(data)/1024:.0f} KiB to {args.target} ({action})', flush=True)
-    ssh = ['ssh']
-    upload = 'set -eu; umask 077; f=$(mktemp /tmp/hlmo.XXXXXXXXXXXX); cat > "$f"; echo "$f"'
-    path = subprocess.check_output(ssh+['-T', '--', args.target, upload], input=data).decode().strip()
-    if not re.fullmatch(r'/tmp/hlmo\.[a-zA-Z0-9]{12}', path):
-        raise ValueError('Unexpected SSH upload response')
-    cmd = shlex.join(['sudo', 'sh', '-c', INSTALL, 'dev-deploy', path, digest, action])
-    subprocess.run(ssh+['-t', '--', args.target, f"trap 'rm -f {path}' EXIT; "+cmd], check=True)
+    print(f'Sending {len(data)/1024:.0f} KiB to {target} ({action})', flush=True)
+    # A private, short Unix socket path avoids collisions and the OpenSSH
+    # socket length limit. Both channels reuse one authenticated connection.
+    # Limit idle persistence even if the deployer is killed before cleanup.
+    with tempfile.TemporaryDirectory(prefix='hlmo-ssh-', dir='/tmp') as tmp:
+        ssh = ['ssh', '-S', str(Path(tmp)/'control'),
+               '-o', 'ControlMaster=auto', '-o', 'ControlPersist=60']
+        upload = 'set -eu; umask 077; f=$(mktemp /tmp/hlmo.XXXXXXXXXXXX); cat > "$f"; echo "$f"'
+        try:
+            path = subprocess.check_output(ssh+['-T', '--', target, upload], input=data).decode().strip()
+            if not re.fullmatch(r'/tmp/hlmo\.[a-zA-Z0-9]{12}', path):
+                raise ValueError('Unexpected SSH upload response')
+            cmd = shlex.join(['sudo', 'sh', '-c', INSTALL, 'dev-deploy', path, digest, action])
+            subprocess.run(ssh+['-t', '--', target, f"trap 'rm -f {path}' EXIT; "+cmd], check=True)
+        finally:
+            # Close our own master, never a user's configured persistent one.
+            # Do not mask a deployment error if the connection already died.
+            try:
+                subprocess.run(ssh+['-O', 'exit', '--', target], check=False,
+                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL, timeout=5)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
 
 
 if __name__ == '__main__':
