@@ -92,7 +92,7 @@ class Integration(unittest.TestCase):
     def test_browser_is_unprivileged(self):
         source=(APP/'lifecycle.py').read_text()
         self.assertIn('cookie-jar=sqlite:',source)
-        self.assertIn('**child_ids,env=env, start_new_session=True',source)
+        self.assertIn('**child_ids,env=browser_env, start_new_session=True',source)
     def test_frontend_assets(self):
         import re
         for url in re.findall(r'(?:src|href)="/static/([^"]+)"',(APP/'static/index.html').read_text()):

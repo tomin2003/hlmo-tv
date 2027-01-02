@@ -1,14 +1,16 @@
 #!/bin/sh
 set -eu
 cd "${HLMO_BUILD_DIR:-/opt/hlmo-tv}"
-mkdir -p extensions/feedback
+mkdir -p extensions/feedback pointer-runtime
+python3 make_cursor_theme.py
+cc -fPIC -shared -o pointer-runtime/pointer_compat.so pointer_compat.c $(pkg-config --cflags wpe-1.0) -ldl
 install -m 0644 static/media-policy.js extensions/
 {
     python3 -c 'import json;print("const powerPalette="+json.dumps(open("static/palette.css").read())+";")'
     cat static/power-overlay.js static/protection.js
 } > extensions/protection.js
 cc -fPIC -shared -o extensions/keyboard.so extension.c volume_bridge.c $(pkg-config --cflags --libs wpe-web-process-extension-2.0)
-{ echo '(()=>{'; python3 -c 'import json;print("const keyboardCSS="+json.dumps(open("static/keyboard.css").read())+"; const inputPalette="+json.dumps(open("static/palette.css").read())+";")'; cat static/keyboard-layout.js static/external-keyboard.js; echo '})();'; } > extensions/keyboard.bundle
+{ echo '(()=>{'; python3 -c 'import json;print("const keyboardCSS="+json.dumps(open("static/keyboard.css").read())+"; const inputPalette="+json.dumps(open("static/palette.css").read())+";")'; cat static/pointer-cursor.js static/keyboard-layout.js static/external-keyboard.js; echo '})();'; } > extensions/keyboard.bundle
 {
     echo '(()=>{'
     python3 -c 'import json;print("const volumePalette="+json.dumps(open("static/palette.css").read())+";")'

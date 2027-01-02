@@ -16,6 +16,31 @@ def matches(d, ident):
 def is_virtual(d):
     return d.name==VIRTUAL or d.phys==VIRTUAL_PHYS
 
+def pointer_device(caps):
+    rel, absolute, keys = (caps.get(code, ()) for code in
+                           (ecodes.EV_REL, ecodes.EV_ABS, ecodes.EV_KEY))
+    return ((ecodes.REL_X in rel and ecodes.REL_Y in rel and ecodes.BTN_LEFT in keys)
+            or (ecodes.ABS_X in absolute and ecodes.ABS_Y in absolute and
+                (ecodes.BTN_LEFT in keys or ecodes.BTN_TOOL_FINGER in keys)))
+
+def pointer_only(caps):
+    # Keep D-pad/keyboard devices eligible for remapping, including remotes
+    # that expose navigation on one interface and a mouse on a second one.
+    return pointer_device(caps) and not any(k in caps.get(ecodes.EV_KEY, ()) for k in (
+        ecodes.KEY_UP, ecodes.KEY_DOWN, ecodes.KEY_LEFT, ecodes.KEY_RIGHT,
+        ecodes.KEY_ENTER, ecodes.KEY_OK, ecodes.KEY_A))
+
+def has_pointer():
+    for path in list_devices():
+        try:
+            d=InputDevice(path)
+            try:
+                if not is_virtual(d) and pointer_device(d.capabilities()):
+                    return True
+            finally:d.close()
+        except OSError:pass
+    return False
+
 def bluetooth_remote(d, keys):
     if getattr(d.info,'bustype',None)!=ecodes.BUS_BLUETOOTH:
         return False
@@ -42,7 +67,8 @@ def discover():
     for path in list_devices():
         try:
             d=InputDevice(path)
-            if not is_virtual(d) and d.capabilities().get(ecodes.EV_KEY):
+            caps=d.capabilities()
+            if not is_virtual(d) and caps.get(ecodes.EV_KEY) and not pointer_only(caps):
                 result.append(d)
             else:d.close()
         except OSError:pass

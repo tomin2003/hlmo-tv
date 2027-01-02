@@ -9,7 +9,7 @@ import appearance
 import remote
 from idle import idle
 from power_overlay import overlay
-from input_devices import group, matches, is_virtual, bluetooth_remote, hint_source
+from input_devices import group, matches, is_virtual, bluetooth_remote, hint_source, pointer_only
 from key_state import KeyState
 from injection import VirtualRemote
 
@@ -50,6 +50,7 @@ def input_worker(stop, commands, mixer):
         return True
     devices={}
     capabilities={}
+    pointers=set()
     states={}
     blocked={}
     dropped=set()
@@ -91,6 +92,7 @@ def input_worker(stop, commands, mixer):
         if path in states:states.pop(path).release()
         blocked.pop(path,None)
         capabilities.pop(path,None)
+        pointers.discard(path)
         dropped.discard(path)
         devices.pop(path).close()
     def warn(path,kind):
@@ -116,10 +118,12 @@ def input_worker(stop, commands, mixer):
                 for path in present-set(devices):
                     try:
                         d=InputDevice(path)
-                        keys=d.capabilities().get(K.EV_KEY,[])
+                        caps=d.capabilities()
+                        keys=caps.get(K.EV_KEY,[])
                         if not is_virtual(d) and keys:
                             devices[path]=d
                             capabilities[path]=keys
+                            if pointer_only(caps):pointers.add(path)
                         else:d.close()
                     except OSError:continue
             if not idle.standby and now>=next_config:
@@ -136,10 +140,10 @@ def input_worker(stop, commands, mixer):
                     for path,state in states.items():
                         blocked[path].update(state.keys)
                         state.release()
-            auto_groups={group(d) for path,d in devices.items() if bluetooth_remote(d,capabilities[path])}
+            auto_groups={group(d) for path,d in devices.items() if path not in pointers and bluetooth_remote(d,capabilities[path])}
             appearance.hint_source=hint_source(devices.values(),mapping,auto_groups)
             for path,d in list(devices.items()):
-                wanted=overlay.visible or remote.should_grab(d,mapping) or group(d) in auto_groups or remote.quarantined(d)
+                wanted=overlay.visible or (path not in pointers and (remote.should_grab(d,mapping) or group(d) in auto_groups or remote.quarantined(d)))
                 try:
                     if wanted and path not in states:
                         # Do not take a device away from the compositor mid-press.
@@ -178,6 +182,8 @@ def input_worker(stop, commands, mixer):
                                 dropped.discard(path)
                                 if state:blocked[path].update(d.active_keys())
                             continue
+                        if e.type in (K.EV_REL,K.EV_ABS) and path in pointers:
+                            if not overlay.consume_standby(1):idle.activity()
                         if e.type!=K.EV_KEY:continue
                         if e.value and (overlay.consume_standby(e.value) or idle.activity()):
                             if state:
@@ -218,9 +224,9 @@ def input_worker(stop, commands, mixer):
                     elif state.tick(now):warn(path,'repeat limit reached; waiting for physical release')
                 except OSError:remove(path)
             for path,physical in active.items():
-                if path not in devices:continue
+                if path not in devices or path in pointers:continue
                 d=devices[path]
-                siblings=[p for p,other in devices.items() if group(other)==group(d)]
+                siblings=[p for p,other in devices.items() if group(other)==group(d) and (p not in pointers or overlay.visible)]
                 if all(p in states and p in active and p not in dropped and not active[p] for p in siblings):
                     remote.grabbed(d)
             for path,started in list(native_back.items()):

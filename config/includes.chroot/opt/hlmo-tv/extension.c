@@ -70,6 +70,9 @@ static void input_window_created(WebKitScriptWorld *world, WebKitWebPage *page,
     g_autoptr(JSCValue) power = jsc_value_new_function(ctx, "__hlmoInputPowerVisible",
         G_CALLBACK(input_power_visible), NULL, NULL, G_TYPE_BOOLEAN, 0);
     jsc_context_set_value(ctx, "__hlmoInputPowerVisible", power);
+    g_autoptr(JSCValue) cursor = jsc_value_new_boolean(ctx,
+        g_strcmp0(g_getenv("HLMO_SOFTWARE_CURSOR"), "1") == 0);
+    jsc_context_set_value(ctx, "__hlmoSoftwareCursor", cursor);
     g_autoptr(JSCValue) result = jsc_context_evaluate(ctx, source, -1);
 }
 

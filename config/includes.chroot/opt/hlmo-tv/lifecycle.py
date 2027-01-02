@@ -3,6 +3,7 @@ import os,queue,re,signal,subprocess,threading,time
 from pathlib import Path
 from werkzeug.serving import make_server, WSGIRequestHandler
 from inputs import input_worker
+from input_devices import has_pointer
 from power_overlay import overlay
 from standby import restore_wifi
 from mixer import mixer_state
@@ -160,8 +161,23 @@ def run(app,commands,recovery,display_state,apps,user_agent):
             try: device.validate_display(output,mode)
             except RuntimeError: return False
             env['COG_PLATFORM_DRM_VIDEO_MODE']=mode
+        browser_env=dict(env)
+        browser_env.pop('HLMO_SOFTWARE_CURSOR',None)
+        browser_env.pop('COG_PLATFORM_DRM_CURSOR',None)
+        runtime_assets=Path('/opt/hlmo-tv/pointer-runtime')
+        if platform==['--platform=wl']:
+            compat=runtime_assets/'pointer_compat.so'
+            if compat.is_file():
+                browser_env['LD_PRELOAD']=':'.join(filter(None,[str(compat),browser_env.get('LD_PRELOAD')]))
+            cursor_theme=runtime_assets/'cursor-theme'
+            if (cursor_theme/'default/cursors/left_ptr').is_file():
+                browser_env['XCURSOR_PATH']=str(cursor_theme)
+                browser_env['HLMO_SOFTWARE_CURSOR']='1'
+        elif has_pointer():
+            # Cog 0.18.4 DRM gates pointer events on the hardware cursor.
+            browser_env['COG_PLATFORM_DRM_CURSOR']='1'
         print('Starting Cog',platform,'output',output,'mode',mode,flush=True)
-        proc = subprocess.Popen(["cog", *platform, "--web-extensions-dir=/opt/hlmo-tv/extensions", "--cookie-jar=sqlite:/var/lib/hlmo-tv/data/cookies.sqlite", "--user-agent=" + user_agent, "--bg-color=#111820ff", "--webprocess-failure=exit", url], **child_ids,env=env, start_new_session=True,stderr=subprocess.PIPE,text=True,errors='replace')
+        proc = subprocess.Popen(["cog", *platform, "--web-extensions-dir=/opt/hlmo-tv/extensions", "--cookie-jar=sqlite:/var/lib/hlmo-tv/data/cookies.sqlite", "--user-agent=" + user_agent, "--bg-color=#111820ff", "--webprocess-failure=exit", url], **child_ids,env=browser_env, start_new_session=True,stderr=subprocess.PIPE,text=True,errors='replace')
         threading.Thread(target=read_browser,args=(proc,serial),daemon=True).start()
         stop.wait(2)
         return proc.poll() is None

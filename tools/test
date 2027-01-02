@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 
 python3 -m unittest discover -s tests -v
 node tests/keyboard.cjs
+node tests/pointer.cjs
 node tests/volume.cjs
 node tests/protection.cjs
 node tests/power-overlay.cjs

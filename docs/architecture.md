@@ -104,3 +104,32 @@ continuing. A dry run leaves the recovery archive in place.
   rendering or hardware behavior. The tool leaves user settings, browser
   data and pairings alone. Stateless live systems lose edits on reboot.
   Rebuild the ISO for packages, boot changes, service units and final validation.
+
+
+## Mouse input
+
+On the Weston/Wayland path, Cog receives ordinary libinput mouse motion,
+wheel and button events. Cog 0.18.4 (Debian 13) reports raw Linux button
+codes and a zero button on release. The native pointer compatibility
+library normalizes the old events before WPE dispatches them, restoring
+trusted clicks; numbered button events from newer Cog versions are left
+unchanged. The old interface loses the released button identity, so the
+repair assumes one held mouse button at a time. The library is preloaded
+only into Cog's Wayland process tree, not the manager or Weston.
+
+A private transparent Xcursor replaces Cog's fixed native cursor. The
+isolated input world paints a large outlined white pointer in the same web
+surface, with no hit testing. It appears on actual mouse movement, click
+or wheel input and hides after three seconds, keyboard input, page/document
+exit, fullscreen changes or system modal activation. Ordinary mouse-only
+HID interfaces are not grabbed by remote mapping, even as a sibling of a
+Bluetooth remote; pointer motion resets the idle timer. The appliance
+power overlay retains its existing remote-only input policy.
+
+Direct DRM is a fallback: Cog 0.18.4 requires its native hardware cursor
+to be enabled to receive pointer events. When a mouse is detected at
+browser startup that cursor is enabled; it is not themed or auto-hidden
+and a newly attached mouse may require restarting Cog. Test click, drag,
+scroll, custom selector selection, cursor timeout, remote switching,
+and app transitions on a physical Weston TV, and basic pointer operation
+on the DRM fallback. No browser profile reset is needed.
